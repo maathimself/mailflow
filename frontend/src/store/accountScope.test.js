@@ -109,27 +109,17 @@ test('leaving Gmail, or disabling the picked account, goes back to All Inboxes',
 
 test('legacy token-shaped folder paths survive navigation and layout changes', () => {
   globalThis.document = { documentElement: { setAttribute() {}, style: { setProperty() {} } } };
-  for (const folder of ['__starred__', '__role:sent__']) {
-    useStore.getState().setSelectedAccount('live', folder);
-    useStore.getState().setLayout('gmail');
-    useStore.getState().setLayout('comfortable');
-    assert.equal(useStore.getState().selectedFolder, folder);
-    assert.equal(localStorage.getItem('mailflow_selected_folder'), folder);
-  }
-  delete globalThis.document;
-});
-
-test('restoring an unknown Gmail mailbox token opens All Inboxes', async () => {
-  localStorage.setItem('mailflow_layout', 'gmail');
-  localStorage.setItem('mailflow_selected_account', 'live');
-  localStorage.setItem('mailflow_selected_folder', '\u0000role:important');
-  globalThis.document = Object.assign(new EventTarget(), { documentElement: { setAttribute() {}, style: { setProperty() {} } } });
   try {
-    const { useStore: restored } = await import('./index.js?restoreUnknownMailbox');
-    assert.equal(restored.getState().selectedFolder, 'INBOX');
-    assert.equal(restored.getState().selectedAccountId, null);
-    assert.equal(localStorage.getItem('mailflow_selected_folder'), 'INBOX');
-  } finally { delete globalThis.document; }
+    for (const folder of ['__starred__', '__role:sent__']) {
+      useStore.getState().setSelectedAccount('live', folder);
+      useStore.getState().setLayout('gmail');
+      useStore.getState().setLayout('comfortable');
+      assert.equal(useStore.getState().selectedFolder, folder);
+      assert.equal(localStorage.getItem('mailflow_selected_folder'), folder);
+    }
+  } finally {
+    delete globalThis.document;
+  }
 });
 
 test('a live aggregate label resets only when a known account target is replaced', () => {
@@ -153,15 +143,16 @@ test('a live aggregate label resets only when a known account target is replaced
 test('only stable Gmail tokens restore on reload', async () => {
   globalThis.document = Object.assign(new EventTarget(), { documentElement: { setAttribute() {}, style: { setProperty() {} } } });
   try {
-  for (const [index, layout, token, expected] of [
-    [0, 'gmail', labelToken('Work'), 'INBOX'],
-    [1, 'gmail', roleToken('sent'), roleToken('sent')],
-    [2, 'gmail', STARRED_VIEW, STARRED_VIEW],
-    [3, 'comfortable', roleToken('sent'), 'INBOX'],
-    [4, 'comfortable', STARRED_VIEW, 'INBOX'],
+  for (const [index, layout, account, token, expected] of [
+    [0, 'gmail', '', labelToken('Work'), 'INBOX'],
+    [1, 'gmail', '', roleToken('sent'), roleToken('sent')],
+    [2, 'gmail', '', STARRED_VIEW, STARRED_VIEW],
+    [3, 'comfortable', '', roleToken('sent'), 'INBOX'],
+    [4, 'comfortable', '', STARRED_VIEW, 'INBOX'],
+    [5, 'gmail', 'live', roleToken('important'), 'INBOX'],
   ]) {
     localStorage.setItem('mailflow_layout', layout);
-    localStorage.setItem('mailflow_selected_account', '');
+    localStorage.setItem('mailflow_selected_account', account);
     localStorage.setItem('mailflow_selected_folder', token);
     const { useStore: restored } = await import(`./index.js?restoreToken=${index}`);
     assert.equal(restored.getState().selectedFolder, expected);

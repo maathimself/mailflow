@@ -54,7 +54,7 @@ describe('GET /api/mail/unread-counts scheduled (#543)', () => {
   });
 });
 
-describe('GET /api/mail/unread-counts unified total', () => {
+describe('GET /api/mail/messages validation', () => {
   let server;
   let base;
 
@@ -94,6 +94,26 @@ describe('GET /api/mail/unread-counts unified total', () => {
       .mockResolvedValueOnce({ rows: [{ id: 'message', folder: 'INBOX' }] });
     const response = await fetch(`${base}/api/mail/messages?accountId=bad`);
     expect(response.status).toBe(200);
+  });
+});
+
+describe('GET /api/mail/unread-counts unified total', () => {
+  let server;
+  let base;
+
+  beforeAll(async () => {
+    await new Promise(resolve => {
+      server = buildApp().listen(0, resolve);
+    });
+    base = `http://127.0.0.1:${server.address().port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise(resolve => server.close(resolve));
+  });
+
+  beforeEach(() => {
+    query.mockReset();
   });
 
   it('keeps per-account counts but omits opted-out accounts from the unified total', async () => {

@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import postcss from 'postcss';
 
-const css = postcss.parse(readFileSync(new URL('./gmail-layout.css', import.meta.url), 'utf8'));
+const css = postcss.root();
+for (const file of readdirSync(new URL('.', import.meta.url)).filter(name => /^gmail-.*\.css$/.test(name))) {
+  css.append(postcss.parse(readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')).nodes);
+}
 
-test('every shell and list skin selector is opt-in', () => {
+test('every Gmail stylesheet selector is opt-in', () => {
   css.walkRules(rule => {
     for (const selector of rule.selectors) {
       assert.ok(selector.startsWith('[data-mailflow-layout="gmail"] '), selector);
@@ -42,6 +45,16 @@ test('row columns follow the measured pane width, never the viewport', () => {
   css.walkRules(/\.mail-row-/, rule => { if (rule.selector.includes('[data-pane-width=')) tiered.push(rule.selector); });
   assert.ok(tiered.some(selector => selector.includes('"medium"')));
   assert.ok(tiered.some(selector => selector.includes('"narrow"')));
+
+  // The reader's grid is part of the same pane-width contract. Keep this check here with the row
+  // rules so every Gmail stylesheet, including a future third one, shares one viewport guarantee.
+  css.walkDecls(/^(grid-template-columns|grid-column)$/, declaration => {
+    for (const selector of declaration.parent.selectors) {
+      if (/\.mail-(?:message|conversation)-pane/.test(selector)) {
+        assert.ok(selector.startsWith('[data-mailflow-layout="gmail"] [data-pane-width="wide"] '), selector);
+      }
+    }
+  });
 });
 
 test('a narrow list stacks subject under sender and date instead of squeezing it to nothing', () => {

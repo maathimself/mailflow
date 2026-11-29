@@ -3,7 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
 const dom = new JSDOM('<div id="root"></div>', { url: 'https://mail.example.invalid', pretendToBeVisual: true });
@@ -21,7 +21,7 @@ Object.assign(globalThis, {
 
 const { createElement, act } = await import('react');
 const { createRoot } = await import('react-dom/client');
-const { usePaneWidthTier } = await import('./usePaneWidthTier.js');
+const { usePaneWidthTier, PANE_NARROW_BELOW, PANE_MEDIUM_BELOW } = await import('./usePaneWidthTier.js');
 
 // jsdom lays nothing out, so clientWidth is always 0: the test supplies the pane's width.
 let width = 0;
@@ -44,15 +44,15 @@ const resize = (to) => act(async () => {
 
 // The reader's stylesheet, and the list's when the layout has one beside it.
 const css = ['../gmail-reader.css', '../gmail-layout.css']
-  .map((file) => new URL(file, import.meta.url)).filter(existsSync)
+  .map((file) => new URL(file, import.meta.url))
   .map((url) => readFileSync(url, 'utf8')).join('\n');
 
 test('the pane carries the tier the stylesheets select on, and follows a resize', async () => {
-  width = 383;
+  width = PANE_NARROW_BELOW - 1;
   const root = await mount(true);
   const pane = document.getElementById('pane');
   const seen = new Set();
-  for (const [to, tier] of [[383, 'narrow'], [700, 'medium'], [868, 'wide']]) {
+  for (const [to, tier] of [[PANE_NARROW_BELOW - 1, 'narrow'], [PANE_NARROW_BELOW, 'medium'], [PANE_MEDIUM_BELOW, 'wide']]) {
     await resize(to);
     assert.equal(pane.getAttribute('data-pane-width'), tier);
     seen.add(tier);
@@ -71,7 +71,7 @@ test('the pane carries the tier the stylesheets select on, and follows a resize'
 });
 
 test('leaving the Gmail layout takes the tier off and stops watching the pane', async () => {
-  width = 383;
+  width = PANE_NARROW_BELOW - 1;
   const root = await mount(true);
   const pane = document.getElementById('pane');
   const observer = observers.at(-1);

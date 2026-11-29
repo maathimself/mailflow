@@ -105,7 +105,7 @@ test('new mail refreshes an aggregate Sent list only for the mapped Sent folder'
       folders: { a: [{ path: 'Sent', special_use: '\\Sent' }], b: [{ path: 'Archive' }] } });
     const before = refreshes();
     await send({ type: 'new_messages', accountId: 'b', folder: 'Archive', count: 1, messages: [{ id: 'new-archive' }] });
-    assert.equal(refreshes(), before + 1, 'changed folder mappings invalidate cached targets');
+    assert.equal(refreshes(), before + 1, 'the current folder mapping still refreshes the aggregate list');
   });
 });
 

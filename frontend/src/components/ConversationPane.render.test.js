@@ -962,21 +962,6 @@ describe('a conversation another account also received', () => {
   // The titles of the notices on screen; the i18n stub renders each as its key.
   const notices = () => useStore.getState().notifications.map(n => n.title);
 
-  test('aggregate Sent opens a scoped conversation and archives only its own folder', async () => {
-    const sent = { ...B3, folder: 'Sent Items' };
-    served['<1@x>'] = [...THREAD, sent];
-    try {
-      await open({ selectedAccountId: null, selected: sent, rows: [sent], folder: '\u0000role:sent' });
-      assert.deepEqual(cardIds(), ['b3', 'm1', 'm2', 'm3']);
-      assert.equal(new URL(threadFetches().at(-1).url, window.location.href).searchParams.get('unified'), 'true');
-      const params = new URL(threadFetches().at(-1).url, window.location.href).searchParams;
-      assert.equal(params.get('preferAccount'), sent.account_id);
-      assert.equal(params.get('preferFolder'), 'Sent Items');
-      await commitWindow(button('message.archive'));
-      assert.deepEqual(sentIds(/bulk-archive/), ['b3']);
-    } finally { delete served['<1@x>']; }
-  });
-
   test('aggregate Sent and picked-account Starred keep actions on the row account', async () => {
     const row = { ...B3, folder: 'Sent Items' };
     served['<1@x>'] = [...THREAD, row];
@@ -989,7 +974,12 @@ describe('a conversation another account also received', () => {
         const options = { selectedAccountId, selected: row, rows: [row], folder };
         await open(options);
         assert.deepEqual(cardIds(), ['b3', 'm1', 'm2', 'm3']);
-        assert.equal(new URL(threadFetches().at(-1).url, window.location.href).searchParams.get('unified'), unified);
+        const params = new URL(threadFetches().at(-1).url, window.location.href).searchParams;
+        assert.equal(params.get('unified'), unified);
+        if (selectedAccountId === null) {
+          assert.equal(params.get('preferAccount'), row.account_id);
+          assert.equal(params.get('preferFolder'), 'Sent Items');
+        }
         const reply = [...document.querySelectorAll('.mail-conversation-replies button')].find(el => el.textContent === 'message.reply');
         assert.equal(Boolean(reply), true);
         await click(reply);

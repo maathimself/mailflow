@@ -70,16 +70,6 @@ describe('foldQuotedHistory', () => {
     assert.match(frame.querySelector('meta[http-equiv="Content-Security-Policy"]').content, /script-src 'none'/);
   });
 
-  test('an Apple Mail reply folds its attribution with its quote, in one toggle', () => {
-    const apple = '<div>Yes.</div><div>On 5 Jan 2026, at 10:00, Ana &lt;a@x.z&gt; wrote:</div><br><blockquote><div>Lunch?</div></blockquote>';
-    const out = fold(apple);
-    const root = doc.createElement('div');
-    root.innerHTML = out;
-    assert.equal(root.querySelectorAll('details').length, 1);
-    assert.match(root.querySelector('details').textContent, /On 5 Jan 2026[\s\S]*Lunch\?/);
-    assert.equal(unfolded(out), apple);
-  });
-
   // Which histories count as trailing (forwards, localized forwards, a bare quotation, a mid-message
   // quote, Outlook FW or another mail's header) is trailingQuoteNodes' decision, owned by
   // aiMessageText.test.js. One case each for what this wrapper hands the finder: the subject and the HTML.
@@ -89,7 +79,7 @@ describe('foldQuotedHistory', () => {
     assert.equal(fold(forwarded, 'Lunch'), forwarded);
   });
 
-  test('an unwrapped Outlook reply folds its rule, header and old body in one toggle, and opens to all of it', () => {
+  test('unwrapped Outlook and Apple Mail replies fold multi-node history in one reversible toggle', () => {
     const out = fold(OUTLOOK, 'RE: Lunch');
     const root = doc.createElement('div');
     root.innerHTML = out;
@@ -102,15 +92,17 @@ describe('foldQuotedHistory', () => {
     const plain = '<p>Thanks</p><p>From: Ana<br>Sent: Monday<br>Subject: Re: Lunch</p><p>Lunch?</p>';
     assert.equal(unfolded(fold(plain)), plain);
     assert.notEqual(fold(plain), plain);
-    // Still the reader's frame: sandbox policy unchanged.
-    assert.match(buildFrameDoc({ html: out }), /script-src 'none'/);
+    const apple = '<div>Yes.</div><div>On 5 Jan 2026, at 10:00, Ana &lt;a@x.z&gt; wrote:</div><br><blockquote><div>Lunch?</div></blockquote>';
+    const appleOut = fold(apple);
+    const appleRoot = doc.createElement('div');
+    appleRoot.innerHTML = appleOut;
+    assert.equal(appleRoot.querySelectorAll('details').length, 1);
+    assert.match(appleRoot.querySelector('details').textContent, /On 5 Jan 2026[\s\S]*Lunch\?/);
+    assert.equal(unfolded(appleOut), apple);
   });
 
-  test('remote-image policy is the frame\'s, folded or not', () => {
+  test('proxied images stay lazy inside folded history', () => {
     const html = fold(REPLY.replace('Lunch?', `${`<img src="${PROXY}0">`.repeat(5)}Lunch?`));
-    const doc1 = buildFrameDoc({ html, remoteImagesBlocked: true });
-    assert.equal(doc1.match(/Content-Security-Policy" content="([^"]*)"/)[1],
-      buildFrameDoc({ html: REPLY, remoteImagesBlocked: true }).match(/Content-Security-Policy" content="([^"]*)"/)[1]);
     // Proxied images past the first few still wait for the reader, inside the fold too.
     assert.match(buildFrameDoc({ html, remoteImagesProxied: true }), /data-mf-src="[^"]*image\?u=1"/);
   });

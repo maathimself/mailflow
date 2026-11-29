@@ -74,10 +74,10 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('Starred canonical Tras
   });
 
   it('chooses the mapping, then a flagged folder, then the name rule, once per account', async () => {
-    await database.query("UPDATE email_accounts SET folder_mappings = '{\"spam\":\"Bulk\",\"trash\":\"Gone\"}' WHERE id = $1", [a]);
-    // a: a usable spam mapping beats the flagged folder; the trash mapping is not a folder, so the
-    // flagged Bin is Trash and the name-matched "Trash" is an ordinary label.
-    for (const [path, special, noSelect] of [['Bulk'], ['Junk', '\\Junk'], ['Bin', '\\Trash'], ['Trash']]) {
+    await database.query("UPDATE email_accounts SET folder_mappings = '{\"spam\":\"Bulk\",\"trash\":\"Bin\"}' WHERE id = $1", [a]);
+    // a: a usable spam mapping wins; the trash mapping points at no-select Bin, so the
+    // name-matched "Trash" wins and Bin remains an ordinary label.
+    for (const [path, special, noSelect] of [['Bulk'], ['Junk', '\\Junk'], ['Bin', '\\Trash', true], ['Trash']]) {
       await folder(a, path, special, noSelect);
       await star(a, path);
     }
@@ -86,7 +86,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('Starred canonical Tras
       await folder(b, path, special);
       await star(b, path);
     }
-    expect(await shown()).toEqual(['a:Junk', 'a:Trash', 'b:Bulk']);
+    expect(await shown()).toEqual(['a:Bin', 'a:Junk', 'b:Bulk']);
     expect(await shown({ accountId: b })).toEqual(['b:Bulk']);
   });
 

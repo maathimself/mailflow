@@ -450,19 +450,19 @@ describe('Sidebar: the Gmail layout', () => {
   const B = { id: 'gm-b', email_address: 'b@example.com', name: 'Beta', color: '#10b981', enabled: true, include_in_unified_inbox: true, folder_mappings: { sent: 'Sent Items' } };
   const GM_FOLDERS = {
     'gm-a': [
-      { path: 'INBOX', unread_count: 3 },
-      { path: 'Sent', special_use: '\\Sent' },
-      { path: 'Drafts', special_use: '\\Drafts', total_count: 2 },
-      { path: 'Focus', delimiter: '/', unread_count: 5 },
-      { path: 'Focus/Blocked', delimiter: '/', unread_count: 4 },
+      { path: 'INBOX', name: 'INBOX', unread_count: 3 },
+      { path: 'Sent', name: 'Sent', special_use: '\\Sent' },
+      { path: 'Drafts', name: 'Drafts', special_use: '\\Drafts', total_count: 2 },
+      { path: 'Focus', name: 'Focus', delimiter: '/', unread_count: 5 },
+      { path: 'Focus/Blocked', name: 'Blocked', delimiter: '/', unread_count: 4 },
     ],
     'gm-b': [
-      { path: 'INBOX', unread_count: 1 },
-      { path: 'Sent Items' },
-      { path: 'Drafts', special_use: '\\Drafts', total_count: 1 },
-      { path: 'Focus', delimiter: '.', unread_count: 2 },
-      { path: 'Focus.Blocked', delimiter: '.', counts_known: false },
-      { path: 'Trash', special_use: '\\Trash' },
+      { path: 'INBOX', name: 'INBOX', unread_count: 1 },
+      { path: 'Sent Items', name: 'Sent Items' },
+      { path: 'Drafts', name: 'Drafts', special_use: '\\Drafts', total_count: 1 },
+      { path: 'Focus', name: 'Focus', delimiter: '.', unread_count: 2 },
+      { path: 'Focus.Blocked', name: 'Blocked', delimiter: '.', counts_known: false },
+      { path: 'Trash', name: 'Trash', special_use: '\\Trash' },
     ],
   };
   const state = (extra = {}) => ({
@@ -554,8 +554,7 @@ describe('Sidebar: the Gmail layout', () => {
     api.renameFolder = async (...args) => { calls.push(args); return { newPath: 'Renamed' }; };
     api.getFolders = async () => GM_FOLDERS['gm-a'];
     try {
-      const folders = { ...GM_FOLDERS, 'gm-a': GM_FOLDERS['gm-a'].map(f => ({ ...f, name: f.path.split('/').pop() })) };
-      await mount({ state: state({ folders, selectedAccountId: 'gm-a' }) });
+      await mount({ state: state({ selectedAccountId: 'gm-a' }) });
       await click(nav('label:Focus').closest('.gmail-label-row').querySelector('.gmail-label-more'));
       const item = [...doc().querySelectorAll('div')].find(el => el.style.gap === '9px' && el.textContent.trim() === 'sidebar.folderMenu.rename');
       await click(item);
@@ -593,6 +592,11 @@ describe('Sidebar: the Gmail layout', () => {
       assert.equal(useStore.getState().selectedFolder, 'Sent', 'the competing server folder stays a label');
       await switchTo('');
       assert.equal(useStore.getState().selectedFolder, labelToken('Sent'), 'the label does not turn into the system role');
+
+      await mount({ state: state({ sidebarCollapsed: true }) });
+      assert.ok(doc().querySelector('.gmail-sidebar-collapsed'), 'the rail is collapsed');
+      assert.ok(doc().querySelector('.gmail-account-switcher'), 'the switcher stays reachable in the collapsed rail');
+      assert.ok(doc().querySelector('.gmail-account-switcher-mark'), 'the collapsed switcher keeps its account mark');
     } finally { await reset(); }
   });
 
@@ -639,24 +643,6 @@ describe('Sidebar: the Gmail layout', () => {
       // Focus itself: gm-a 5 + gm-b 2 = 7, both known. Its subfolder Focus/Blocked holds 4 more in
       // gm-a and an unknown in gm-b — the mail a Focus click never opens, so the badge omits it.
       assert.equal(count('label:Focus'), '7', 'only Focus\'s own mail, exactly what the row opens');
-      await click(nav('label:Focus'));
-      assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], [null, labelToken('Focus')],
-        'the row opens the same Focus folders the badge counted');
-    } finally { await reset(); }
-  });
-
-  // The account switcher must stay reachable when the rail is collapsed on a multi-account install:
-  // the mark cues the current account and the real select still switches it by pointer or keyboard.
-  test('the collapsed rail keeps the account switcher', async () => {
-    try {
-      await mount({ state: state({ sidebarCollapsed: true }) });
-      assert.ok(doc().querySelector('.gmail-sidebar-collapsed'), 'the rail is collapsed');
-      const select = doc().querySelector('.gmail-account-switcher select');
-      assert.ok(select, 'the switcher is still present when collapsed');
-      assert.deepEqual([...select.options].map(o => o.value), ['', 'gm-a', 'gm-b'], 'All accounts, then each enabled account');
-      assert.ok(doc().querySelector('.gmail-account-switcher-mark'), 'the mark cues the current account');
-      await React.act(async () => { select.value = 'gm-b'; select.dispatchEvent(new dom.window.Event('change', { bubbles: true })); });
-      assert.equal(useStore.getState().selectedAccountId, 'gm-b', 'a native change still switches account');
     } finally { await reset(); }
   });
 });

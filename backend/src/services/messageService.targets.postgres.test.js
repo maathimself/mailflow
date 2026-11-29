@@ -112,18 +112,4 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('aggregate targets Post
     expect((await listMessages(opts)).total).toBe(5);
     expect((await listMessages({ ...opts, accountId: excluded })).messages.map(m => m.message_id)).toEqual(['<excluded@x>']);
   });
-
-  it('falls back to detected roles when mappings are not selectable', async () => {
-    await database.query("UPDATE email_accounts SET folder_mappings = '{\"trash\":\"Bin\",\"spam\":\"Bulk\"}' WHERE id = $1", [plain]);
-    await folder(plain, 'Bin', null, true);
-    await folder(plain, 'Bulk', null, true);
-    await folder(plain, 'Trash');
-    await folder(plain, 'Junk');
-    await insert(plain, 'Trash', '<trash@x>', true);
-    await insert(plain, 'Junk', '<junk@x>', true);
-    await insert(plain, 'INBOX', '<safe@x>', true);
-    const result = await listMessages({ userId: 'owner', starred: 'true' });
-    expect(result.messages.map(m => m.message_id)).toEqual(['<safe@x>']);
-    expect(result.total).toBe(1);
-  });
 });

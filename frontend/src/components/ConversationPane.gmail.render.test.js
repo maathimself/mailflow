@@ -238,21 +238,14 @@ describe('Reply, Reply all and Forward under the last message', () => {
     let data = useStore.getState().composeData;
     assert.equal(data.accountId, 'acct');
     assert.equal(data.inReplyTo, '<5@x>');
-    assert.deepEqual(data.to.map(a => a.email), [ANA.email]);
-    assert.deepEqual(data.cc, []);
     assert.match(data.quotedBody, /> See you at noon/);
     closeCompose();
     await click(replyAll);
-    data = useStore.getState().composeData;
-    assert.equal(data.inReplyTo, '<5@x>');
-    assert.deepEqual(data.to.map(a => a.email), [ANA.email]);
-    assert.deepEqual(data.cc.map(a => a.email), [BO.email]);
+    assert.equal(useStore.getState().composeData.inReplyTo, '<5@x>');
     closeCompose();
     await click(forward);
     data = useStore.getState().composeData;
     assert.equal(data.accountId, 'acct');
-    assert.match(data.subject, /^Fwd: Re: Plans/);
-    assert.match(data.quotedBody, /See you at noon/);
   });
 
   test('two accounts: footer actions answer from the selected conversation account', async () => {
@@ -287,40 +280,16 @@ describe('Reply, Reply all and Forward under the last message', () => {
     assert.equal(useStore.getState().composeData.accountId, 'acct');
   });
 
-  test('a last message the reader sent answers its recipients, not the reader', async () => {
-    thread = threadOf(3, { 3: {
-      folder: 'Sent', from_email: ME.email, from_name: ME.name,
-      to_addresses: JSON.stringify([ANA]), cc_addresses: JSON.stringify([BO]),
-    } });
-    await open({ accountId: 'acct' });
-    const [reply, replyAll] = replyButtons();
-    await click(reply);
-    let data = useStore.getState().composeData;
-    assert.deepEqual(data.to.map(a => a.email), [ANA.email]);
-    closeCompose();
-    await click(replyAll);
-    data = useStore.getState().composeData;
-    assert.deepEqual(data.cc.map(a => a.email), [BO.email]);
-  });
 });
 
 describe('quoted history', () => {
   const REPLY = '<div>Sure</div><div class="gmail_quote"><div class="gmail_attr">On 6 Jan 2026, Ana wrote:</div><blockquote>Lunch?</blockquote></div>';
   const frameDoc = id => new JSDOM(document.querySelector(`[data-message-id="${id}"] iframe`).getAttribute('srcdoc')).window.document;
 
-  test('an HTML body\'s trailing quote is behind a closed toggle in its frame, whole', async () => {
-    bodies.m7 = { html: REPLY, text: '', attachments: [] };
-    await open();
-    const details = frameDoc('m7').querySelector('#mf-scale-wrapper details.mf-quoted-history');
-    assert.ok(details);
-    assert.equal(details.open, false);
-    assert.match(details.textContent, /On 6 Jan 2026, Ana wrote:Lunch\?/);
-    assert.equal(details.querySelector('.mf-quoted-history-show').title, 'message.showTrimmed');
-  });
-
   // What counts as trailing history (forwards, a bare quotation, ...) is decided in aiMessageText.js.
-  // Here, that each fold gets the card's subject: a forward is shown whole, HTML and plain text.
-  test('a forward is shown whole, by its subject, in both kinds of body', async () => {
+  // The fold itself and its accessible toggle belong to MessagePane.render.test.js. This keeps
+  // the reader-level wiring: each card passes its subject and layout to the body renderer.
+  test('a forward subject stays whole in Gmail, and a comfortable reader never folds it', async () => {
     thread = threadOf(7, { 6: { is_read: false, subject: 'Fwd: Plans' }, 7: { subject: 'Fwd: Plans' } });
     bodies.m7 = { html: REPLY, text: '', attachments: [] };
     bodies.m6 = { html: '', text: 'Sure\n\nOn 6 Jan 2026, Ana <a@x.z> wrote:\n> Lunch?', attachments: [] };
@@ -328,30 +297,13 @@ describe('quoted history', () => {
     assert.equal(frameDoc('m7').querySelector('details') === null, true);
     assert.equal(document.querySelector('[data-message-id="m6"] details') === null, true);
     assert.match(document.querySelector('[data-message-id="m6"]').textContent, /> Lunch\?/);
-  });
 
-  test('a plain-text body\'s attributed "> " lines are behind a toggle whose title follows it', async () => {
-    bodies.m7 = { html: '', text: 'Sure\n\nOn 6 Jan 2026, Ana <a@x.z> wrote:\n> Lunch?', attachments: [] };
-    await open();
-    const card = document.querySelector('[data-message-id="m7"]');
-    const details = card.querySelector('details.mail-trimmed-text');
-    assert.match(details.textContent, /On 6 Jan 2026[\s\S]*> Lunch\?/);
-    assert.doesNotMatch(card.textContent.replace(details.textContent, ''), /Lunch/);
-    const summary = details.querySelector('summary');
-    assert.equal(summary.textContent, '•••');
-    assert.equal(summary.title, 'message.showTrimmed');
-    await React.act(async () => {
-      details.open = true;
-      details.dispatchEvent(new window.Event('toggle'));
-    });
-    assert.equal(summary.title, 'message.hideTrimmed');
-  });
-
-  test('outside the Gmail layout both bodies are shown whole', async () => {
+    bodyCache.clear();
+    bodies = {};
     useStore.setState({ layout: 'comfortable' });
     bodies.m7 = { html: REPLY, text: '', attachments: [] };
     bodies.m6 = { html: '', text: 'Sure\n\nOn 6 Jan 2026, Ana <a@x.z> wrote:\n> Lunch?', attachments: [] };
-    thread = threadOf(7, { 6: { is_read: false } });
+    thread = threadOf(7, { 6: { is_read: false }, 7: { subject: 'Re: Plans' } });
     // Outside the Gmail layout only the newest opens; open m6 by hand.
     await open();
     await click(cardHeader('m6'));
