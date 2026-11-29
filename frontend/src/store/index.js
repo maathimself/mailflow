@@ -10,6 +10,7 @@ import { aiRuns } from '../utils/aiRunRegistry.js';
 import { applyTheme, applyCustomCss, getInitialTheme } from '../themes.js';
 import { applyFontSet, applyFontSize, effectiveFontSet, isRetroFont, THEME_FONT } from '../fonts.js';
 import { applyLayout, normalizeLayout } from '../layouts.js';
+import { isScopeToken } from '../utils/mailboxScope.js';
 import { DEFAULT_AI_ACTIONS } from '../aiActions.js';
 import {
   removeGtdThreadFromSections,
@@ -138,6 +139,21 @@ function noteRemoved(state, ids) {
   const view = listViewOf(state);
   for (const id of ids) removedFromView.set(id, view);
   for (const m of state.messages) if (ids.has(m.id)) removedListedRows.set(m.id, m);
+}
+
+// The Gmail sidebar keeps its own mailbox tokens in selectedFolder (utils/mailboxScope.js). No
+// other layout has a row for one, so outside Gmail navigation goes back to All Inboxes, also
+// when a token was persisted and the layout changed on another device.
+function initialSelectedFolder() {
+  const folder = localStorage.getItem('mailflow_selected_folder') || 'INBOX';
+  if (!isScopeToken(folder) || normalizeLayout(localStorage.getItem('mailflow_layout')) === 'gmail') return folder;
+  localStorage.setItem('mailflow_selected_account', '');
+  localStorage.setItem('mailflow_selected_folder', 'INBOX');
+  return 'INBOX';
+}
+
+function leaveGmailNavigation(get, layout) {
+  if (layout !== 'gmail' && isScopeToken(get().selectedFolder)) get().setSelectedAccount(null, 'INBOX');
 }
 
 export const useStore = create((set, get) => ({
@@ -318,7 +334,11 @@ export const useStore = create((set, get) => ({
     // account has been deleted. Without this the client stays pinned to a dead id forever,
     // because localStorage restores it on every load. See utils/accountScope.js.
     const previous = get().selectedAccountId;
-    const selectedAccountId = resolveSelectedAccount(accounts, previous);
+    let selectedAccountId = resolveSelectedAccount(accounts, previous);
+    // The Gmail sidebar offers enabled accounts only: one disabled while selected goes back to
+    // All accounts rather than leaving a scope the switcher cannot show.
+    if (selectedAccountId && get().layout === 'gmail'
+      && accounts.some(a => a?.id === selectedAccountId && !a.enabled)) selectedAccountId = null;
     const reselected = selectedAccountId !== previous;
     if (reselected) {
       // Mirror setSelectedAccount's persistence so the fallback survives a reload.
@@ -339,7 +359,7 @@ export const useStore = create((set, get) => ({
 
   // Navigation
   selectedAccountId: localStorage.getItem('mailflow_selected_account') || null, // '' stored as null
-  selectedFolder: localStorage.getItem('mailflow_selected_folder') || 'INBOX',
+  selectedFolder: initialSelectedFolder(),
   messagesRefreshToken: 0, // incremented on every nav click so the effect always re-fires
   setSelectedAccount: (accountId, folder = 'INBOX') => {
     localStorage.setItem('mailflow_selected_account', accountId ?? '');
@@ -365,6 +385,7 @@ export const useStore = create((set, get) => ({
         expandedThreadId: null,
         threadMessages: {},
         showContacts: false,
+        activeCategory: 'primary',
         ...(navChanged && wasScopedSearch ? { searchQuery: '' } : {}),
       };
     });
@@ -1067,6 +1088,10 @@ export const useStore = create((set, get) => ({
   // many messages each holds (#597). A caller with only unread counts leaves the totals as they are.
   categoryCounts: {},
   categoryTotals: {},
+  // The Inbox category tab on show. In the store so the Gmail sidebar's Categories can open one;
+  // every navigation goes back to Primary (setSelectedAccount).
+  activeCategory: 'primary',
+  setActiveCategory: (activeCategory) => set({ activeCategory: activeCategory || 'primary' }),
   setCategoryCounts: (counts, totals) => set(totals ? { categoryCounts: counts, categoryTotals: totals } : { categoryCounts: counts }),
   adjustCategoryCount: (category, delta) => set(state => {
     if (!Number.isFinite(delta) || delta === 0) return {};
@@ -1205,6 +1230,7 @@ export const useStore = create((set, get) => ({
     set({ layout: clean });
     applyLayout(clean);
     schedulePrefSave({ layout: clean });
+    leaveGmailNavigation(get, clean);
   },
 
   // Image privacy
@@ -1435,6 +1461,7 @@ export const useStore = create((set, get) => ({
         localStorage.setItem('mailflow_layout', clean);
         set({ layout: clean });
         if (clean !== prevLayout) localStorage.removeItem('mailflow_list_width');
+        leaveGmailNavigation(get, clean);
         const savedListWidth = clean !== prevLayout
           ? undefined
           : (Number(localStorage.getItem('mailflow_list_width')) || undefined);

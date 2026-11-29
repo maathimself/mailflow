@@ -558,6 +558,10 @@
     "changeLayout": "Cambia disposizione",
     "layout": "Layout",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Posta in arrivo e lettura a tutta larghezza in stile Gmail"
+      },
       "focused": {
         "label": "Concentrato",
         "description": "Pannello elenco minimo, area di lettura massima"
@@ -670,7 +674,24 @@
     "scheduledAttention": "Richiedono attenzione: {{n}}",
     "favorites": "Preferiti",
     "reorderFolder": "Trascina per riordinare la cartella",
-    "draftsTotal": "Bozze: {{n}}"
+    "draftsTotal": "Bozze: {{n}}",
+    "gmail": {
+      "folders": "Cartelle di posta",
+      "starred": "Speciali",
+      "categories": "Categorie",
+      "more": "Altro",
+      "less": "Meno",
+      "labels": "Etichette",
+      "createLabel": "Crea nuova etichetta",
+      "createLabelIn": "Crea l’etichetta in",
+      "labelName": "Nome etichetta",
+      "labelOptions": "Opzioni per {{name}}",
+      "expandLabel": "Espandi {{name}}",
+      "collapseLabel": "Comprimi {{name}}",
+      "account": "Account",
+      "allAccounts": "Tutti gli account",
+      "draftsTitle": "Bozze salvate"
+    }
   },
   "scheduled": {
     "refresh": "Aggiorna",

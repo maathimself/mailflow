@@ -558,6 +558,10 @@
     "changeLayout": "Change layout",
     "layout": "Layout",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Gmail-inspired full-width inbox and reading view"
+      },
       "focused": {
         "label": "Focused",
         "description": "Minimal list panel, maximum reading area"
@@ -670,7 +674,24 @@
     "scheduledAttention": "Need attention: {{n}}",
     "favorites": "Favorites",
     "reorderFolder": "Drag to reorder folder",
-    "draftsTotal": "Drafts: {{n}}"
+    "draftsTotal": "Drafts: {{n}}",
+    "gmail": {
+      "folders": "Mail folders",
+      "starred": "Starred",
+      "categories": "Categories",
+      "more": "More",
+      "less": "Less",
+      "labels": "Labels",
+      "createLabel": "Create new label",
+      "createLabelIn": "Create the label in",
+      "labelName": "Label name",
+      "labelOptions": "Options for {{name}}",
+      "expandLabel": "Expand {{name}}",
+      "collapseLabel": "Collapse {{name}}",
+      "account": "Account",
+      "allAccounts": "All accounts",
+      "draftsTitle": "Drafts saved"
+    }
   },
   "scheduled": {
     "refresh": "Refresh",

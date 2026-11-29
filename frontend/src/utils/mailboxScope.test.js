@@ -1,0 +1,135 @@
+// Run with: node --test src/utils/mailboxScope.test.js
+// Synthetic accounts and folders only.
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  STARRED_VIEW, aggregateFoldersLoaded, aggregateTargets, combinedBadge, isLabelFolder, isScopeToken,
+  labelKey, labelToken, mergedLabelTree, mergedSubtreeFolders, parseScopeToken, roleFolder, roleToken,
+  scopeTokenLabel, targetFolders,
+} from './mailboxScope.js';
+
+// Two accounts whose Sent differs: A flags it, B maps a folder the server does not flag, and B
+// also has a flagged Sent the mapping overrides. C is enabled but left out of All Inboxes; D is off.
+const A = { id: 'a', enabled: true, include_in_unified_inbox: true };
+const B = { id: 'b', enabled: true, include_in_unified_inbox: true, folder_mappings: { sent: 'Sent Items', archive: 'Gone' } };
+const C = { id: 'c', enabled: true, include_in_unified_inbox: false };
+const D = { id: 'd', enabled: false, include_in_unified_inbox: true };
+const FOLDERS = {
+  a: [
+    { path: 'INBOX', unread_count: 4 },
+    { path: 'Sent', special_use: '\\Sent' },
+    { path: 'Drafts', special_use: '\\Drafts', total_count: 2 },
+    { path: 'Work', delimiter: '/', unread_count: 3 },
+    { path: 'Work/Clients', delimiter: '/', unread_count: 2 },
+    { path: '[Gmail]', delimiter: '/', no_select: true },
+    { path: '[Gmail]/All Mail', delimiter: '/', special_use: '\\All' },
+    { path: '[Gmail]/Starred', delimiter: '/', special_use: '\\Flagged' },
+  ],
+  b: [
+    { path: 'INBOX', unread_count: 1 },
+    { path: 'Sent Items' },
+    { path: 'Sent', special_use: '\\Sent' },
+    { path: 'Drafts', special_use: '\\Drafts', total_count: 1, counts_stale: true },
+    { path: 'INBOX.Snoozed', delimiter: '.' },
+    { path: 'Work', delimiter: '.', unread_count: 1 },
+    { path: 'Work.Clients', delimiter: '.', counts_known: false },
+    { path: 'Archive', special_use: '\\Archive' },
+  ],
+  c: [{ path: 'INBOX' }, { path: 'Sent', special_use: '\\Sent' }],
+  d: [{ path: 'INBOX' }, { path: 'Sent', special_use: '\\Sent' }],
+};
+const ALL = [A, B, C, D];
+
+describe('scope tokens', () => {
+  it('round-trips roles, labels and Starred, and rejects anything else', () => {
+    assert.deepEqual(parseScopeToken(roleToken('sent')), { kind: 'role', value: 'sent' });
+    assert.deepEqual(parseScopeToken(labelToken('Work/Clients')), { kind: 'label', value: 'Work/Clients' });
+    assert.deepEqual(parseScopeToken(STARRED_VIEW), { kind: 'starred', value: null });
+    for (const folder of ['INBOX', 'Snoozed', '__scheduled__', '__role:inbox__', '__role:nope__', '__label:__', null]) {
+      assert.equal(isScopeToken(folder), false, String(folder));
+    }
+  });
+
+  it('names a view as the sidebar does', () => {
+    const t = (key) => key;
+    assert.equal(scopeTokenLabel(parseScopeToken(roleToken('drafts')), t), 'folders.drafts');
+    assert.equal(scopeTokenLabel(parseScopeToken(STARRED_VIEW), t), 'sidebar.gmail.starred');
+    assert.equal(scopeTokenLabel(parseScopeToken(labelToken('Work/Clients')), t), 'Clients');
+  });
+});
+
+describe('roles and targets', () => {
+  it('prefers a usable mapping over the flagged folder, and falls back when the mapping is gone', () => {
+    assert.equal(roleFolder(B, FOLDERS.b, 'sent').path, 'Sent Items');
+    assert.equal(roleFolder(A, FOLDERS.a, 'sent').path, 'Sent');
+    assert.equal(roleFolder(B, FOLDERS.b, 'archive').path, 'Archive', 'a mapping to a missing folder is ignored');
+    assert.equal(roleFolder(A, FOLDERS.a, 'spam'), null);
+  });
+
+  it('pairs each All Inboxes account with its own folder, once, leaving out opted-out and disabled accounts', () => {
+    assert.deepEqual(aggregateTargets(roleToken('sent'), ALL, FOLDERS), [['a', 'Sent'], ['b', 'Sent Items']]);
+    assert.deepEqual(aggregateTargets(roleToken('archive'), ALL, FOLDERS), [['b', 'Archive']]);
+    assert.deepEqual(aggregateTargets(labelToken('Work/Clients'), ALL, FOLDERS), [['a', 'Work/Clients'], ['b', 'Work.Clients']]);
+    assert.deepEqual(aggregateTargets(STARRED_VIEW, ALL, FOLDERS), [], 'Starred is a flag, not a folder');
+  });
+
+  it('a picked account counts even outside All Inboxes', () => {
+    assert.deepEqual(aggregateTargets(roleToken('sent'), [C], FOLDERS, { includeAll: true }), [['c', 'Sent']]);
+    assert.deepEqual(aggregateTargets(roleToken('sent'), [C], FOLDERS), []);
+  });
+
+  it('waits for every covered account\'s folders', () => {
+    assert.equal(aggregateFoldersLoaded(ALL, FOLDERS), true);
+    assert.equal(aggregateFoldersLoaded(ALL, { a: FOLDERS.a }), false);
+    assert.equal(aggregateFoldersLoaded(ALL, { a: FOLDERS.a, b: FOLDERS.b }), true, 'C and D are not covered');
+  });
+});
+
+describe('labels', () => {
+  it('excludes INBOX, role folders, special-use folders and MailFlow\'s Snoozed', () => {
+    const labels = FOLDERS.b.filter(f => isLabelFolder(B, f)).map(f => f.path);
+    assert.deepEqual(labels, ['Work', 'Work.Clients']);
+    assert.equal(isLabelFolder(A, FOLDERS.a.find(f => f.path === '[Gmail]/Starred')), false);
+    assert.equal(labelKey(FOLDERS.b.find(f => f.path === 'Work.Clients')), 'Work/Clients');
+  });
+
+  it('merges nested labels across delimiters and drops a container left empty', () => {
+    const tree = mergedLabelTree([A, B], FOLDERS);
+    assert.deepEqual(tree.map(n => n.key), ['Work'], '[Gmail] holds only system folders');
+    const [work] = tree;
+    assert.deepEqual(work.members.map(m => [m.accountId, m.path]), [['a', 'Work'], ['b', 'Work']]);
+    assert.deepEqual(work.children.map(n => n.key), ['Work/Clients']);
+    assert.deepEqual(work.children[0].members.map(m => m.path), ['Work/Clients', 'Work.Clients']);
+  });
+
+  it('a label hidden in every account that has it is hidden; shown in one, it shows', () => {
+    const hiddenEverywhere = mergedLabelTree([A, B], FOLDERS, { isHidden: (id, path) => path.startsWith('Work') && path.includes('Clients') });
+    assert.equal(hiddenEverywhere[0].children[0].hidden, true);
+    const hiddenInA = mergedLabelTree([A, B], FOLDERS, { isHidden: (id) => id === 'a' });
+    assert.equal(hiddenInA[0].hidden, false);
+  });
+
+  it('keeps one account\'s saved order', () => {
+    const folders = { a: [{ path: 'Zed', delimiter: '/' }, { path: 'Alpha', delimiter: '/' }] };
+    assert.deepEqual(mergedLabelTree([A], folders).map(n => n.key), ['Alpha', 'Zed']);
+    assert.deepEqual(mergedLabelTree([A], folders, { rank: new Map([['Zed', 0], ['Alpha', 1]]) }).map(n => n.key), ['Zed', 'Alpha']);
+  });
+});
+
+describe('combined counts', () => {
+  it('adds known counts and marks the sum approximate when any is unknown or stale', () => {
+    const [work] = mergedLabelTree([A, B], FOLDERS);
+    assert.equal(combinedBadge(mergedSubtreeFolders(work)).text, '4');
+    assert.equal(combinedBadge(mergedSubtreeFolders(work, { includeChildren: true })).text, '~6', 'B\'s Work.Clients count is unknown');
+    const drafts = targetFolders(aggregateTargets(roleToken('drafts'), ALL, FOLDERS), FOLDERS);
+    const badge = combinedBadge(drafts, { kind: 'total' });
+    assert.equal(badge.text, '~3');
+    assert.equal(badge.total, true);
+  });
+
+  it('shows nothing when no count is known, or when all are zero', () => {
+    assert.equal(combinedBadge([{ counts_known: false, unread_count: 5 }, null]), null);
+    assert.equal(combinedBadge([{ unread_count: 0 }]), null);
+    assert.equal(combinedBadge([]), null);
+  });
+});

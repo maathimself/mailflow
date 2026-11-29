@@ -558,6 +558,10 @@
     "changeLayout": "Изменить макет",
     "layout": "Макет",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Входящие и просмотр писем на всю ширину в стиле Gmail"
+      },
       "focused": {
         "label": "Сфокусированный",
         "description": "Минимальная панель списка, максимум места для чтения"
@@ -670,7 +674,24 @@
     "scheduledAttention": "Требуют внимания: {{n}}",
     "favorites": "Избранное",
     "reorderFolder": "Перетащите, чтобы изменить порядок папки",
-    "draftsTotal": "Черновики: {{n}}"
+    "draftsTotal": "Черновики: {{n}}",
+    "gmail": {
+      "folders": "Папки почты",
+      "starred": "Помеченные",
+      "categories": "Категории",
+      "more": "Ещё",
+      "less": "Свернуть",
+      "labels": "Ярлыки",
+      "createLabel": "Создать ярлык",
+      "createLabelIn": "Создать ярлык в аккаунте",
+      "labelName": "Название ярлыка",
+      "labelOptions": "Параметры: {{name}}",
+      "expandLabel": "Развернуть {{name}}",
+      "collapseLabel": "Свернуть {{name}}",
+      "account": "Аккаунт",
+      "allAccounts": "Все аккаунты",
+      "draftsTitle": "Сохранённые черновики"
+    }
   },
   "scheduled": {
     "refresh": "Обновить",

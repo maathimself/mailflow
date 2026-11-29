@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { useStore } from '../store/index.js';
 import { resolveConversationMode } from '../utils/conversationMode.js';
 import { resolveConversationSelection, shouldUseConversationPane } from '../utils/conversation.js';
+import { parseScopeToken } from '../utils/mailboxScope.js';
 import ConversationPane from './ConversationPane.jsx';
 import ReplyDraftIndicator from './ReplyDraftIndicator.jsx';
 import MessagePane from './MessagePane.jsx';
@@ -53,8 +54,12 @@ export default function ReadingPane() {
   shownRef.current = selected;
 
   // A message with no thread of its own is just a message, and a search deliberately shows
-  // the one matched message rather than its conversation.
-  const pane = !shouldUseConversationPane({ mode, searchQuery, message: selected }) ? <MessagePane /> : (
+  // the one matched message rather than its conversation. A Gmail sidebar mailbox (Sent, a label,
+  // Starred: utils/mailboxScope.js) lists flat rows from several accounts and folders; each opens
+  // as its own message, so its actions take that message's account and folder, never the
+  // conversation's INBOX copies.
+  const flatView = parseScopeToken(selectedFolder) !== null;
+  const pane = flatView || !shouldUseConversationPane({ mode, searchQuery, message: selected }) ? <MessagePane /> : (
 
     <ConversationPane
       threadId={selected.thread_id}
@@ -78,7 +83,7 @@ export default function ReadingPane() {
       openedFromRow={listed}
     />
   );
-  return <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, height: '100%', minHeight: 0 }}>
+  return <div className="mail-reading-pane" style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, height: '100%', minHeight: 0 }}>
     {selectedFolder?.toUpperCase() === 'INBOX' && (replyDraft?.exists || replyDraft?.error) && <div style={{ flexShrink: 0, padding: '4px 12px' }}><ReplyDraftIndicator message={selected} /></div>}
     <div style={{ display: 'flex', flex: 1, minWidth: 0, minHeight: 0 }}>{pane}</div>
   </div>;

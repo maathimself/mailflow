@@ -558,6 +558,10 @@
     "changeLayout": "Layout ändern",
     "layout": "Layout",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Posteingang und Leseansicht in voller Breite im Gmail-Stil"
+      },
       "focused": {
         "label": "Fokussiert",
         "description": "Minimale Listenspalte, maximaler Lesebereich"
@@ -670,7 +674,24 @@
     "scheduledAttention": "Brauchen Aufmerksamkeit: {{n}}",
     "favorites": "Favoriten",
     "reorderFolder": "Ziehen, um den Ordner zu verschieben",
-    "draftsTotal": "Entwürfe: {{n}}"
+    "draftsTotal": "Entwürfe: {{n}}",
+    "gmail": {
+      "folders": "E-Mail-Ordner",
+      "starred": "Markiert",
+      "categories": "Kategorien",
+      "more": "Mehr",
+      "less": "Weniger",
+      "labels": "Labels",
+      "createLabel": "Neues Label erstellen",
+      "createLabelIn": "Label erstellen in",
+      "labelName": "Labelname",
+      "labelOptions": "Optionen für {{name}}",
+      "expandLabel": "{{name}} maximieren",
+      "collapseLabel": "{{name}} minimieren",
+      "account": "Konto",
+      "allAccounts": "Alle Konten",
+      "draftsTitle": "Gespeicherte Entwürfe"
+    }
   },
   "scheduled": {
     "refresh": "Aktualisieren",

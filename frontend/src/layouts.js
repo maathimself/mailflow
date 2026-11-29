@@ -66,6 +66,22 @@ export const LAYOUTS = {
     rowPx: 20,
   },
 
+  // #781: List first's full-width list and in-place reader, with search across the top, a
+  // Gmail-arranged sidebar and single-line rows that keep a checkbox and star.
+  gmail: {
+    labelKey: 'messageList.layouts.gmail.label',
+    label: 'Gmail',
+    descriptionKey: 'messageList.layouts.gmail.description',
+    description: 'Gmail-inspired full-width inbox and reading view',
+    direction: 'row',
+    listWidth: null,
+    listFirst: true,
+    inlineRows: true,
+    rowControls: true,
+    rowPy: 10,
+    rowPx: 16,
+  },
+
   vertical: {
     labelKey: 'messageList.layouts.vertical.label',
     label: 'Vertical Split',

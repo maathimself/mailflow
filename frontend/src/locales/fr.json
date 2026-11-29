@@ -558,6 +558,10 @@
     "changeLayout": "Changer la disposition",
     "layout": "Disposition",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Boîte de réception et lecture pleine largeur inspirées de Gmail"
+      },
       "focused": {
         "label": "Concentré",
         "description": "Panneau de liste minimal, zone de lecture maximale"
@@ -670,7 +674,24 @@
     "scheduledAttention": "À vérifier : {{n}}",
     "favorites": "Favoris",
     "reorderFolder": "Faites glisser pour réorganiser le dossier",
-    "draftsTotal": "Brouillons : {{n}}"
+    "draftsTotal": "Brouillons : {{n}}",
+    "gmail": {
+      "folders": "Dossiers de messagerie",
+      "starred": "Suivis",
+      "categories": "Catégories",
+      "more": "Plus",
+      "less": "Moins",
+      "labels": "Libellés",
+      "createLabel": "Créer un libellé",
+      "createLabelIn": "Créer le libellé dans",
+      "labelName": "Nom du libellé",
+      "labelOptions": "Options pour {{name}}",
+      "expandLabel": "Développer {{name}}",
+      "collapseLabel": "Réduire {{name}}",
+      "account": "Compte",
+      "allAccounts": "Tous les comptes",
+      "draftsTitle": "Brouillons enregistrés"
+    }
   },
   "scheduled": {
     "refresh": "Actualiser",

@@ -440,3 +440,133 @@ describe('Sidebar: a favorite whose folder is gone', () => {
     assert.ok(!menuEntries().includes('Remove from Favorites'));
   });
 });
+
+// The Gmail layout's sidebar (#781), with synthetic accounts: A and B are in All Inboxes and
+// map Sent differently, nest a shared label under different delimiters, and B's count for one of
+// them is unknown.
+describe('Sidebar: the Gmail layout', () => {
+  const A = { id: 'gm-a', email_address: 'a@example.com', name: 'Alpha', color: '#6366f1', enabled: true, include_in_unified_inbox: true };
+  const B = { id: 'gm-b', email_address: 'b@example.com', name: 'Beta', color: '#10b981', enabled: true, include_in_unified_inbox: true, folder_mappings: { sent: 'Sent Items' } };
+  const GM_FOLDERS = {
+    'gm-a': [
+      { path: 'INBOX', unread_count: 3 },
+      { path: 'Sent', special_use: '\\Sent' },
+      { path: 'Drafts', special_use: '\\Drafts', total_count: 2 },
+      { path: 'Focus', delimiter: '/', unread_count: 5 },
+      { path: 'Focus/Blocked', delimiter: '/', unread_count: 4 },
+    ],
+    'gm-b': [
+      { path: 'INBOX', unread_count: 1 },
+      { path: 'Sent Items' },
+      { path: 'Drafts', special_use: '\\Drafts', total_count: 1 },
+      { path: 'Focus', delimiter: '.', unread_count: 2 },
+      { path: 'Focus.Blocked', delimiter: '.', counts_known: false },
+      { path: 'Trash', special_use: '\\Trash' },
+    ],
+  };
+  const state = (extra = {}) => ({
+    layout: 'gmail', accounts: [A, B], folders: GM_FOLDERS,
+    selectedAccountId: null, selectedFolder: 'INBOX', collapsedFolders: [], hiddenFolders: {},
+    unreadCounts: { total: 4, complete: true, byAccount: { 'gm-a': 3, 'gm-b': 1 }, snapshots: {} },
+    snoozedCount: 0, categorizationEnabled: false, activeCategory: 'primary', showContacts: false,
+    ...extra,
+  });
+  const doc = () => dom.window.document;
+  const nav = (id) => doc().querySelector(`[data-nav-id="${id}"]`);
+  const count = (id) => nav(id)?.querySelector('.gmail-nav-count')?.textContent ?? null;
+  const click = (el) => React.act(async () => { el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); });
+  const reset = () => React.act(async () => useStore.setState({ layout: 'comfortable', selectedAccountId: 'acct-1', selectedFolder: 'INBOX' }));
+
+  test('All accounts: Gmail\'s rows in order, combined counts, merged nested labels', async () => {
+    try {
+      await mount({ state: state() });
+      assert.equal(doc().querySelector('.gmail-compose-button')?.textContent, 'sidebar.compose');
+      const select = doc().querySelector('.gmail-account-switcher select');
+      assert.deepEqual([...select.options].map(o => o.value), ['', 'gm-a', 'gm-b'], 'All accounts first, then each enabled account');
+      assert.equal(select.value, '');
+      assert.deepEqual([...doc().querySelectorAll('.gmail-navigation > [data-nav-id]')].map(el => el.dataset.navId),
+        ['inbox', 'starred', 'sent', 'drafts', 'more'], 'no Snoozed while nothing is snoozed; Spam, Trash and Archive wait under More');
+      assert.equal(count('inbox'), '4');
+      assert.equal(count('drafts'), '3', 'drafts are a total, summed over accounts');
+      assert.equal(count('sent'), null, 'Sent has no count');
+      assert.equal(count('label:Focus'), '7');
+      assert.ok(nav('label:Focus/Blocked'), 'the nested label is one row across delimiters');
+      assert.equal(count('label:Focus/Blocked'), '~4', 'an unknown count makes the sum approximate');
+      assert.equal(doc().querySelector('.gmail-label-more'), null, 'merged labels are read-only; rename and delete stay per account');
+      await click(nav('more'));
+      assert.ok(nav('trash'), 'Trash is under More');
+      assert.equal(nav('archive'), null, 'a role no account has is omitted');
+      await click(nav('sent'));
+      assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], [null, '__role:sent__']);
+      await click(nav('label:Focus/Blocked'));
+      assert.equal(useStore.getState().selectedFolder, '__label:Focus/Blocked__');
+      assert.ok(nav('label:Focus/Blocked').closest('.gmail-label-row').classList.contains('gmail-nav-item-active'));
+    } finally { await reset(); }
+  });
+
+  test('the switcher picks one account and keeps the kind of mailbox', async () => {
+    try {
+      await mount({ state: state({ selectedFolder: '__role:sent__' }) });
+      const select = () => doc().querySelector('.gmail-account-switcher select');
+      await React.act(async () => {
+        select().value = 'gm-b';
+        select().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+      });
+      assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], ['gm-b', 'Sent Items'], 'B\'s mapped Sent');
+      assert.equal(count('inbox'), '1', 'counts are the picked account\'s');
+      assert.ok(nav('label:Focus/Blocked'), 'its labels are its own tree');
+      assert.ok(doc().querySelector('.gmail-label-more'), 'an account\'s labels keep their native menu');
+      await React.act(async () => {
+        select().value = '';
+        select().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+      });
+      assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], [null, '__role:sent__']);
+    } finally { await reset(); }
+  });
+
+  test('one enabled account has no switcher and navigates its own folders', async () => {
+    try {
+      await mount({ state: state({ accounts: [A, { ...B, enabled: false }] }) });
+      assert.equal(doc().querySelector('.gmail-account-switcher'), null);
+      assert.equal(count('inbox'), '3');
+      await click(nav('sent'));
+      assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], ['gm-a', 'Sent']);
+    } finally { await reset(); }
+  });
+
+  test('"+" in All accounts asks which account, then opens the native create input', async () => {
+    try {
+      await mount({ state: state() });
+      await click(doc().querySelector('.gmail-create-label'));
+      const choice = [...doc().querySelectorAll('div')].find(d => d.textContent.trim() === 'Beta' && d.style.cursor === 'pointer');
+      assert.ok(choice, 'the menu lists the accounts');
+      await click(choice);
+      const input = doc().querySelector('.gmail-label-create input');
+      assert.ok(input, 'the create input opens under Labels');
+      assert.equal(doc().querySelector('.gmail-label-create').children.length, 4, 'the account\'s mark, the name, save and cancel');
+    } finally { await reset(); }
+  });
+
+  test('Categories open Inbox on one category', async () => {
+    try {
+      await mount({ state: state({ categorizationEnabled: true }) });
+      await click(nav('categories'));
+      await click(nav('category:social'));
+      const s = useStore.getState();
+      assert.deepEqual([s.selectedAccountId, s.selectedFolder, s.activeCategory], [null, 'INBOX', 'social']);
+      assert.ok(nav('category:social').classList.contains('gmail-nav-item-active'));
+      assert.ok(!nav('inbox').classList.contains('gmail-nav-item-active'), 'Inbox stands for Primary');
+    } finally { await reset(); }
+  });
+
+  test('leaving Gmail, or disabling the picked account, goes back to All Inboxes', async () => {
+    try {
+      await React.act(async () => useStore.setState(state({ selectedFolder: '__label:Focus__' })));
+      await React.act(async () => useStore.getState().setLayout('comfortable'));
+      assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], [null, 'INBOX']);
+      await React.act(async () => useStore.setState(state({ selectedAccountId: 'gm-b', selectedFolder: 'Sent Items' })));
+      await React.act(async () => useStore.getState().setAccounts([A, { ...B, enabled: false }]));
+      assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], [null, 'INBOX']);
+    } finally { await reset(); }
+  });
+});

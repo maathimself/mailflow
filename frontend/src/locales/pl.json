@@ -572,6 +572,10 @@
     "changeLayout": "Zmień układ",
     "layout": "Układ",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Skrzynka odbiorcza i widok czytania na pełnej szerokości w stylu Gmaila"
+      },
       "focused": {
         "label": "Skupiony",
         "description": "Minimalny panel listy, maksymalny obszar czytania"
@@ -686,7 +690,24 @@
     "scheduledAttention": "Wymaga uwagi: {{n}}",
     "favorites": "Ulubione",
     "reorderFolder": "Przeciągnij, aby zmienić kolejność folderu",
-    "draftsTotal": "Szkice: {{n}}"
+    "draftsTotal": "Szkice: {{n}}",
+    "gmail": {
+      "folders": "Foldery poczty",
+      "starred": "Oznaczone gwiazdką",
+      "categories": "Kategorie",
+      "more": "Więcej",
+      "less": "Mniej",
+      "labels": "Etykiety",
+      "createLabel": "Utwórz nową etykietę",
+      "createLabelIn": "Utwórz etykietę na koncie",
+      "labelName": "Nazwa etykiety",
+      "labelOptions": "Opcje dla {{name}}",
+      "expandLabel": "Rozwiń {{name}}",
+      "collapseLabel": "Zwiń {{name}}",
+      "account": "Konto",
+      "allAccounts": "Wszystkie konta",
+      "draftsTitle": "Zapisane wersje robocze"
+    }
   },
   "scheduled": {
     "refresh": "Odśwież",
