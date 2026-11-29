@@ -32,7 +32,7 @@ import { SendLaterIcon } from './SendLater.jsx';
 import { describeAccountError, needsSignIn } from '../utils/accountErrors.js';
 import { holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import {
-  AGGREGATE_ROLES, STARRED_VIEW, accountRoles, aggregateAccounts, aggregateTargets, combinedBadge, isLabelFolder, labelKey, labelKeyDisplay,
+  AGGREGATE_ROLES, STARRED_VIEW, accountLabels, accountRoles, aggregateAccounts, aggregateTargets, combinedBadge, labelKeyDisplay,
   labelToken, mergedLabelTree, mergedSubtreeFolders, parseScopeToken, roleToken, targetFolders,
 } from '../utils/mailboxScope.js';
 
@@ -2319,20 +2319,18 @@ function GmailNav({ collapsed, native, children }) {
   };
 
   // ── Rows ────────────────────────────────────────────────────────────────────
-  const row = ({ id, label, icon, active, onClick, badge = null, onDrop = null, dropKey = null, className = '' }) => (
+  const row = ({ id, label, icon, active, onClick, badge = null, dropPath = null }) => (
     <button
       key={id}
       type="button"
       data-nav-id={id}
       data-mailbox-row=""
-      className={`gmail-nav-item${active ? ' gmail-nav-item-active' : ''}${badge && !badge.total ? ' gmail-nav-item-unread' : ''}${dropKey && msgDragTarget === dropKey ? ' gmail-nav-item-drop' : ''}${className ? ` ${className}` : ''}`}
+      className={`gmail-nav-item${active ? ' gmail-nav-item-active' : ''}${badge && !badge.total ? ' gmail-nav-item-unread' : ''}${dropClass(dropPath)}`}
       aria-current={active ? 'page' : undefined}
       title={collapsed ? label : undefined}
       aria-label={collapsed ? label : undefined}
       onClick={onClick}
-      onDragOver={onDrop ? (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setMsgDragTarget(dropKey); } : undefined}
-      onDragLeave={onDrop ? (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMsgDragTarget(null); } : undefined}
-      onDrop={onDrop || undefined}
+      {...dropProps(dropPath)}
     >
       <span className="gmail-nav-icon">{icon}</span>
       <span className="gmail-nav-text">{label}</span>
@@ -2341,8 +2339,11 @@ function GmailNav({ collapsed, native, children }) {
   );
 
   // A folder row of the picked account takes dropped mail, as its tree row does.
-  const dropProps = (path) => (!allMode && path ? {
-    dropKey: `${scopeAccount.id}:${path}`,
+  const dropKey = (path) => (!allMode && path ? `${scopeAccount.id}:${path}` : null);
+  const dropClass = (path) => (dropKey(path) && msgDragTarget === dropKey(path) ? ' gmail-nav-item-drop' : '');
+  const dropProps = (path) => (dropKey(path) ? {
+    onDragOver: (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setMsgDragTarget(dropKey(path)); },
+    onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMsgDragTarget(null); },
     onDrop: (e) => handleMsgDrop(e, scopeAccount.id, path),
   } : {});
 
@@ -2403,17 +2404,14 @@ function GmailNav({ collapsed, native, children }) {
     const active = selectable && (allMode ? onView(null, folderPath) : isAt(folderPath));
     const rolled = visibleChildren.length > 0 && !open;
     const badge = combinedBadge(rolled ? mergedSubtreeFolders(node, { includeChildren: true }) : mergedSubtreeFolders(node), { max: 9999 });
-    const dropKey = !allMode && member ? `${scopeAccount.id}:${member.path}` : null;
     const fullName = labelKeyDisplay(node.key);
     return (
       <div className="gmail-label-branch" key={node.key}>
         <div
-          className={`gmail-label-row${active ? ' gmail-nav-item-active' : ''}${node.hidden ? ' gmail-label-hidden' : ''}${dropKey && msgDragTarget === dropKey ? ' gmail-nav-item-drop' : ''}`}
+          className={`gmail-label-row${active ? ' gmail-nav-item-active' : ''}${node.hidden ? ' gmail-label-hidden' : ''}${dropClass(member?.path)}`}
           style={{ '--gmail-label-depth': depth }}
           onContextMenu={!allMode && member ? (e) => openFolderCtxMenu(e, scopeAccount.id, member.folder) : undefined}
-          onDragOver={dropKey ? (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setMsgDragTarget(dropKey); } : undefined}
-          onDragLeave={dropKey ? (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMsgDragTarget(null); } : undefined}
-          onDrop={dropKey ? (e) => handleMsgDrop(e, scopeAccount.id, member.path) : undefined}
+          {...dropProps(member?.path)}
         >
           {visibleChildren.length > 0 && !collapsed && (
             <button type="button" className="gmail-label-caret" tabIndex={-1}
@@ -2473,30 +2471,18 @@ function GmailNav({ collapsed, native, children }) {
   // ── Account switcher ────────────────────────────────────────────────────────
   // Keeps the kind of mailbox on show: Sent in one account is Sent in the next, or All accounts.
   const switchAccount = (nextId) => {
-    const token = parseScopeToken(selectedFolder);
-    let kind = null;
-    if (selectedFolder === 'INBOX' || selectedFolder === SNOOZED_FOLDER || selectedFolder === STARRED_VIEW) kind = { fixed: selectedFolder };
-    else if (token?.kind === 'role') kind = { role: token.value };
-    else if (token?.kind === 'label') kind = { label: token.value };
+    let target = null;
+    if (selectedFolder === 'INBOX' || selectedFolder === SNOOZED_FOLDER || parseScopeToken(selectedFolder)) target = selectedFolder;
     else if (scopeAccount) {
-      const folder = (folders[scopeAccount.id] || []).find(f => f.path === selectedFolder);
-      const role = AGGREGATE_ROLES.find(role => selectedRoles[role]?.path === selectedFolder);
-      if (selectedRoles.inbox?.path === selectedFolder) kind = { fixed: 'INBOX' };
-      else if (role) kind = { role };
-      else if (isLabelFolder(folder, selectedRoles)) kind = { label: labelKey(folder, folders[scopeAccount.id]) };
+      const role = ['inbox', ...AGGREGATE_ROLES].find(role => selectedRoles[role]?.path === selectedFolder);
+      const label = accountLabels(scopeAccount, folders[scopeAccount.id] || []).find(l => l.folder.path === selectedFolder);
+      target = role === 'inbox' ? 'INBOX' : role ? roleToken(role) : label ? labelToken(label.key) : null;
     }
-    if (!nextId) {
-      setSelectedAccount(null, kind?.fixed || (kind?.role ? roleToken(kind.role) : kind?.label ? labelToken(kind.label) : 'INBOX'));
-      return;
-    }
-    const next = accounts.find(a => a.id === nextId);
-    const list = folders[nextId] || [];
-    const roles = accountRoles(next, list);
-    const path = kind?.fixed
-      || (kind?.role && roles[kind.role]?.path)
-      || (kind?.label && list.find(f => !f.no_select && isLabelFolder(f, roles) && labelKey(f, list) === kind.label)?.path)
-      || 'INBOX';
-    setSelectedAccount(nextId, path);
+    // A role or label resolves to the next account's own folder; Inbox, Snoozed and Starred stay.
+    const path = nextId && target !== STARRED_VIEW && parseScopeToken(target)
+      ? aggregateTargets(target, accounts.filter(a => a.id === nextId), folders, { includeAll: true })[0]?.[1]
+      : target;
+    setSelectedAccount(nextId, path || 'INBOX');
   };
 
   return (
@@ -2537,11 +2523,11 @@ function GmailNav({ collapsed, native, children }) {
             active: inInbox && (activeCategory || 'primary') === 'primary',
             badge: inboxBadge,
             onClick: () => go('INBOX'),
-            ...dropProps('INBOX'),
+            dropPath: 'INBOX',
           })}
           {row({ id: 'starred', label: t('sidebar.gmail.starred'), icon: ICONS.star, active: isAt(STARRED_VIEW), onClick: () => go(STARRED_VIEW) })}
           {snoozedVisible && row({ id: 'snoozed', label: t('sidebar.snoozed'), icon: ICONS.snoozed, active: isAt(SNOOZED_FOLDER), onClick: () => go(SNOOZED_FOLDER) })}
-          {sent && row({ id: 'sent', label: t('folders.sent'), icon: ICONS.sent, active: isAt(sent.folder), onClick: () => go(sent.folder), ...dropProps(allMode ? null : sent.folder) })}
+          {sent && row({ id: 'sent', label: t('folders.sent'), icon: ICONS.sent, active: isAt(sent.folder), onClick: () => go(sent.folder), dropPath: sent.folder })}
           {drafts && row({ id: 'drafts', label: t('folders.drafts'), icon: ICONS.drafts, active: isAt(drafts.folder), onClick: () => go(drafts.folder),
             badge: (() => { const b = combinedBadge(drafts.folders, { kind: 'total' }); return b && { ...b, title: t('sidebar.gmail.draftsTitle') }; })() })}
           {categoriesOn && (
@@ -2573,9 +2559,9 @@ function GmailNav({ collapsed, native, children }) {
                 badge: unreadBadge({ count: scheduledCount }),
               })}
               {spam && row({ id: 'spam', label: t('folders.spam'), icon: ICONS.spam, active: isAt(spam.folder), onClick: () => go(spam.folder),
-                badge: combinedBadge(spam.folders, { max: 9999 }), ...dropProps(allMode ? null : spam.folder) })}
-              {trash && row({ id: 'trash', label: t('folders.trash'), icon: ICONS.trash, active: isAt(trash.folder), onClick: () => go(trash.folder), ...dropProps(allMode ? null : trash.folder) })}
-              {archive && row({ id: 'archive', label: t('folders.archive'), icon: GMAIL_ICONS.archive, active: isAt(archive.folder), onClick: () => go(archive.folder), ...dropProps(allMode ? null : archive.folder) })}
+                badge: combinedBadge(spam.folders, { max: 9999 }), dropPath: spam.folder })}
+              {trash && row({ id: 'trash', label: t('folders.trash'), icon: ICONS.trash, active: isAt(trash.folder), onClick: () => go(trash.folder), dropPath: trash.folder })}
+              {archive && row({ id: 'archive', label: t('folders.archive'), icon: GMAIL_ICONS.archive, active: isAt(archive.folder), onClick: () => go(archive.folder), dropPath: archive.folder })}
             </>
           )}
           <button type="button" className="gmail-nav-item" data-nav-id="more" aria-expanded={more} onClick={() => setMore(v => !v)}

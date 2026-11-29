@@ -10,7 +10,7 @@ import { recordDiagEvent } from '../utils/diagEvents.js';
 import { scheduledFeed } from '../utils/scheduledFeed.js';
 import { SOCKET_CAUGHT_UP_EVENT } from '../utils/resumeRefresh.js';
 import { invalidateTags, refreshAllTags, bumpTagDefinitions } from '../tags/tagStore.js';
-import { STARRED_VIEW, aggregateTargets, parseScopeToken } from '../utils/mailboxScope.js';
+import { STARRED_VIEW, aggregateTargets } from '../utils/mailboxScope.js';
 
 function _applyServerCounts(counts) {
   useStore.getState().setUnreadCounts(counts);
@@ -192,12 +192,9 @@ export function useWebSocket() {
             (store.selectedAccountId === null && accountAffectsUnifiedInbox(store.accounts, accountId)) ||
             store.selectedAccountId === accountId;
           // A Gmail sidebar mailbox shows one folder per account (utils/mailboxScope.js).
-          const token = parseScopeToken(store.selectedFolder);
-          const folderVisible = token?.kind === 'starred' || store.selectedFolder === (folder || 'INBOX')
-            || (token?.kind === 'role' || token?.kind === 'label')
-              && aggregateTargets(token, store.selectedAccountId ? store.accounts.filter(a => a.id === store.selectedAccountId) : store.accounts,
-                store.folders, store.selectedAccountId ? { includeAll: true } : undefined)
-                .some(([id, path]) => id === accountId && path === (folder || 'INBOX'));
+          const folderVisible = store.selectedFolder === STARRED_VIEW || store.selectedFolder === (folder || 'INBOX')
+            || aggregateTargets(store.selectedFolder, store.accounts, store.folders)
+              .some(([id, path]) => id === accountId && path === (folder || 'INBOX'));
 
           if (isRelevant && folderVisible) {
             window.dispatchEvent(new CustomEvent('mailflow:refresh'));

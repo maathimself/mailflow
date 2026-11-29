@@ -77,17 +77,25 @@ export function isLabelFolder(folder, roles) {
 // The same label in different accounts: its path split on that account's delimiter, rejoined
 // with '/'. Encode each segment so a literal slash cannot collide with a hierarchy separator.
 // "Work.Clients" on a '.' server and "Work/Clients" on a '/' server are one label.
+const segments = (folder) => folder.path.split(folderDelimiter(folder)).map(encodeURIComponent);
+
+// An INBOX-namespaced label drops the prefix unless its account also has the real root of that
+// name (roots: the account's keys, from accountLabels): then it keeps INBOX/, so the two stay
+// distinct folders.
+export function labelKey(folder, roots = new Set()) {
+  const parts = segments(folder);
+  const bare = parts.length > 1 && parts[0].toUpperCase() === 'INBOX' && !roots.has(parts.slice(1).join('/'));
+  return (bare ? parts.slice(1) : parts).join('/');
+}
+
 export const labelKeyDisplay = (key) => key.split('/').map(decodeURIComponent).join(' / ');
 
-const pathKey = (folder, skip = 0) => folder.path.split(folderDelimiter(folder)).slice(skip).map(encodeURIComponent).join('/');
-const inboxNamespaced = (folder) => { const [head, ...rest] = folder.path.split(folderDelimiter(folder)); return rest.length > 0 && head.toUpperCase() === 'INBOX'; };
-
-// An INBOX-namespaced label drops the prefix unless its account (list) also has the real root of
-// that name: then it keeps INBOX/, so the two stay distinct folders. Targets, tree and the account
-// switcher all pass the account's list.
-export function labelKey(folder, list = []) {
-  const bare = inboxNamespaced(folder) && !list.some(f => f !== folder && typeof f?.path === 'string' && pathKey(f) === pathKey(folder, 1));
-  return pathKey(folder, bare ? 1 : 0);
+// An account's labels with their keys, its roles chosen and its paths split once. Targets, tree
+// and the account switcher all read this.
+export function accountLabels(account, list) {
+  const roles = accountRoles(account, list);
+  const roots = new Set(list.filter(f => typeof f?.path === 'string').map(f => segments(f).join('/')));
+  return list.filter(f => isLabelFolder(f, roles)).map(folder => ({ folder, key: labelKey(folder, roots) }));
 }
 
 // Accounts an aggregate row covers: those in All Inboxes (the user's opt-out holds). includeAll
@@ -97,7 +105,7 @@ export function aggregateAccounts(accounts, { includeAll = false } = {}) {
 }
 
 // The [accountId, path] pairs for a token, at most one per account, from the accounts whose
-// folders are loaded. Starred is a flag, not a folder: no pairs.
+// folders are loaded. Starred is a flag, not a folder, and any other view is no token: no pairs.
 export function aggregateTargets(token, accounts, folders, options) {
   const parsed = typeof token === 'string' ? parseScopeToken(token) : token;
   if (!parsed || parsed.kind === 'starred') return [];
@@ -105,10 +113,9 @@ export function aggregateTargets(token, accounts, folders, options) {
   for (const account of aggregateAccounts(accounts, options)) {
     const list = folders?.[account.id];
     if (!Array.isArray(list)) continue;
-    const roles = accountRoles(account, list);
     const folder = parsed.kind === 'role'
-      ? roles[parsed.value]
-      : list.find(f => usable(f) && isLabelFolder(f, roles) && labelKey(f, list) === parsed.value);
+      ? roleFolder(account, list, parsed.value)
+      : accountLabels(account, list).find(label => usable(label.folder) && label.key === parsed.value)?.folder;
     if (folder) pairs.push([account.id, folder.path]);
   }
   return pairs;
@@ -151,11 +158,7 @@ export function mergedLabelTree(accounts, folders, { isHidden = () => false, ran
     return node;
   };
   for (const account of accounts || []) {
-    const list = folders?.[account.id] || [];
-    const roles = accountRoles(account, list);
-    for (const folder of list) {
-      if (!isLabelFolder(folder, roles)) continue;
-      const key = labelKey(folder, list);
+    for (const { folder, key } of accountLabels(account, folders?.[account.id] || [])) {
       const node = ensure(key);
       // A \Noselect folder only holds others: like a parent implied by a path, it has no member.
       if (!folder.no_select && !node.members.some(m => m.accountId === account.id)) {

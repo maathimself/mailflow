@@ -226,9 +226,9 @@ function MailboxList({ searchTarget }) {
   // account, every All Inboxes account's folder of that kind, listed together.
   const scopeToken = parseScopeToken(selectedFolder);
   const isAggregateView = scopeToken !== null;
-  // The [accountId, path] pairs such a view lists, as JSON: '' for any other view, null while an
-  // account's folders are still loading (the pairs would be short).
-  const listTargets = useStore(s => listTargetsFor(s.selectedAccountId, s.selectedFolder, s.accounts, s.folders));
+  // The [accountId, path] pairs a role or label view lists, as JSON, from the accounts whose
+  // folders have loaded; a Retry that loads another changes them and reloads the list.
+  const listTargets = useStore(s => JSON.stringify(aggregateTargets(s.selectedFolder, s.accounts, s.folders)));
   const isAllInboxes = isUnified && !isSnoozedView && !isAggregateView;
   // The Snoozed view lists single messages, each with when it comes back, and the server never
   // groups it; drawn as conversation rows it showed unread mail as read and repeated row keys.
@@ -621,7 +621,6 @@ function MailboxList({ searchTarget }) {
   useEffect(() => {
     const run = async () => {
       const claimsUpTo = listClaimsRef.current.mark();
-      // The first load owns a view whose pairs are still incomplete.
       try {
         const state = useStore.getState();
         const sm = state.scrollMode;
@@ -4685,12 +4684,12 @@ function MailboxList({ searchTarget }) {
 // Which list to ask the server for: an account's folder, or with no account All Inboxes, or the
 // Snoozed view across every account (#269), or a Gmail sidebar mailbox: its [accountId, path]
 // pairs, or the starred flag, in every All Inboxes account or the one selected.
-function scopeListParams(params, accountId, folder, targets = '') {
+function scopeListParams(params, accountId, folder, targets) {
   const token = parseScopeToken(folder);
   if (token) {
     if (accountId) params.accountId = accountId;
     if (token.kind === 'starred') params.starred = 'true';
-    else params.targets = targets || '[]';
+    else params.targets = targets;
     return params;
   }
   if (accountId) {
@@ -4702,21 +4701,10 @@ function scopeListParams(params, accountId, folder, targets = '') {
   return params;
 }
 
-// JSON pairs for the folders already loaded. Retry can add missing accounts, and the list
-// reloads when the pairs change.
-export function listTargetsFor(accountId, folder, accounts, folders) {
-  const token = parseScopeToken(folder);
-  if (!token || token.kind === 'starred') return '';
-  const scope = accountId ? (accounts || []).filter(a => a.id === accountId) : accounts;
-  const options = accountId ? { includeAll: true } : undefined;
-  return JSON.stringify(aggregateTargets(token, scope, folders, options));
-}
-
 // The folders an open view pulls from IMAP (utils/folderSync.js): its own, or a Gmail mailbox
 // view's one per account.
 function listSyncPairs(accountId, folder, targets) {
-  if (!parseScopeToken(folder)) return [[accountId, folder]];
-  try { return targets ? JSON.parse(targets) : []; } catch { return []; }
+  return parseScopeToken(folder) ? JSON.parse(targets) : [[accountId, folder]];
 }
 
 // A row's time: when it arrived, or for snoozed mail when it comes back (#269).
