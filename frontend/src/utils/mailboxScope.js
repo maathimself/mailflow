@@ -10,27 +10,25 @@ import { unreadBadge, totalBadge } from './unreadBadge.js';
 // snoozeActions.js's SNOOZED_FOLDER; not imported, as that module loads the store.
 const SNOOZED_FOLDER = 'Snoozed';
 
-export const STARRED_VIEW = '__starred__';
-const ROLE_PREFIX = '__role:';
-const LABEL_PREFIX = '__label:';
-const TOKEN_END = '__';
+export const STARRED_VIEW = '\u0000starred';
+const ROLE_PREFIX = '\u0000role:';
+const LABEL_PREFIX = '\u0000label:';
 
 export const AGGREGATE_ROLES = ['sent', 'drafts', 'spam', 'trash', 'archive'];
 
-export const roleToken = (role) => `${ROLE_PREFIX}${role}${TOKEN_END}`;
-export const labelToken = (key) => `${LABEL_PREFIX}${key}${TOKEN_END}`;
+export const roleToken = (role) => `${ROLE_PREFIX}${role}`;
+export const labelToken = (key) => `${LABEL_PREFIX}${key}`;
 
 // { kind: 'role' | 'label' | 'starred', value } for a token, otherwise null.
 export function parseScopeToken(folder) {
   if (typeof folder !== 'string') return null;
   if (folder === STARRED_VIEW) return { kind: 'starred', value: null };
-  if (!folder.endsWith(TOKEN_END)) return null;
   if (folder.startsWith(ROLE_PREFIX)) {
-    const role = folder.slice(ROLE_PREFIX.length, -TOKEN_END.length);
+    const role = folder.slice(ROLE_PREFIX.length);
     return AGGREGATE_ROLES.includes(role) ? { kind: 'role', value: role } : null;
   }
   if (folder.startsWith(LABEL_PREFIX)) {
-    const key = folder.slice(LABEL_PREFIX.length, -TOKEN_END.length);
+    const key = folder.slice(LABEL_PREFIX.length);
     try {
       const parts = key.split('/');
       if (!parts.length || parts.some(part => !part || encodeURIComponent(decodeURIComponent(part)) !== part)) return null;
@@ -59,17 +57,20 @@ export function roleFolder(account, accountFolders, role) {
     || accountFolders.find(f => usable(f) && String(f.special_use).toLowerCase() !== '\\all' && f[`${role}_rule`]) || null;
 }
 
-// A label is a folder with no role: not INBOX, not mapped or flagged as a system folder, and
-// no other special use (Gmail's All Mail, Important and Starred carry one).
-export function isLabelFolder(account, folder) {
+export function accountRoles(account, folders) {
+  return Object.fromEntries(['inbox', ...AGGREGATE_ROLES].map(role => [role, roleFolder(account, folders, role)]));
+}
+
+// A label is not a winning role or one of Gmail's virtual special-use folders.
+export function isLabelFolder(folder, roles) {
   if (!folder || typeof folder.path !== 'string' || !folder.path) return false;
   if (folder.path.toUpperCase() === 'INBOX') return false;
-  if (folder.special_use) return false;
-  if (['trash', 'drafts', 'spam', 'archive'].some(role => roleFolder(account, [folder], role)?.path === folder.path)) return false;
-  if (folderRole(folder, account?.folder_mappings)) return false;
+  if (['\\all', '\\important', '\\flagged'].includes(String(folder.special_use || '').toLowerCase())) return false;
+  if (Object.values(roles || {}).some(winner => winner?.path === folder.path)) return false;
   // MailFlow's own Snoozed folder has its own row.
-  const leaf = folder.path.split(folderDelimiter(folder)).pop();
-  if (leaf === SNOOZED_FOLDER) return false;
+  const parts = folder.path.split(folderDelimiter(folder));
+  if (parts.length === 1 && parts[0] === SNOOZED_FOLDER
+    || parts.length === 2 && parts[0].toUpperCase() === 'INBOX' && parts[1] === SNOOZED_FOLDER) return false;
   return true;
 }
 
@@ -99,9 +100,10 @@ export function aggregateTargets(token, accounts, folders, options) {
   for (const account of aggregateAccounts(accounts, options)) {
     const list = folders?.[account.id];
     if (!Array.isArray(list)) continue;
+    const roles = accountRoles(account, list);
     const folder = parsed.kind === 'role'
-      ? roleFolder(account, list, parsed.value)
-      : list.find(f => usable(f) && isLabelFolder(account, f) && labelKey(f) === parsed.value);
+      ? roles[parsed.value]
+      : list.find(f => usable(f) && isLabelFolder(f, roles) && labelKey(f) === parsed.value);
     if (folder) pairs.push([account.id, folder.path]);
   }
   return pairs;
@@ -149,8 +151,10 @@ export function mergedLabelTree(accounts, folders, { isHidden = () => false, ran
     return node;
   };
   for (const account of accounts || []) {
-    for (const folder of folders?.[account.id] || []) {
-      if (!isLabelFolder(account, folder)) continue;
+    const list = folders?.[account.id] || [];
+    const roles = accountRoles(account, list);
+    for (const folder of list) {
+      if (!isLabelFolder(folder, roles)) continue;
       const key = labelKey(folder);
       const node = ensure(key);
       // A \Noselect folder only holds others: like a parent implied by a path, it has no member.

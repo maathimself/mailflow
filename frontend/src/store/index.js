@@ -339,10 +339,13 @@ export const useStore = create((set, get) => ({
     // All accounts rather than leaving a scope the switcher cannot show.
     if (selectedAccountId && get().layout === 'gmail'
       && accounts.some(a => a?.id === selectedAccountId && !a.enabled)) selectedAccountId = null;
+    const enabled = accounts.filter(a => a?.enabled);
+    if (get().layout === 'gmail' && !selectedAccountId && enabled.length === 1
+      && enabled[0].include_in_unified_inbox === false) selectedAccountId = enabled[0].id;
     const reselected = selectedAccountId !== previous;
     if (reselected) {
       // Mirror setSelectedAccount's persistence so the fallback survives a reload.
-      localStorage.setItem('mailflow_selected_account', '');
+      localStorage.setItem('mailflow_selected_account', selectedAccountId || '');
       localStorage.setItem('mailflow_selected_folder', 'INBOX');
     }
     set(state => ({

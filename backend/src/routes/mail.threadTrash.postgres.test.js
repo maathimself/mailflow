@@ -125,4 +125,14 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('thread route in_trash 
       expect(message.in_trash, `${labels[message.account_id]} ${message.folder}`).toBe(expunged);
     }
   });
+
+  it('prefers the aggregate row copy while native threads still prefer INBOX', async () => {
+    const [accountId] = await account('label', [{ path: 'INBOX' }, { path: 'Projects' }]);
+    await database.query("UPDATE messages SET message_id = '<same@x>' WHERE account_id = $1", [accountId]);
+    const get = async params => (await (await fetch(`${base}/api/mail/thread?${new URLSearchParams(params)}`)).json()).messages;
+    const native = await get({ id: '<root@ext>', folder: 'Projects' });
+    expect(native.map(m => m.folder)).toEqual(['INBOX']);
+    const scoped = await get({ id: '<root@ext>', preferAccount: accountId, preferFolder: 'Projects' });
+    expect(scoped.map(m => m.folder)).toEqual(['Projects']);
+  });
 });

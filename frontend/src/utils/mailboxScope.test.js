@@ -3,7 +3,7 @@
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STARRED_VIEW, aggregateFoldersLoaded, aggregateTargets, combinedBadge, isLabelFolder, isScopeToken,
+  STARRED_VIEW, accountRoles, aggregateFoldersLoaded, aggregateTargets, combinedBadge, isLabelFolder, isScopeToken,
   labelKey, labelKeyDisplay, labelToken, mergedLabelTree, mergedSubtreeFolders, parseScopeToken, roleFolder, roleToken,
   scopeTokenLabel, targetFolders,
 } from './mailboxScope.js';
@@ -45,7 +45,7 @@ describe('scope tokens', () => {
     assert.deepEqual(parseScopeToken(roleToken('sent')), { kind: 'role', value: 'sent' });
     assert.deepEqual(parseScopeToken(labelToken('Work/Clients')), { kind: 'label', value: 'Work/Clients' });
     assert.deepEqual(parseScopeToken(STARRED_VIEW), { kind: 'starred', value: null });
-    for (const folder of ['INBOX', 'Snoozed', '__scheduled__', '__role:inbox__', '__role:nope__', '__label:__', null]) {
+    for (const folder of ['INBOX', 'Snoozed', '__scheduled__', '__starred__', '__role:sent__', '__label:Work__', null]) {
       assert.equal(isScopeToken(folder), false, String(folder));
     }
   });
@@ -105,16 +105,16 @@ describe('roles and targets', () => {
 
 describe('labels', () => {
   it('excludes INBOX, role folders, special-use folders and MailFlow\'s Snoozed', () => {
-    const labels = FOLDERS.b.filter(f => isLabelFolder(B, f)).map(f => f.path);
-    assert.deepEqual(labels, ['Work', 'Work.Clients']);
-    assert.equal(isLabelFolder(A, FOLDERS.a.find(f => f.path === '[Gmail]/Starred')), false);
+    const labels = FOLDERS.b.filter(f => isLabelFolder(f, accountRoles(B, FOLDERS.b))).map(f => f.path);
+    assert.deepEqual(labels, ['Sent', 'Work', 'Work.Clients']);
+    assert.equal(isLabelFolder(FOLDERS.a.find(f => f.path === '[Gmail]/Starred'), accountRoles(A, FOLDERS.a)), false);
     assert.equal(labelKey(FOLDERS.b.find(f => f.path === 'Work.Clients')), 'Work/Clients');
   });
 
   it('merges nested labels across delimiters and drops a container left empty', () => {
     const tree = mergedLabelTree([A, B], FOLDERS);
-    assert.deepEqual(tree.map(n => n.key), ['Work'], '[Gmail] holds only system folders');
-    const [work] = tree;
+    assert.deepEqual(tree.map(n => n.key), ['Sent', 'Work'], '[Gmail] holds only system folders');
+    const work = tree.find(n => n.key === 'Work');
     assert.deepEqual(work.members.map(m => [m.accountId, m.path]), [['a', 'Work'], ['b', 'Work']]);
     assert.deepEqual(work.children.map(n => n.key), ['Work/Clients']);
     assert.deepEqual(work.children[0].members.map(m => m.path), ['Work/Clients', 'Work.Clients']);
@@ -122,9 +122,9 @@ describe('labels', () => {
 
   it('a label hidden in every account that has it is hidden; shown in one, it shows', () => {
     const hiddenEverywhere = mergedLabelTree([A, B], FOLDERS, { isHidden: (id, path) => path.startsWith('Work') && path.includes('Clients') });
-    assert.equal(hiddenEverywhere[0].children[0].hidden, true);
+    assert.equal(hiddenEverywhere.find(n => n.key === 'Work').children[0].hidden, true);
     const hiddenInA = mergedLabelTree([A, B], FOLDERS, { isHidden: (id) => id === 'a' });
-    assert.equal(hiddenInA[0].hidden, false);
+    assert.equal(hiddenInA.find(n => n.key === 'Work').hidden, false);
   });
 
   it('keeps one account\'s saved order', () => {
@@ -136,7 +136,7 @@ describe('labels', () => {
 
 describe('combined counts', () => {
   it('adds known counts and marks the sum approximate when any is unknown or stale', () => {
-    const [work] = mergedLabelTree([A, B], FOLDERS);
+    const work = mergedLabelTree([A, B], FOLDERS).find(n => n.key === 'Work');
     assert.equal(combinedBadge(mergedSubtreeFolders(work)).text, '4');
     assert.equal(combinedBadge(mergedSubtreeFolders(work, { includeChildren: true })).text, '~6', 'B\'s Work.Clients count is unknown');
     const drafts = targetFolders(aggregateTargets(roleToken('drafts'), ALL, FOLDERS), FOLDERS);
@@ -158,15 +158,23 @@ test('namespaced labels merge and malformed tokens are rejected', () => {
   assert.equal(labelKey(folders.a[0]), 'Work/Clients');
   assert.deepEqual(aggregateTargets(labelToken('Work/Clients'), [A, B], folders), [['a', 'inbox.Work.Clients'], ['b', 'Work/Clients']]);
   assert.deepEqual(mergedLabelTree([A, B], folders).map(node => node.key), ['Work']);
-  for (const token of ['__label:%ZZ__', '__label:a//b__', '__label:a%2fb__', '__label:%__']) assert.equal(parseScopeToken(token), null);
+  for (const token of ['\u0000label:%ZZ', '\u0000label:a//b', '\u0000label:a%2fb', '\u0000label:%']) assert.equal(parseScopeToken(token), null);
 });
 
 test('server role rules supply fallback and keep those folders out of labels', () => {
   const folders = [{ path: 'Junk', spam_rule: true }, { path: 'INBOX.Drafts', drafts_rule: true }, { path: 'Archive', archive_rule: true }, { path: 'All Mail', special_use: '\\All', archive_rule: true }];
   for (const [role, path] of [['spam', 'Junk'], ['drafts', 'INBOX.Drafts'], ['archive', 'Archive']]) {
     assert.equal(roleFolder(A, folders, role).path, path);
-    assert.equal(isLabelFolder(A, folders.find(f => f.path === path)), false);
+    assert.equal(isLabelFolder(folders.find(f => f.path === path), accountRoles(A, folders)), false);
   }
   assert.equal(roleFolder(A, [folders[3]], 'archive'), null);
   assert.equal(roleFolder({ folder_mappings: { archive: 'All Mail' } }, [folders[3]], 'archive'), null);
+});
+
+ test('role winners leave competing folders and nested Snoozed accessible', () => {
+  const folders = [{ path: 'Deleted', special_use: '\\Trash' }, { path: 'Trash', trash_rule: true },
+    { path: 'Projects/Snoozed' }, { path: 'Snoozed' }, { path: 'INBOX.Snoozed', delimiter: '.' }];
+  const roles = accountRoles(A, folders);
+  assert.equal(roles.trash, folders[0]);
+  assert.deepEqual(folders.filter(f => isLabelFolder(f, roles)).map(f => f.path), ['Trash', 'Projects/Snoozed']);
 });

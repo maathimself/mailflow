@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useState } from 'react';
 import { closeOpenMessage } from '../utils/closeMessage.js';
 import SearchPlacement from './SearchPlacement.jsx';
-import { STARRED_VIEW, aggregateFoldersLoaded, aggregateTargets, parseScopeToken, scopeTokenLabel } from '../utils/mailboxScope.js';
+import { STARRED_VIEW, aggregateFoldersLoaded, aggregateTargets, parseScopeToken, roleFolder, scopeTokenLabel } from '../utils/mailboxScope.js';
 import AccountMark from './AccountMark.jsx';
 import { useTranslation } from 'react-i18next';
 import { useStore, selectSelectedMessageMid, selectSelectedMessageAccountId } from '../store/index.js';
@@ -2717,10 +2717,8 @@ function MailboxList({ searchTarget }) {
     if (!selectedAccountId) return false;
     const account = accounts.find(a => a.id === selectedAccountId);
     if (!account) return false;
-    if (account.folder_mappings?.drafts && account.folder_mappings.drafts === selectedFolder) return true;
     const folderList = folders[selectedAccountId] || [];
-    const folderInfo = folderList.find(f => f.path === selectedFolder);
-    return folderInfo?.special_use === '\\Drafts';
+    return roleFolder(account, folderList, 'drafts')?.path === selectedFolder;
   })();
 
   const formatAddressArray = (arr) => {

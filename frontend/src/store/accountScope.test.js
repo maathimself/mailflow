@@ -59,3 +59,23 @@ test('the favicon count recovers, which is how this surfaced', () => {
   useStore.getState().setAccounts([LIVE]);
   assert.equal(favicon(), 3, 'and it comes back once the dead selection is released');
 });
+
+ test('Gmail selects and persists its sole enabled account outside All Inboxes', () => {
+  useStore.setState({ layout: 'gmail', selectedAccountId: null, selectedFolder: 'INBOX' });
+  useStore.getState().setAccounts([{ ...LIVE, include_in_unified_inbox: false }]);
+  assert.equal(useStore.getState().selectedAccountId, 'live');
+  assert.equal(localStorage.getItem('mailflow_selected_account'), 'live');
+  useStore.setState({ layout: 'comfortable' });
+});
+
+test('legacy token-shaped folder paths survive navigation and layout changes', () => {
+  globalThis.document = { documentElement: { setAttribute() {}, style: { setProperty() {} } } };
+  for (const folder of ['__starred__', '__role:sent__']) {
+    useStore.getState().setSelectedAccount('live', folder);
+    useStore.getState().setLayout('gmail');
+    useStore.getState().setLayout('comfortable');
+    assert.equal(useStore.getState().selectedFolder, folder);
+    assert.equal(localStorage.getItem('mailflow_selected_folder'), folder);
+  }
+  delete globalThis.document;
+});

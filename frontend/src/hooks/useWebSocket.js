@@ -10,7 +10,7 @@ import { recordDiagEvent } from '../utils/diagEvents.js';
 import { scheduledFeed } from '../utils/scheduledFeed.js';
 import { SOCKET_CAUGHT_UP_EVENT } from '../utils/resumeRefresh.js';
 import { invalidateTags, refreshAllTags, bumpTagDefinitions } from '../tags/tagStore.js';
-import { aggregateTargets, parseScopeToken } from '../utils/mailboxScope.js';
+import { STARRED_VIEW, aggregateTargets, parseScopeToken } from '../utils/mailboxScope.js';
 
 function _applyServerCounts(counts) {
   useStore.getState().setUnreadCounts(counts);
@@ -193,7 +193,7 @@ export function useWebSocket() {
             store.selectedAccountId === accountId;
           // A Gmail sidebar mailbox shows one folder per account (utils/mailboxScope.js).
           const token = parseScopeToken(store.selectedFolder);
-          const folderVisible = store.selectedFolder === (folder || 'INBOX')
+          const folderVisible = token?.kind === 'starred' || store.selectedFolder === (folder || 'INBOX')
             || (token?.kind === 'role' || token?.kind === 'label')
               && aggregateTargets(token, store.selectedAccountId ? store.accounts.filter(a => a.id === store.selectedAccountId) : store.accounts,
                 store.folders, store.selectedAccountId ? { includeAll: true } : undefined)
@@ -386,7 +386,7 @@ export function useWebSocket() {
             if (typeof c.is_starred === 'boolean') patch.is_starred = c.is_starred;
             if (Object.keys(patch).length) updateMessage(c.id, patch);
           }
-          if (useStore.getState().selectedFolder === '__starred__' && changes.some(c => typeof c?.is_starred === 'boolean')) {
+          if (useStore.getState().selectedFolder === STARRED_VIEW && changes.some(c => typeof c?.is_starred === 'boolean')) {
             window.dispatchEvent(new CustomEvent('mailflow:refresh'));
           }
           clearTimeout(flagCountRefreshTimer);

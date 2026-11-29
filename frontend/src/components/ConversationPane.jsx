@@ -114,7 +114,7 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
     let cancelled = false;
     setLoading(true);
     setError(null);
-    api.getThread(threadId, folder, unified)
+    api.getThread(threadId, folder, unified, flatView ? { accountId, folder } : null)
       .then(data => {
         if (cancelled) return;
         const ordered = normalizeConversation(data?.messages || []);
@@ -138,7 +138,7 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
       .catch(err => { if (!cancelled) setError(err.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [threadId, folder, unified, accountId, conversationIdentity]);
+  }, [threadId, folder, unified, accountId, flatView, conversationIdentity]);
 
   // A reply that lands while the conversation is open shows up in its list row (the count and
   // date change) but the pane fetched once, so it stayed out until the conversation was opened
@@ -156,7 +156,7 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
     listedVersionRef.current = { threadId, version: listedVersion };
     if (!conversationIsCurrent || !threadId || seen.threadId !== threadId || !listedVersion || !seen.version || seen.version === listedVersion) return;
     let cancelled = false;
-    api.getThread(threadId, folder, unified)
+    api.getThread(threadId, folder, unified, flatView ? { accountId, folder } : null)
       .then(data => {
         if (cancelled) return;
         setMessages(prev => {
@@ -166,7 +166,7 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [threadId, folder, unified, accountId, listedVersion, conversationIsCurrent]);
+  }, [threadId, folder, unified, accountId, flatView, listedVersion, conversationIsCurrent]);
 
   // A picker belongs to the conversation scope where it opened.
   useEffect(() => { setPicker(null); }, [conversationIdentity]);
@@ -265,7 +265,7 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
       accounts,
       // The authoritative list, re-read when the action actually commits, so a reply
       // that arrived while this conversation was open is not left behind.
-      fetchThread: () => api.getThread(threadId, folder, unified),
+      fetchThread: () => api.getThread(threadId, folder, unified, flatView ? { accountId, folder } : null),
       // Archive, delete and move keep drafts and the rest apart, by the selected message (keepDraftsApart).
       anchorId: selectedMessageId,
       // Archive moves only the copies in the folder being viewed, as the list's archive does: the

@@ -568,7 +568,7 @@ describe('conversation actions', () => {
     const onRefresh = () => { refreshes++; };
     window.addEventListener('mailflow:refresh', onRefresh);
     try {
-      await React.act(async () => useStore.setState({ selectedFolder: '__starred__' }));
+      await React.act(async () => useStore.setState({ selectedFolder: '\u0000starred' }));
       await click(button('m1', 'message.star'));
       assert.equal(refreshes, 1);
     } finally {
@@ -966,9 +966,12 @@ describe('a conversation another account also received', () => {
     const sent = { ...B3, folder: 'Sent Items' };
     served['<1@x>'] = [...THREAD, sent];
     try {
-      await open({ selectedAccountId: null, selected: sent, rows: [sent], folder: '__role:sent__' });
+      await open({ selectedAccountId: null, selected: sent, rows: [sent], folder: '\u0000role:sent' });
       assert.deepEqual(cardIds(), ['b3', 'm1', 'm2', 'm3']);
       assert.equal(new URL(threadFetches().at(-1).url, window.location.href).searchParams.get('unified'), 'true');
+      const params = new URL(threadFetches().at(-1).url, window.location.href).searchParams;
+      assert.equal(params.get('preferAccount'), sent.account_id);
+      assert.equal(params.get('preferFolder'), 'Sent Items');
       await commitWindow(button('message.archive'));
       assert.deepEqual(sentIds(/bulk-archive/), ['b3']);
     } finally { delete served['<1@x>']; }
@@ -980,7 +983,7 @@ describe('a conversation another account also received', () => {
     held['<1@x>'] = new Promise(resolve => { release = resolve; });
     try {
       await React.act(async () => useStore.setState({
-        selectedFolder: '__role:sent__',
+        selectedFolder: '\u0000role:sent',
         selectedAccountId: null,
       }));
       assert.equal(new URL(threadFetches().at(-1).url, window.location.href).searchParams.get('unified'), 'true');

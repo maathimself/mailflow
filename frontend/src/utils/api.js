@@ -416,10 +416,14 @@ export const api = {
   bodyRequestsSettled: () => Promise.allSettled([...messageBodyRequests.values()]),
   // The id rides in the query string, not the path: GitHub's Message-IDs contain slashes, which
   // some reverse proxies reject when encoded in a path (#509).
-  getThread: (threadId, folder, unified = false) => {
+  getThread: (threadId, folder, unified = false, preferredCopy = null) => {
     const qs = new URLSearchParams({ id: threadId });
     if (folder) qs.set('folder', folder);
     if (unified) qs.set('unified', 'true');
+    if (preferredCopy?.accountId && preferredCopy?.folder) {
+      qs.set('preferAccount', preferredCopy.accountId);
+      qs.set('preferFolder', preferredCopy.folder);
+    }
     return request('GET', `/mail/thread?${qs}`);
   },
   // Per message, in the order the user acted (utils/readOrder.js). `since`, from reserveReadIntent,

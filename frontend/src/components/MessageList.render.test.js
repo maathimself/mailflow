@@ -2039,7 +2039,7 @@ describe('Gmail mailbox views across accounts', () => {
     try {
       CALLS = [];
       await React.act(async () => useStore.setState({ layout: 'gmail', scrollMode: 'infinite' }));
-      await mount({ rows: [SENT_ROW], threadedView: true, accountId: null, folder: '__role:sent__', accounts: [A, B, OUT], folders: FOLDERS });
+      await mount({ rows: [SENT_ROW], threadedView: true, accountId: null, folder: '\u0000role:sent', accounts: [A, B, OUT], folders: FOLDERS });
       const [first] = listCalls();
       assert.deepEqual(JSON.parse(first.targets), [['acct-1', 'Sent'], ['acct-2', 'Sent Items']], 'the opted-out account is not listed');
       assert.equal(first.threaded, undefined, 'the view is flat whatever the conversation setting');
@@ -2066,7 +2066,7 @@ describe('Gmail mailbox views across accounts', () => {
   test('a view waits for every covered account\'s folders before asking', async () => {
     try {
       CALLS = [];
-      await mount({ rows: [], threadedView: false, accountId: null, folder: '__role:sent__', accounts: [A, B], folders: { 'acct-1': FOLDERS['acct-1'] } });
+      await mount({ rows: [], threadedView: false, accountId: null, folder: '\u0000role:sent', accounts: [A, B], folders: { 'acct-1': FOLDERS['acct-1'] } });
       assert.equal(listCalls().length, 0, 'no request with a short list of folders');
       await React.act(async () => useStore.setState({ folders: FOLDERS }));
       const calls = listCalls();
@@ -2080,7 +2080,7 @@ describe('Gmail mailbox views across accounts', () => {
       for (const bulk of [false, true]) {
         const starred = { ...MESSAGE, is_starred: true };
         await React.act(async () => useStore.setState({ layout: 'gmail', scrollMode: 'infinite' }));
-        await mount({ rows: [starred], threadedView: false, accountId: null, folder: '__starred__', accounts: [A, B], folders: FOLDERS });
+        await mount({ rows: [starred], threadedView: false, accountId: null, folder: '\u0000starred', accounts: [A, B], folders: FOLDERS });
         SERVED = [];
         if (bulk) {
           await React.act(async () => container.querySelector('.gmail-row-controls input').click());
@@ -2098,13 +2098,13 @@ describe('Gmail mailbox views across accounts', () => {
   test('Starred asks for the starred flag, across accounts or in the picked one', async () => {
     try {
       CALLS = [];
-      await mount({ rows: [], threadedView: true, accountId: null, folder: '__starred__', accounts: [A, B], folders: FOLDERS });
+      await mount({ rows: [], threadedView: true, accountId: null, folder: '\u0000starred', accounts: [A, B], folders: FOLDERS });
       let [call] = listCalls();
       assert.equal(call.starred, 'true');
       assert.equal(call.targets, undefined);
       assert.equal(call.threaded, undefined);
       CALLS = [];
-      await mount({ rows: [], threadedView: false, accountId: 'acct-2', folder: '__starred__', accounts: [A, B], folders: FOLDERS });
+      await mount({ rows: [], threadedView: false, accountId: 'acct-2', folder: '\u0000starred', accounts: [A, B], folders: FOLDERS });
       [call] = listCalls();
       assert.deepEqual({ accountId: call.accountId, starred: call.starred, folder: call.folder }, { accountId: 'acct-2', starred: 'true', folder: undefined });
       assert.ok(!CALLS.some(c => c.path.includes('/mail/sync-folder')), 'a flag view syncs no folder');
@@ -2116,12 +2116,25 @@ describe('Gmail mailbox views across accounts', () => {
     try {
       ROUTES = { '/mail/messages/draft-b/bcc': [200, { bcc: [] }] };
       const draft = { ...MESSAGE, id: 'draft-b', account_id: 'acct-2', folder: '[Gmail]/Drafts', uid: 77, is_read: true };
-      await mount({ rows: [draft], threadedView: true, accountId: null, folder: '__role:drafts__', accounts: [A, B], folders: FOLDERS });
+      await mount({ rows: [draft], threadedView: true, accountId: null, folder: '\u0000role:drafts', accounts: [A, B], folders: FOLDERS });
       await React.act(async () => useStore.setState({ openCompose: (opts) => opened.push(opts) }));
       const row = container.querySelector('[data-msgid="draft-b"] [draggable]');
       await React.act(async () => { row.click(); await new Promise(r => setTimeout(r, 20)); });
       assert.equal(opened.length, 1, 'the draft opens in Compose');
       assert.deepEqual({ accountId: opened[0].accountId, draftFolder: opened[0].draftFolder, draftUid: opened[0].draftUid }, { accountId: 'acct-2', draftFolder: '[Gmail]/Drafts', draftUid: 77 });
+    } finally { await after(); }
+  });
+
+  test('a fallback Drafts folder opens Compose in a single account', async () => {
+    const opened = [];
+    try {
+      ROUTES = { '/mail/messages/draft-b/bcc': [200, { bcc: [] }] };
+      const draft = { ...MESSAGE, id: 'draft-b', account_id: 'acct-2', folder: 'Drafts', uid: 77, is_read: true };
+      await mount({ rows: [draft], threadedView: false, accountId: 'acct-2', folder: 'Drafts', accounts: [A, B],
+        folders: { ...FOLDERS, 'acct-2': [{ path: 'Drafts', drafts_rule: true }] } });
+      await React.act(async () => useStore.setState({ openCompose: opts => opened.push(opts) }));
+      await React.act(async () => { container.querySelector('[data-msgid="draft-b"] [draggable]').click(); await new Promise(r => setTimeout(r, 20)); });
+      assert.equal(opened[0]?.draftFolder, 'Drafts');
     } finally { await after(); }
   });
 });

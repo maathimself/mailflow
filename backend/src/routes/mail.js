@@ -361,7 +361,7 @@ async function getThread(req, res, threadId) {
     // Show all non-deleted messages in the thread regardless of folder. This includes
     // Sent replies (which have distinct message_ids) alongside received messages.
     // DISTINCT ON deduplicates the same message appearing in multiple folders (e.g. Gmail's
-    // All Mail), preferring the INBOX copy.
+    // All Mail), preferring the INBOX copy unless an aggregate reader names its row's copy.
     //
     // The key is scoped to the account. One email delivered to two connected accounts is two
     // separate mailbox items sharing a Message-ID, and a bare message_id key dropped one of
@@ -391,13 +391,15 @@ async function getThread(req, res, threadId) {
           AND m.thread_key = $2
         ORDER BY m.account_id,
                  m.message_id,
+                 CASE WHEN m.account_id::text = $3 AND m.folder = $4 THEN 0 ELSE 1 END,
                  CASE WHEN m.folder = 'INBOX' THEN 0 ELSE 1 END,
                  m.date ASC
       )
       -- account_id, id break the tie: two accounts' copies of one email carry the same Date,
       -- so date alone would order them arbitrarily between requests.
       SELECT * FROM deduped ORDER BY date ASC, account_id, id
-    `, [accountIds, threadId]);
+    `, [accountIds, threadId, typeof req.query.preferAccount === 'string' ? req.query.preferAccount : '',
+      typeof req.query.preferFolder === 'string' ? req.query.preferFolder : '']);
 
     res.json({ messages: result.rows });
   } catch (err) {

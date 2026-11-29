@@ -73,10 +73,20 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('aggregate targets Post
     expect(first.total).toBe(2);
     expect(second.total).toBe(2);
     expect(first.threaded).toBeUndefined();
+    expect(first.messages[0].thread_id).toBe('same-thread');
     expect([...first.messages, ...second.messages].map(m => [m.account_id, m.folder])).toEqual([[plain, 'Sent'], [prefixed, 'INBOX.Sent']]);
     expect(await listMessages({ userId: 'owner', targets: [] })).toEqual({ messages: [], total: 0 });
     for (const accountId of [foreign, disabled]) {
       expect(await listMessages({ userId: 'owner', accountId, targets })).toEqual({ messages: [], total: 0 });
+    }
+  });
+
+  it('lists literal legacy token-shaped folder paths as native folders', async () => {
+    for (const path of ['__starred__', '__role:sent__']) {
+      await folder(plain, path);
+      await insert(plain, path, `<${path}@example.test>`);
+      const result = await listMessages({ userId: 'owner', accountId: plain, folder: path });
+      expect(result.messages.map(m => m.folder)).toEqual([path]);
     }
   });
 
@@ -113,6 +123,18 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('aggregate targets Post
     for (const accountId of [foreign, disabled]) {
       expect(await listMessages({ ...opts, accountId })).toEqual({ messages: [], total: 0 });
     }
+  });
+
+  it('lists a synthetic 10,000-message Starred mailbox', async () => {
+    const start = performance.now();
+    await database.query(`INSERT INTO messages(id, account_id, folder, message_id, thread_key, date, subject, is_starred)
+      SELECT ('10000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, $1, 'INBOX',
+        '<' || n || '@example.test>', 'thread-' || n, now(), 'Synthetic', true
+      FROM generate_series(1, 10000) n`, [plain]);
+    const result = await listMessages({ userId: 'owner', starred: true, limit: 50 });
+    expect(result.total).toBe(10000);
+    expect(result.messages).toHaveLength(50);
+    console.info(`Synthetic Starred insert and list: ${Math.round(performance.now() - start)} ms`);
   });
 
   it('falls back to detected roles when mappings are not selectable', async () => {

@@ -52,7 +52,7 @@ test('already-seen arrivals do not inflate badges; count events update without r
     }
     assert.equal(useStore.getState().replyDraftRevision, revision + 1, 'new_messages leaves the indicators to drafts_changed');
     const previousRefreshes = listRefreshes;
-    useStore.setState({ selectedFolder: '__starred__', messages: [{ id: 'starred', is_starred: true }] });
+    useStore.setState({ selectedFolder: '\u0000starred', messages: [{ id: 'starred', is_starred: true }] });
     await React.act(async () => socket.onmessage({ data: JSON.stringify({ type: 'message_flags', changes: [{ id: 'starred', is_starred: false }] }) }));
     assert.equal(useStore.getState().messages[0].is_starred, false);
     assert.equal(listRefreshes, previousRefreshes + 1, 'star changes reconcile the filtered list');
@@ -63,7 +63,7 @@ test('already-seen arrivals do not inflate badges; count events update without r
     ]);
     useStore.setState({
       selectedAccountId: null,
-      selectedFolder: '__role:sent__',
+      selectedFolder: '\u0000role:sent',
       folders: { a: [{ path: 'Sent', special_use: '\\Sent' }], b: [{ path: 'Sent Items' }] },
     });
     for (const [folder, delta] of [['Sent Items', 1], ['Archive', 0]]) {
@@ -72,6 +72,23 @@ test('already-seen arrivals do not inflate badges; count events update without r
         type: 'new_messages', accountId: 'b', folder, count: 1, messages: [{ id: folder }],
       }) }));
       assert.equal(listRefreshes, before + delta, `only the mapped Sent folder refreshes the aggregate list (${folder})`);
+    }
+
+    useStore.setState({ selectedAccountId: 'a', selectedFolder: '\u0000role:sent' });
+    for (const [accountId, folder, delta] of [['b', 'Sent Items', 0], ['a', 'Sent', 1], ['a', 'Archive', 0]]) {
+      const before = listRefreshes;
+      await React.act(async () => socket.onmessage({ data: JSON.stringify({
+        type: 'new_messages', accountId, folder, messages: [{ id: 'new' }],
+      }) }));
+      assert.equal(listRefreshes, before + delta, `${accountId}/${folder} respects the selected account and folder`);
+    }
+    useStore.setState({ selectedFolder: '\u0000starred' });
+    for (const [accountId, delta] of [['b', 0], ['a', 1]]) {
+      const before = listRefreshes;
+      await React.act(async () => socket.onmessage({ data: JSON.stringify({
+        type: 'new_messages', accountId, folder: 'Archive', messages: [{ id: 'new' }],
+      }) }));
+      assert.equal(listRefreshes, before + delta, `Starred refreshes for ${accountId} only in scope`);
     }
 
   } finally {
