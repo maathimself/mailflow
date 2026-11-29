@@ -57,6 +57,23 @@ test('already-seen arrivals do not inflate badges; count events update without r
     assert.equal(useStore.getState().messages[0].is_starred, false);
     assert.equal(listRefreshes, previousRefreshes + 1, 'star changes reconcile the filtered list');
 
+    useStore.getState().setAccounts([
+      { id: 'a', enabled: true },
+      { id: 'b', enabled: true, folder_mappings: { sent: 'Sent Items' } },
+    ]);
+    useStore.setState({
+      selectedAccountId: null,
+      selectedFolder: '__role:sent__',
+      folders: { a: [{ path: 'Sent', special_use: '\\Sent' }], b: [{ path: 'Sent Items' }] },
+    });
+    for (const [folder, delta] of [['Sent Items', 1], ['Archive', 0]]) {
+      const before = listRefreshes;
+      await React.act(async () => socket.onmessage({ data: JSON.stringify({
+        type: 'new_messages', accountId: 'b', folder, count: 1, messages: [{ id: folder }],
+      }) }));
+      assert.equal(listRefreshes, before + delta, `only the mapped Sent folder refreshes the aggregate list (${folder})`);
+    }
+
   } finally {
     await React.act(async () => root.unmount());
     api.getUnreadCounts = original;

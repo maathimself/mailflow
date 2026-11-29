@@ -968,9 +968,32 @@ describe('a conversation another account also received', () => {
     try {
       await open({ selectedAccountId: null, selected: sent, rows: [sent], folder: '__role:sent__' });
       assert.deepEqual(cardIds(), ['b3', 'm1', 'm2', 'm3']);
+      assert.equal(new URL(threadFetches().at(-1).url, window.location.href).searchParams.get('unified'), 'true');
       await commitWindow(button('message.archive'));
       assert.deepEqual(sentIds(/bulk-archive/), ['b3']);
     } finally { delete served['<1@x>']; }
+  });
+
+  test('Gmail reader archive waits for the displayed thread scope to match', async () => {
+    await open();
+    let release;
+    held['<1@x>'] = new Promise(resolve => { release = resolve; });
+    try {
+      await React.act(async () => useStore.setState({
+        selectedFolder: '__role:sent__',
+        selectedAccountId: null,
+      }));
+      assert.equal(new URL(threadFetches().at(-1).url, window.location.href).searchParams.get('unified'), 'true');
+      const before = useStore.getState().messages;
+      const archive = button('message.archive');
+      assert.ok(archive, 'the previous conversation is still visible');
+      await click(archive);
+      assert.deepEqual(useStore.getState().messages, before);
+      assert.deepEqual(sentIds(/bulk-archive/), []);
+    } finally {
+      delete held['<1@x>'];
+      await React.act(async () => release());
+    }
   });
 
   test('expanded unread Gmail cards fetch and mark read only when visible', async () => {
@@ -1280,10 +1303,7 @@ describe('a conversation another account also received', () => {
     }
   });
 
-  test('a picker opened while the next conversation loads closes when that one lands', async () => {
-    // The previous conversation's cards and buttons stay on screen until the next one arrives. A
-    // picker opened on them kept that conversation's copy for its menu (the folders listed, GTD
-    // classify) while its pick went to the conversation that had landed.
+  test('a picker only opens once the selected conversation has loaded', async () => {
     const NEXT = [
       { ...THREAD[0], id: 'x1', message_id: '<20@x>', thread_id: '<20@x>', subject: 'Other' },
       { ...THREAD[2], id: 'x2', message_id: '<21@x>', thread_id: '<20@x>', subject: 'Re: Other' },
@@ -1293,15 +1313,19 @@ describe('a conversation another account also received', () => {
     await open({ rows: [ROW, OTHER] });
     let land;
     held['<20@x>'] = new Promise(resolve => { land = resolve; });
-    await React.act(async () => { useStore.setState({ selectedMessageId: OTHER.id }); });
-    await wait(20);
-    assert.deepEqual(cardIds(), ['b3', 'm1', 'm2', 'm3'], 'the previous conversation is still on screen');
-    await click(button('contextMenu.snooze.label'));
-    assert.ok(textShown('contextMenu.snooze.threeHours'), 'a picker opens on it');
-    await React.act(async () => { land(); delete held['<20@x>']; });
-    await wait(50);
+    try {
+      await React.act(async () => { useStore.setState({ selectedMessageId: OTHER.id }); });
+      await wait(20);
+      assert.deepEqual(cardIds(), ['b3', 'm1', 'm2', 'm3'], 'the previous conversation is still on screen');
+      await click(button('contextMenu.snooze.label'));
+      assert.equal(textShown('contextMenu.snooze.threeHours'), false);
+    } finally {
+      await React.act(async () => { land(); delete held['<20@x>']; });
+      await wait(50);
+    }
     assert.deepEqual(cardIds(), ['x1', 'x2'], 'the next conversation landed');
-    assert.equal(textShown('contextMenu.snooze.threeHours'), false, 'and the picker opened on the previous one is gone');
+    await click(button('contextMenu.snooze.label'));
+    assert.ok(textShown('contextMenu.snooze.threeHours'));
   });
 
   test('a message opened from a notification in another account\'s view acts on its own account\'s copies', async () => {

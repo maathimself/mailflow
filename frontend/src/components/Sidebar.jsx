@@ -2522,7 +2522,7 @@ function GmailNav({ collapsed, native, children }) {
         {enabled.filter(account => folderLoadErrors[account.id]).map(account => (
           <div key={account.id} role="alert" style={{ padding: 8 }}>
             {account.name || account.email_address}: {folderLoadErrors[account.id]}{' '}
-            <button type="button" onClick={() => loadFolders(account.id)}>Retry</button>
+            <button type="button" onClick={() => loadFolders(account.id)}>{t('common.retry')}</button>
           </div>
         ))}
         <nav className="gmail-navigation" aria-label={t('sidebar.gmail.folders')}>

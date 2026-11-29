@@ -63,7 +63,7 @@ export default function ReadingPane() {
     <ConversationPane
       threadId={selected.thread_id}
       folder={flatView ? selected.folder : selectedFolder}
-      unified={flatView ? false : !selectedAccountId}
+      unified={!selectedAccountId}
       flatView={flatView}
       // The account whose copies the conversation's actions take. In a single-account view a list
       // row speaks for its own account, as the list's actions on it do: the selected account,

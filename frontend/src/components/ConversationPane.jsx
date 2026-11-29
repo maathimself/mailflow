@@ -93,6 +93,8 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
   const [openedOnNewest, setOpenedOnNewest] = useState(null);
   // The conversation the cards on screen belong to, set when its fetch lands (the stack's key).
   const [loadedConversation, setLoadedConversation] = useState(null);
+  const conversationIdentity = JSON.stringify([threadId, folder, unified, accountId]);
+  const conversationIsCurrent = loadedConversation === conversationIdentity;
   const [aiStatus, setAiStatus] = useState(null);
 
   useEffect(() => {
@@ -117,10 +119,8 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
         if (cancelled) return;
         const ordered = normalizeConversation(data?.messages || []);
         setMessages(ordered);
-        setLoadedConversation(`${accountId || ''}\n${threadId}`);
+        setLoadedConversation(conversationIdentity);
         setOpenedOnNewest(newestConversationMessage(inAccount(ordered, accountId))?.id ?? null);
-        // A picker opened on the previous conversation's cards while this one loaded (below).
-        setPicker(null);
         // Opens on the newest message, the way every threaded client does: the reader
         // almost always wants the latest reply, and expanding everything would render a
         // document per message. The newest of accountId's copies, since opening a card marks it
@@ -138,7 +138,7 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
       .catch(err => { if (!cancelled) setError(err.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [threadId, folder, unified, accountId]);
+  }, [threadId, folder, unified, accountId, conversationIdentity]);
 
   // A reply that lands while the conversation is open shows up in its list row (the count and
   // date change) but the pane fetched once, so it stayed out until the conversation was opened
@@ -154,7 +154,7 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
   useEffect(() => {
     const seen = listedVersionRef.current;
     listedVersionRef.current = { threadId, version: listedVersion };
-    if (!threadId || seen.threadId !== threadId || !listedVersion || !seen.version || seen.version === listedVersion) return;
+    if (!conversationIsCurrent || !threadId || seen.threadId !== threadId || !listedVersion || !seen.version || seen.version === listedVersion) return;
     let cancelled = false;
     api.getThread(threadId, folder, unified)
       .then(data => {
@@ -166,13 +166,10 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [threadId, folder, unified, accountId, listedVersion]);
+  }, [threadId, folder, unified, accountId, listedVersion, conversationIsCurrent]);
 
-  // The pane stays mounted from one conversation to the next, so an open picker would
-  // otherwise apply its pick to a conversation it was not opened on. The previous
-  // conversation's cards and buttons stay on screen until the next one lands, so a picker can
-  // still be opened on them after this runs; the fetch above closes that one when it lands.
-  useEffect(() => { setPicker(null); }, [threadId, accountId]);
+  // A picker belongs to the conversation scope where it opened.
+  useEffect(() => { setPicker(null); }, [conversationIdentity]);
 
   // Opening a message from the list opens it here too. Picking a different message in the
   // same thread leaves threadId untouched, so the pane used to re-render with identical
@@ -261,6 +258,7 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
   });
 
   const runAction = (name, action) => {
+    if (!conversationIsCurrent || error) return;
     const taken = action(messages, {
       t,
       addNotification,
@@ -272,7 +270,7 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
       anchorId: selectedMessageId,
       // Archive moves only the copies in the folder being viewed, as the list's archive does: the
       // unified inbox is every account's INBOX, an account view is that account's folder.
-      folder: unified ? 'INBOX' : folder,
+      folder: unified && !flatView ? 'INBOX' : folder,
       // Whose copies every action takes, Archive's included, as ReadingPane decides: in one
       // account's view the row's account even when the reader picked the other account's copy
       // under the row, and null in the unified inbox.
@@ -322,6 +320,7 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
   // accountId on screen there is nothing to open either on. With the other account's draft picked
   // under the row Move takes nothing (moveThread), and the reader is told before picking a folder.
   const openPicker = (event, view) => {
+    if (!conversationIsCurrent || error) return;
     const pickerMessage = newestConversationMessage(inAccount(messages, accountId));
     if (!pickerMessage || (view === 'move' && otherAccountsDraft(messages, selectedMessageId, accountId))) {
       sayNothingTaken(view);
@@ -371,7 +370,7 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
       }}>
         {newestConversationMessage(messages)?.subject || ''}
       </div>
-      {headerMessage && <PluginSlot name="message-header-meta" ctx={headerContext} />}
+      {conversationIsCurrent && headerMessage && <PluginSlot name="message-header-meta" ctx={headerContext} />}
     </div>
   );
 
@@ -415,7 +414,7 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
         <ActionBtn onClick={e => openPicker(e, 'snooze')} label={t('contextMenu.snooze.label')} touch={isMobile} popup expanded={picker?.view === 'snooze'}>
           <SnoozeIcon />
         </ActionBtn>
-        {!hasBackBar && headerMessage && <PluginSlot name="message-header-meta" ctx={headerContext} />}
+        {!hasBackBar && conversationIsCurrent && headerMessage && <PluginSlot name="message-header-meta" ctx={headerContext} />}
         <div style={{ flex: 1 }} />
         <ActionBtn onClick={() => runAction('spam', spamThread)} label={t('contextMenu.markAsSpam')} touch={isMobile}>
           <SpamIcon />
@@ -498,7 +497,7 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
               key={item.message.id}
               message={item.message}
               expanded={expanded.has(item.message.id)}
-              selected={item.message.id === focusedId}
+              selected={conversationIsCurrent && item.message.id === focusedId}
               onToggle={toggle}
               onUpdate={updateConversationMessage}
               aiEnabled={aiEnabled}
@@ -506,7 +505,7 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
               gmail={gmail}
             />
           )))}
-        {gmail && lastMessage && (
+        {gmail && conversationIsCurrent && lastMessage && (
           <div className="mail-conversation-replies">
             <ReplyPill onClick={() => replyToLast(false)} label={t('message.reply')}><ReplyIcon /></ReplyPill>
             {canReplyAll && <ReplyPill onClick={() => replyToLast(true)} label={t('message.replyAll')}><ReplyAllIcon /></ReplyPill>}

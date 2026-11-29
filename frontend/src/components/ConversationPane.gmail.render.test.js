@@ -286,7 +286,7 @@ describe('Reply, Reply all and Forward under the last message', () => {
     assert.match(data.quotedBody, /See you at noon/);
   });
 
-  test('two accounts: the last card is the other account\'s copy, so it answers from that account', async () => {
+  test('two accounts: footer actions answer from the selected conversation account', async () => {
     // Ana wrote to both of the reader's addresses; each account holds its own copy.
     const both = { to_addresses: JSON.stringify([ME, ME_OTHER]) };
     thread = [
@@ -294,25 +294,25 @@ describe('Reply, Reply all and Forward under the last message', () => {
       message(4, { ...both }),
       message(4, { ...both, id: 'm4-other', account_id: 'other' }),
     ];
-    bodies['m4-other'] = { html: '', text: 'Both of you?', attachments: [] };
+    bodies.m4 = { html: '', text: 'Both of you?', attachments: [] };
     await open({ accountId: 'acct' });
     assert.equal(shownIds().at(-1), 'm4-other');
     assert.deepEqual(openIds(), ['m4'], 'the row\'s account\'s copy is the one opened');
     const [reply, replyAll, forward] = replyButtons();
     await click(reply);
     let data = useStore.getState().composeData;
-    assert.equal(data.accountId, 'other');
+    assert.equal(data.accountId, 'acct');
     assert.equal(data.inReplyTo, '<4@x>');
     assert.deepEqual(data.to.map(a => a.email), [ANA.email]);
     assert.match(data.quotedBody, /> Both of you\?/);
     closeCompose();
     await click(replyAll);
     data = useStore.getState().composeData;
-    assert.equal(data.accountId, 'other');
-    assert.deepEqual(data.cc.map(a => a.email), [ME.email], 'the other address is someone else to this account');
+    assert.equal(data.accountId, 'acct');
+    assert.deepEqual(data.cc.map(a => a.email), [ME_OTHER.email]);
     closeCompose();
     await click(forward);
-    assert.equal(useStore.getState().composeData.accountId, 'other');
+    assert.equal(useStore.getState().composeData.accountId, 'acct');
   });
 
   test('a last message the reader sent answers its recipients, not the reader', async () => {
