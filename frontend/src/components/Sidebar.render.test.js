@@ -476,7 +476,7 @@ describe('Sidebar: the Gmail layout', () => {
   const nav = (id) => doc().querySelector(`[data-nav-id="${id}"]`);
   const count = (id) => nav(id)?.querySelector('.gmail-nav-count')?.textContent ?? null;
   const click = (el) => React.act(async () => { el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); });
-  const reset = () => React.act(async () => useStore.setState({ layout: 'comfortable', selectedAccountId: 'acct-1', selectedFolder: 'INBOX' }));
+  const reset = () => React.act(async () => useStore.setState({ layout: 'comfortable', sidebarCollapsed: false, selectedAccountId: 'acct-1', selectedFolder: 'INBOX' }));
 
   test('mobile restored aggregate loads covered folders without expanded accounts', async () => {
     const { api } = await import('../utils/api.js');
@@ -637,6 +637,47 @@ describe('Sidebar: the Gmail layout', () => {
 
   // A folded label's badge must count only the folders its row opens — its own members — not its
   // subfolders' mail, which keeps its own rows. Rolling children up overstated what a click shows.
+  test('an account with a sync error keeps its recovery in the Gmail sidebar, in every scope', async () => {
+    const broken = { ...A, sync_error: 'invalid_grant', sync_error_code: 'oauth_reauth', oauth_provider: 'google' };
+    try {
+      for (const selectedAccountId of [null, 'gm-a']) {
+        await mount({ state: state({ accounts: [broken, B], selectedAccountId }) });
+        const recovery = doc().querySelector('[data-account-recovery="gm-a"]');
+        assert.ok(recovery, `a recovery row for the failing account (selected: ${selectedAccountId})`);
+        assert.match(recovery.textContent, /Alpha/);
+        assert.match(recovery.textContent, /accountErrors\.label\.signInAgain/);
+        assert.equal(doc().querySelector('[data-account-recovery="gm-b"]'), null, 'a healthy account has none');
+      }
+      useStore.setState({ accountsIntent: null });
+      await click(doc().querySelector('[data-account-recovery="gm-a"] button'));
+      assert.deepEqual(useStore.getState().accountsIntent, { accountId: 'gm-a', action: 'focus' }, 'opens Settings at that account\'s row, as the native row does');
+    } finally { await reset(); }
+  });
+
+  test('a \\Noselect folder container keeps the native options menu and subfolder create', async () => {
+    const folders = { 'gm-a': [...GM_FOLDERS['gm-a'], { path: 'Clients', name: 'Clients', delimiter: '/', no_select: true }, { path: 'Clients/Acme', name: 'Acme', delimiter: '/', unread_count: 1 }] };
+    try {
+      await mount({ state: state({ folders, selectedAccountId: 'gm-a' }) });
+      const row = nav('label:Clients').closest('.gmail-label-row');
+      assert.ok(nav('label:Clients').disabled, 'a container holds no mail, so it does not open');
+      const more = row.querySelector('.gmail-label-more');
+      assert.ok(more, 'the container has an options button');
+      await click(more);
+      const item = [...doc().querySelectorAll('div')].find(el => el.style.gap === '9px' && el.textContent.trim() === 'sidebar.folderMenu.createSubfolder');
+      assert.ok(item, 'the native folder menu offers New subfolder');
+      await click(item);
+      assert.ok(doc().querySelector('.gmail-label-branch .gmail-label-create input'), 'the create input opens under the container');
+    } finally { await reset(); }
+  });
+
+  test('All accounts offers no options on a container, where an action would pick an account implicitly', async () => {
+    const folders = { 'gm-a': [...GM_FOLDERS['gm-a'], { path: 'Clients', name: 'Clients', delimiter: '/', no_select: true }, { path: 'Clients/Acme', name: 'Acme', delimiter: '/', unread_count: 1 }], 'gm-b': GM_FOLDERS['gm-b'] };
+    try {
+      await mount({ state: state({ folders }) });
+      assert.equal(nav('label:Clients').closest('.gmail-label-row').querySelector('.gmail-label-more'), null);
+    } finally { await reset(); }
+  });
+
   test('a folded label\'s badge counts the mail its row opens, not its subfolders\'', async () => {
     try {
       await mount({ state: state({ collapsedFolders: ['all:Focus'] }) });

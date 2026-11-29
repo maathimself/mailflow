@@ -1168,7 +1168,7 @@ export default function Sidebar() {
   const gmailNative = {
     loadFolders, folderLoadErrors,
     creatingFolder, setCreatingFolder, createName, setCreateName, createInputRef,
-    handleStartCreateFolder, handleCreateFolderSubmit, openFolderCtxMenu, handleMsgDrop,
+    handleStartCreateFolder, handleCreateFolderSubmit, openFolderCtxMenu, handleMsgDrop, openAccountRow,
     msgDragTarget, setMsgDragTarget, renamingFolder, renameInput,
     openMenu: (menu) => { setFolderCtxMenu(null); setAccountCtxMenu(null); setGmailMenu(menu); },
   };
@@ -2299,7 +2299,7 @@ function GmailNav({ collapsed, native, children }) {
     loadFolders, folderLoadErrors,
     creatingFolder, setCreatingFolder, createName, setCreateName, createInputRef,
     handleStartCreateFolder, handleCreateFolderSubmit, openFolderCtxMenu, openMenu,
-    handleMsgDrop, msgDragTarget, setMsgDragTarget, renamingFolder, renameInput,
+    handleMsgDrop, msgDragTarget, setMsgDragTarget, renamingFolder, renameInput, openAccountRow,
   } = native;
 
   const enabled = accounts.filter(a => a.enabled);
@@ -2407,6 +2407,8 @@ function GmailNav({ collapsed, native, children }) {
     const collapseKey = `${collapseOwner}:${allMode ? node.key : (node.members[0]?.path ?? node.key)}`;
     const open = !collapsedFolders.includes(collapseKey);
     const member = node.members[0];
+    // A real \Noselect container has no mail to open but keeps the folder menu and subfolder create.
+    const owner = member || node.containers[0];
     const selectable = node.members.some(m => !m.folder.no_select);
     const folderPath = allMode ? labelToken(node.key) : member?.path;
     const active = selectable && (allMode ? onView(null, folderPath) : isAt(folderPath));
@@ -2419,7 +2421,7 @@ function GmailNav({ collapsed, native, children }) {
         <div
           className={`gmail-label-row${active ? ' gmail-nav-item-active' : ''}${node.hidden ? ' gmail-label-hidden' : ''}${dropClass(member?.path)}`}
           style={{ '--gmail-label-depth': depth }}
-          onContextMenu={!allMode && member ? (e) => openFolderCtxMenu(e, scopeAccount.id, member.folder) : undefined}
+          onContextMenu={!allMode && owner ? (e) => openFolderCtxMenu(e, scopeAccount.id, owner.folder) : undefined}
           {...dropProps(member?.path)}
         >
           {visibleChildren.length > 0 && !collapsed && (
@@ -2430,7 +2432,7 @@ function GmailNav({ collapsed, native, children }) {
               <span style={{ display: 'flex', transform: open ? 'rotate(90deg)' : 'none' }}>{GMAIL_ICONS.caret}</span>
             </button>
           )}
-          {!allMode && member && renamingFolder?.accountId === scopeAccount.id && renamingFolder?.path === member.path ? renameInput() : <button
+          {!allMode && owner && renamingFolder?.accountId === scopeAccount.id && renamingFolder?.path === owner.path ? renameInput() : <button
             type="button"
             className="gmail-label-link"
             data-nav-id={`label:${node.key}`}
@@ -2443,20 +2445,20 @@ function GmailNav({ collapsed, native, children }) {
             <span className="gmail-nav-text">{node.name}</span>
             {badge && <span className="gmail-nav-count" title={badge.title}>{badge.text}</span>}
           </button>}
-          {!collapsed && !allMode && member && (
+          {!collapsed && !allMode && owner && (
             <button type="button" className="gmail-label-more" tabIndex={-1}
               aria-label={t('sidebar.gmail.labelOptions', { name: node.name })}
               title={t('sidebar.gmail.labelOptions', { name: node.name })}
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
-                openFolderCtxMenu({ preventDefault() {}, stopPropagation() {}, clientX: rect.left, clientY: rect.bottom }, scopeAccount.id, member.folder);
+                openFolderCtxMenu({ preventDefault() {}, stopPropagation() {}, clientX: rect.left, clientY: rect.bottom }, scopeAccount.id, owner.folder);
               }}>
               {GMAIL_ICONS.more}
             </button>
           )}
         </div>
         {open && !collapsed && visibleChildren.map(child => labelRows(child, depth + 1))}
-        {!allMode && member && creatingFolder?.accountId === scopeAccount.id && creatingFolder?.parentPath === member.path && createInput(depth + 1)}
+        {!allMode && owner && creatingFolder?.accountId === scopeAccount.id && creatingFolder?.parentPath === owner.path && createInput(depth + 1)}
       </div>
     );
   };
@@ -2525,6 +2527,16 @@ function GmailNav({ collapsed, native, children }) {
           <div key={account.id} role="alert" style={{ padding: 8 }}>
             {account.name || account.email_address}: {folderLoadErrors[account.id]}{' '}
             <button type="button" onClick={() => loadFolders(account.id)}>{t('common.retry')}</button>
+          </div>
+        ))}
+        {enabled.filter(account => account.sync_error).map(account => (
+          <div key={account.id} data-account-recovery={account.id} style={{ padding: 8 }}>
+            <AccountMark accountId={account.id} color={account.color} size={8} style={{ boxShadow: '0 0 0 2px rgba(248,113,113,0.4)' }} />{' '}
+            {account.name || account.email_address}{' '}
+            <button type="button" title={t('accountErrors.label.openRow')} onClick={() => openAccountRow(account)}
+              style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--red)', textDecoration: 'underline dotted' }}>
+              {t(describeAccountError(account).labelKey)}
+            </button>
           </div>
         ))}
         <nav className="gmail-navigation" aria-label={t('sidebar.gmail.folders')}>

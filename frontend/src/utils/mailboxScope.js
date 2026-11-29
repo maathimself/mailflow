@@ -43,14 +43,15 @@ export const isScopeToken = (folder) => parseScopeToken(folder) !== null;
 const usable = (folder) => folder && typeof folder.path === 'string' && folder.path && !folder.no_select;
 
 // An account's folder for a role. A usable mapping wins over the server's flag, as the backend's
-// role resolvers do (#623); then the flagged folder. Null when the account has none.
+// role resolvers do (#623), even an Archive mapped to Gmail's All Mail: that is the user's own choice.
+// Then the flagged folder, which never takes All Mail. Null when the account has none.
 export function roleFolder(account, accountFolders, role) {
   if (!Array.isArray(accountFolders)) return null;
   if (role === 'inbox') return accountFolders.find(f => f?.path?.toUpperCase() === 'INBOX') || null;
   const mapped = account?.folder_mappings?.[role];
   if (mapped) {
     const hit = accountFolders.find(f => f?.path === mapped);
-    if (usable(hit) && !(role === 'archive' && String(hit.special_use).toLowerCase() === '\\all')) return hit;
+    if (usable(hit)) return hit;
   }
   return accountFolders.find(f => usable(f) && folderRole({ path: f.path, special_use: f.special_use }, null) === role)
     || accountFolders.find(f => usable(f) && String(f.special_use).toLowerCase() !== '\\all' && f[`${role}_rule`]) || null;
@@ -155,7 +156,7 @@ export function targetFolders(pairs, folders) {
 }
 
 // The labels of the given accounts as one tree, keyed by labelKey. A node lists the real folder of
-// each account that has it (members); a parent implied only by its children has none. With one
+// each account that has it (members) and, apart, the \Noselect ones (containers); a parent implied only by its children has neither. With one
 // account this is that account's label tree; rank (path -> position) keeps its saved order.
 export function mergedLabelTree(accounts, folders, { isHidden = () => false, rank = null } = {}) {
   const nodes = new Map();
@@ -163,7 +164,7 @@ export function mergedLabelTree(accounts, folders, { isHidden = () => false, ran
     let node = nodes.get(key);
     if (!node) {
       const parts = key.split('/');
-      node = { key, name: decodeURIComponent(parts[parts.length - 1]), members: [], children: [], hidden: true };
+      node = { key, name: decodeURIComponent(parts[parts.length - 1]), members: [], containers: [], children: [], hidden: true };
       nodes.set(key, node);
     }
     return node;
@@ -172,7 +173,10 @@ export function mergedLabelTree(accounts, folders, { isHidden = () => false, ran
     for (const { folder, key } of accountLabels(account, folders?.[account.id] || [])) {
       const node = ensure(key);
       // A \Noselect folder only holds others: like a parent implied by a path, it has no member.
-      if (!folder.no_select && !node.members.some(m => m.accountId === account.id)) {
+      // It is still a real folder, so its menu and subfolder create stay reachable (containers).
+      if (folder.no_select) {
+        if (!node.containers.some(m => m.accountId === account.id)) node.containers.push({ accountId: account.id, path: folder.path, folder });
+      } else if (!node.members.some(m => m.accountId === account.id)) {
         node.members.push({ accountId: account.id, path: folder.path, folder });
         if (!isHidden(account.id, folder.path)) node.hidden = false;
       }

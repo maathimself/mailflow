@@ -80,7 +80,7 @@ describe('roles and targets', () => {
     assert.equal(scopeTokenLabel(parseScopeToken(labelToken(literal)), key => key), 'Focus/Blocked');
   });
 
-  it('resolves a role by usable mapping, then flag, then the server\'s rule, and never All Mail as Archive', () => {
+  it('resolves a role by usable mapping, then flag, then the server\'s rule, and never picks All Mail as Archive itself', () => {
     assert.equal(roleFolder(B, FOLDERS.b, 'sent').path, 'Sent Items', 'a usable mapping beats the flagged folder');
     assert.equal(roleFolder(A, FOLDERS.a, 'sent').path, 'Sent');
     assert.equal(roleFolder(B, FOLDERS.b, 'archive').path, 'Archive', 'a mapping to a missing folder is ignored');
@@ -92,7 +92,9 @@ describe('roles and targets', () => {
     // The server sets archive_rule on names containing "archive", so an All Mail folder can carry it.
     const allMail = [{ path: 'All Mail Archive', special_use: '\\All', archive_rule: true }];
     assert.equal(roleFolder(A, allMail, 'archive'), null);
-    assert.equal(roleFolder({ folder_mappings: { archive: 'All Mail Archive' } }, allMail, 'archive'), null);
+    // An explicit, usable mapping is the user's own choice, even to All Mail; only the fallbacks skip it.
+    assert.equal(roleFolder({ folder_mappings: { archive: 'All Mail Archive' } }, allMail, 'archive').path, 'All Mail Archive');
+    assert.equal(roleFolder({ folder_mappings: { archive: 'All Mail Archive' } }, [{ ...allMail[0], no_select: true }], 'archive'), null, 'an unusable mapping still falls through');
   });
 
   it('pairs each All Inboxes account with its own folder, once, leaving out opted-out and disabled accounts', () => {
@@ -170,6 +172,19 @@ describe('labels', () => {
     const folders = { a: [{ path: 'Zed', delimiter: '/' }, { path: 'Alpha', delimiter: '/' }] };
     assert.deepEqual(mergedLabelTree([A], folders).map(n => n.key), ['Alpha', 'Zed']);
     assert.deepEqual(mergedLabelTree([A], folders, { rank: new Map([['Zed', 0], ['Alpha', 1]]) }).map(n => n.key), ['Zed', 'Alpha']);
+  });
+
+  it('lists a \\Noselect folder as a container, not a member, and a path-implied parent as neither', () => {
+    const folders = { a: [
+      { path: 'Clients', delimiter: '/', no_select: true }, { path: 'Clients/Acme', delimiter: '/' },
+      { path: 'Implied/Child', delimiter: '/' },
+    ] };
+    const tree = mergedLabelTree([A], folders);
+    const clients = tree.find(n => n.key === 'Clients');
+    assert.deepEqual(clients.members, [], 'it has no mail to open or count');
+    assert.deepEqual(clients.containers.map(c => [c.accountId, c.path]), [['a', 'Clients']]);
+    assert.deepEqual(clients.children.map(n => n.key), ['Clients/Acme']);
+    assert.deepEqual(tree.find(n => n.key === 'Implied').containers, [], 'a parent known only from a path is no folder');
   });
 });
 
