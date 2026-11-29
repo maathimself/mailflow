@@ -4,7 +4,7 @@ import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   STARRED_VIEW, accountRoles, aggregateFoldersPending, aggregateTargets, combinedBadge, isLabelFolder, isScopeToken,
-  labelKey, labelKeyDisplay, labelToken, mergedLabelTree, mergedSubtreeFolders, parseScopeToken, roleFolder, roleToken,
+  labelKey, labelKeyDisplay, labelTargetsReplaced, labelToken, mergedLabelTree, mergedSubtreeFolders, parseScopeToken, roleFolder, roleToken,
   scopeTokenLabel, targetFolders,
 } from './mailboxScope.js';
 
@@ -109,6 +109,13 @@ describe('roles and targets', () => {
 });
 
 describe('labels', () => {
+  it('detects replacement of a known account target, not additions or removals', () => {
+    const before = [['a', 'INBOX.Work'], ['b', 'Work']];
+    assert.equal(labelTargetsReplaced(before, [['a', 'Work'], ['b', 'Work']]), true);
+    assert.equal(labelTargetsReplaced(before, [['b', 'Work']]), false);
+    assert.equal(labelTargetsReplaced([['b', 'Work']], before), false);
+    assert.equal(labelTargetsReplaced(before, before), false);
+  });
   it('keeps INBOX, role winners, special-use folders and MailFlow\'s Snoozed out of labels', () => {
     const labels = FOLDERS.b.filter(f => isLabelFolder(f, accountRoles(B, FOLDERS.b))).map(f => f.path);
     assert.deepEqual(labels, ['Sent', 'Work', 'Work.Clients']);
@@ -119,12 +126,28 @@ describe('labels', () => {
     const ruledRoles = accountRoles(A, ruled);
     assert.deepEqual(ruled.filter(f => isLabelFolder(f, ruledRoles)), [], 'folders that win a role by rule are not labels');
 
-    // The special-use folder wins Trash; another Trash-rule folder is also excluded, but nested Snoozed stays a label.
+    // The special-use folder wins Trash; the name-matched folder remains a label.
     const competing = [{ path: 'Deleted', special_use: '\\Trash' }, { path: 'Trash', trash_rule: true },
       { path: 'Projects/Snoozed' }, { path: 'Snoozed' }, { path: 'INBOX.Snoozed', delimiter: '.' }];
     const roles = accountRoles(A, competing);
     assert.equal(roles.trash, competing[0]);
-    assert.deepEqual(competing.filter(f => isLabelFolder(f, roles)).map(f => f.path), ['Projects/Snoozed']);
+    assert.deepEqual(competing.filter(f => isLabelFolder(f, roles)).map(f => f.path), ['Trash', 'Projects/Snoozed']);
+  });
+
+  it('keeps rule candidates as labels when configured folders win their roles', () => {
+    const account = { ...A, folder_mappings: { trash: 'Bin', spam: 'Bulk', drafts: 'Writing' } };
+    const folders = [
+      { path: 'Bin' }, { path: 'Bulk' }, { path: 'Writing' },
+      { path: 'Trash', trash_rule: true }, { path: 'Junk', spam_rule: true },
+      { path: 'Drafts', drafts_rule: true }, { path: 'Spam recipes', spam_rule: true },
+    ];
+    const roles = accountRoles(account, folders);
+    assert.deepEqual(['trash', 'spam', 'drafts'].map(role => roles[role].path), ['Bin', 'Bulk', 'Writing']);
+    assert.deepEqual(folders.filter(f => isLabelFolder(f, roles)).map(f => f.path), ['Trash', 'Junk', 'Drafts', 'Spam recipes']);
+    assert.deepEqual(mergedLabelTree([account], { a: folders }).map(node => node.key), ['Drafts', 'Junk', 'Spam%20recipes', 'Trash']);
+    const flagged = [{ path: 'Spam', special_use: '\\Junk' }, { path: 'Bulk Orders', spam_rule: true }];
+    assert.equal(accountRoles(A, flagged).spam, flagged[0]);
+    assert.deepEqual(flagged.filter(f => isLabelFolder(f, accountRoles(A, flagged))).map(f => f.path), ['Bulk Orders']);
   });
 
   it('merges nested labels across delimiters and drops a container left empty', () => {

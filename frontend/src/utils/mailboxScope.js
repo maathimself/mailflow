@@ -65,7 +65,6 @@ export function isLabelFolder(folder, roles) {
   if (!folder || typeof folder.path !== 'string' || !folder.path) return false;
   if (folder.path.toUpperCase() === 'INBOX') return false;
   if (['\\all', '\\important', '\\flagged'].includes(String(folder.special_use || '').toLowerCase())) return false;
-  if (folder.trash_rule || folder.spam_rule || folder.drafts_rule) return false;
   if (Object.values(roles || {}).some(winner => winner?.path === folder.path)) return false;
   // MailFlow's own Snoozed folder has its own row.
   const parts = folder.path.split(folderDelimiter(folder));
@@ -96,6 +95,11 @@ export function accountLabels(account, list) {
   const roles = accountRoles(account, list);
   const roots = new Set(list.filter(f => typeof f?.path === 'string').map(f => segments(f)[0]));
   return list.filter(f => isLabelFolder(f, roles)).map(folder => ({ folder, key: labelKey(folder, roots) }));
+}
+
+// Additions and removals are safe; replacing a known account's target changes the view's meaning.
+export function labelTargetsReplaced(before, after) {
+  return before.some(([id, path]) => after.some(([nextId, nextPath]) => id === nextId && path !== nextPath));
 }
 
 // Accounts an aggregate row covers: those in All Inboxes (the user's opt-out holds). includeAll

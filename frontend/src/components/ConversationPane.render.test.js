@@ -977,6 +977,36 @@ describe('a conversation another account also received', () => {
     } finally { delete served['<1@x>']; }
   });
 
+  test('aggregate Sent and picked-account Starred keep actions on the row account', async () => {
+    const row = { ...B3, folder: 'Sent Items' };
+    served['<1@x>'] = [...THREAD, row];
+    const layout = useStore.getState().layout;
+    await React.act(async () => useStore.setState({ layout: 'gmail' }));
+    try {
+      for (const [selectedAccountId, folder, unified] of [
+        [null, '\u0000role:sent', 'true'], ['acct-b', '\u0000starred', null],
+      ]) {
+        const options = { selectedAccountId, selected: row, rows: [row], folder };
+        await open(options);
+        assert.deepEqual(cardIds(), ['b3', 'm1', 'm2', 'm3']);
+        assert.equal(new URL(threadFetches().at(-1).url, window.location.href).searchParams.get('unified'), unified);
+        const reply = [...document.querySelectorAll('.mail-conversation-replies button')].find(el => el.textContent === 'message.reply');
+        assert.equal(Boolean(reply), true);
+        await click(reply);
+        assert.equal(useStore.getState().composeData.accountId, 'acct-b');
+        await React.act(async () => useStore.getState().closeCompose());
+        for (const [title, endpoint] of [['message.archive', /bulk-archive/], ['message.delete', /bulk-delete/]]) {
+          await open(options);
+          await commitWindow(button(title));
+          assert.deepEqual(sentIds(endpoint), ['b3']);
+        }
+      }
+    } finally {
+      delete served['<1@x>'];
+      await React.act(async () => useStore.setState({ layout }));
+    }
+  });
+
   test('Gmail reader archive waits for the displayed thread scope to match', async () => {
     await open();
     let release;

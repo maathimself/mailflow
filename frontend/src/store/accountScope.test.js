@@ -12,7 +12,7 @@ globalThis.localStorage = {
   removeItem: k => store_.delete(k),
 };
 const { useStore } = await import('./index.js');
-const { labelToken } = await import('../utils/mailboxScope.js');
+const { labelToken, roleToken, STARRED_VIEW } = await import('../utils/mailboxScope.js');
 globalThis.window = new EventTarget();
 
 const LIVE = { id: 'live', enabled: true };
@@ -129,5 +129,44 @@ test('restoring an unknown Gmail mailbox token opens All Inboxes', async () => {
     assert.equal(restored.getState().selectedFolder, 'INBOX');
     assert.equal(restored.getState().selectedAccountId, null);
     assert.equal(localStorage.getItem('mailflow_selected_folder'), 'INBOX');
+  } finally { delete globalThis.document; }
+});
+
+test('a live aggregate label resets only when a known account target is replaced', () => {
+  const A = { id: 'a', enabled: true, include_in_unified_inbox: true };
+  const B = { id: 'b', enabled: true, include_in_unified_inbox: true };
+  const token = labelToken('Work');
+  useStore.setState({ accounts: [A, B], folders: {}, selectedAccountId: null, selectedFolder: token });
+  const get = useStore.getState;
+  get().setFolders('b', [{ path: 'Work', delimiter: '.' }]);
+  get().setFolders('a', [{ path: 'INBOX.Work', delimiter: '.' }]);
+  assert.equal(get().selectedFolder, token, 'partial loads keep the view');
+  get().setFolders('a', []);
+  assert.equal(get().selectedFolder, token, 'a removed target keeps the view');
+  get().setFolders('a', [{ path: 'INBOX.Work', delimiter: '.' }]);
+  get().setFolders('a', [{ path: 'INBOX.Work', delimiter: '.' }, { path: 'Work', delimiter: '.' }]);
+  assert.deepEqual([get().selectedAccountId, get().selectedFolder], [null, 'INBOX']);
+  assert.equal(localStorage.getItem('mailflow_selected_account'), '');
+  assert.equal(localStorage.getItem('mailflow_selected_folder'), 'INBOX');
+});
+
+test('only stable Gmail tokens restore on reload', async () => {
+  globalThis.document = Object.assign(new EventTarget(), { documentElement: { setAttribute() {}, style: { setProperty() {} } } });
+  try {
+  for (const [index, layout, token, expected] of [
+    [0, 'gmail', labelToken('Work'), 'INBOX'],
+    [1, 'gmail', roleToken('sent'), roleToken('sent')],
+    [2, 'gmail', STARRED_VIEW, STARRED_VIEW],
+    [3, 'comfortable', roleToken('sent'), 'INBOX'],
+    [4, 'comfortable', STARRED_VIEW, 'INBOX'],
+  ]) {
+    localStorage.setItem('mailflow_layout', layout);
+    localStorage.setItem('mailflow_selected_account', '');
+    localStorage.setItem('mailflow_selected_folder', token);
+    const { useStore: restored } = await import(`./index.js?restoreToken=${index}`);
+    assert.equal(restored.getState().selectedFolder, expected);
+    assert.equal(restored.getState().selectedAccountId, null);
+    assert.equal(localStorage.getItem('mailflow_selected_folder'), expected);
+  }
   } finally { delete globalThis.document; }
 });

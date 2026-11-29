@@ -10,7 +10,7 @@ import { aiRuns } from '../utils/aiRunRegistry.js';
 import { applyTheme, applyCustomCss, getInitialTheme } from '../themes.js';
 import { applyFontSet, applyFontSize, effectiveFontSet, isRetroFont, THEME_FONT } from '../fonts.js';
 import { applyLayout, normalizeLayout } from '../layouts.js';
-import { isScopeToken } from '../utils/mailboxScope.js';
+import { aggregateTargets, isScopeToken, labelTargetsReplaced, parseScopeToken } from '../utils/mailboxScope.js';
 import { DEFAULT_AI_ACTIONS } from '../aiActions.js';
 import {
   removeGtdThreadFromSections,
@@ -146,7 +146,8 @@ function noteRemoved(state, ids) {
 // when a token was persisted and the layout changed on another device.
 function initialSelectedFolder() {
   const folder = localStorage.getItem('mailflow_selected_folder') || 'INBOX';
-  if (!folder.startsWith('\u0000') || (isScopeToken(folder) && normalizeLayout(localStorage.getItem('mailflow_layout')) === 'gmail')) return folder;
+  const token = parseScopeToken(folder);
+  if (!folder.startsWith('\u0000') || (token && token.kind !== 'label' && normalizeLayout(localStorage.getItem('mailflow_layout')) === 'gmail')) return folder;
   localStorage.setItem('mailflow_selected_account', '');
   localStorage.setItem('mailflow_selected_folder', 'INBOX');
   return 'INBOX';
@@ -587,9 +588,18 @@ export const useStore = create((set, get) => ({
     if (error) folderLoadErrors[accountId] = error; else delete folderLoadErrors[accountId];
     return { folderLoadErrors };
   }),
-  setFolders: (accountId, folders) => set(state => state.isLocked ? {} : ({
-    folders: { ...state.folders, [accountId]: mergeFolderSnapshots(state.folders[accountId], folders) }
-  })),
+  setFolders: (accountId, folders) => {
+    const state = get();
+    if (state.isLocked) return;
+    const nextFolders = { ...state.folders, [accountId]: mergeFolderSnapshots(state.folders[accountId], folders) };
+    const changedAccount = state.accounts.filter(account => account.id === accountId);
+    if (Array.isArray(state.folders[accountId]) && !state.selectedAccountId && parseScopeToken(state.selectedFolder)?.kind === 'label'
+      && labelTargetsReplaced(aggregateTargets(state.selectedFolder, changedAccount, state.folders),
+        aggregateTargets(state.selectedFolder, changedAccount, nextFolders))) {
+      state.setSelectedAccount(null, 'INBOX');
+    }
+    set({ folders: nextFolders });
+  },
 
   // Where a resync after the app resumes stands (utils/resumeRefresh.js), for the list to say so:
   // 'idle', 'syncing', 'failed' or 'retrying' (#748).
