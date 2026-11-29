@@ -60,12 +60,28 @@ test('the favicon count recovers, which is how this surfaced', () => {
   assert.equal(favicon(), 3, 'and it comes back once the dead selection is released');
 });
 
- test('Gmail selects and persists its sole enabled account outside All Inboxes', () => {
-  useStore.setState({ layout: 'gmail', selectedAccountId: null, selectedFolder: 'INBOX' });
-  useStore.getState().setAccounts([{ ...LIVE, include_in_unified_inbox: false }]);
-  assert.equal(useStore.getState().selectedAccountId, 'live');
-  assert.equal(localStorage.getItem('mailflow_selected_account'), 'live');
-  useStore.setState({ layout: 'comfortable' });
+test('Gmail selects its sole enabled account outside All Inboxes regardless of load order', async () => {
+  globalThis.document = { documentElement: { setAttribute() {}, style: { setProperty() {} } } };
+  const excluded = { ...LIVE, include_in_unified_inbox: false };
+  const get = useStore.getState;
+  try {
+    for (const enterGmail of [
+      () => get().setLayout('gmail'),
+      () => get().loadPreferences(Promise.resolve({ layout: 'gmail' })),
+    ]) {
+      for (const accountsFirst of [true, false]) {
+        useStore.setState({ layout: 'comfortable', selectedAccountId: null, selectedFolder: 'INBOX', accounts: [] });
+        if (accountsFirst) get().setAccounts([excluded]);
+        await enterGmail();
+        if (!accountsFirst) get().setAccounts([excluded]);
+        assert.equal(get().selectedAccountId, 'live', `accounts first: ${accountsFirst}`);
+        assert.equal(localStorage.getItem('mailflow_selected_account'), 'live');
+      }
+    }
+  } finally {
+    delete globalThis.document;
+    useStore.setState({ layout: 'comfortable' });
+  }
 });
 
 test('legacy token-shaped folder paths survive navigation and layout changes', () => {

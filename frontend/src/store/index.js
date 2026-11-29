@@ -152,8 +152,19 @@ function initialSelectedFolder() {
   return 'INBOX';
 }
 
-function leaveGmailNavigation(get, layout) {
-  if (layout !== 'gmail' && isScopeToken(get().selectedFolder)) get().setSelectedAccount(null, 'INBOX');
+function soleExcludedAccount(accounts) {
+  const enabled = accounts.filter(account => account?.enabled);
+  return enabled.length === 1 && enabled[0].include_in_unified_inbox === false ? enabled[0].id : null;
+}
+
+function reconcileGmailNavigation(get, layout) {
+  const { accounts, selectedAccountId, selectedFolder, setSelectedAccount } = get();
+  if (layout !== 'gmail') {
+    if (isScopeToken(selectedFolder)) setSelectedAccount(null, 'INBOX');
+  } else if (!selectedAccountId) {
+    const accountId = soleExcludedAccount(accounts);
+    if (accountId) setSelectedAccount(accountId, 'INBOX');
+  }
 }
 
 export const useStore = create((set, get) => ({
@@ -339,9 +350,7 @@ export const useStore = create((set, get) => ({
     // All accounts rather than leaving a scope the switcher cannot show.
     if (selectedAccountId && get().layout === 'gmail'
       && accounts.some(a => a?.id === selectedAccountId && !a.enabled)) selectedAccountId = null;
-    const enabled = accounts.filter(a => a?.enabled);
-    if (get().layout === 'gmail' && !selectedAccountId && enabled.length === 1
-      && enabled[0].include_in_unified_inbox === false) selectedAccountId = enabled[0].id;
+    if (get().layout === 'gmail' && !selectedAccountId) selectedAccountId = soleExcludedAccount(accounts);
     const reselected = selectedAccountId !== previous;
     if (reselected) {
       // Mirror setSelectedAccount's persistence so the fallback survives a reload.
@@ -1233,7 +1242,7 @@ export const useStore = create((set, get) => ({
     set({ layout: clean });
     applyLayout(clean);
     schedulePrefSave({ layout: clean });
-    leaveGmailNavigation(get, clean);
+    reconcileGmailNavigation(get, clean);
   },
 
   // Image privacy
@@ -1464,7 +1473,7 @@ export const useStore = create((set, get) => ({
         localStorage.setItem('mailflow_layout', clean);
         set({ layout: clean });
         if (clean !== prevLayout) localStorage.removeItem('mailflow_list_width');
-        leaveGmailNavigation(get, clean);
+        reconcileGmailNavigation(get, clean);
         const savedListWidth = clean !== prevLayout
           ? undefined
           : (Number(localStorage.getItem('mailflow_list_width')) || undefined);
