@@ -73,6 +73,20 @@ describe('GET /api/mail/unread-counts unified total', () => {
     query.mockReset();
   });
 
+  it('rejects malformed aggregate requests before querying', async () => {
+    const account = '11111111-1111-4111-8111-111111111111';
+    for (const params of [
+      { targets: '{' }, { targets: '{}' }, { targets: JSON.stringify([[account, '']]) },
+      { targets: JSON.stringify([[account, 'Sent'], [account, 'Other']]) },
+      { targets: JSON.stringify([['bad', 'Sent']]) }, { starred: 'yes' },
+      { targets: '[]', starred: 'true' },
+    ]) {
+      const response = await fetch(`${base}/api/mail/messages?${new URLSearchParams(params)}`);
+      expect(response.status).toBe(400);
+    }
+    expect(query).not.toHaveBeenCalled();
+  });
+
   it('keeps per-account counts but omits opted-out accounts from the unified total', async () => {
     query.mockResolvedValueOnce({
       rows: [

@@ -1,6 +1,6 @@
 import { query } from './db.js';
 import { resolveAccountScope } from './unifiedInbox.js';
-import { draftMessageSql } from '../utils/mailUtils.js';
+import { draftMessageSql, trashMessageSql, spamMessageSql } from '../utils/mailUtils.js';
 
 // Where snoozed mail waits (routes/mail.js snoozes into it, imapManager wakes it from it). On a
 // server with an INBOX. namespace prefix the folder is INBOX.Snoozed: the snooze route stores the
@@ -49,7 +49,7 @@ function listOrderSql({ sort, dir, starredFirst, threaded }) {
   return keys.join(', ');
 }
 
-export async function listMessages({ userId, accountId, folder = 'INBOX', limit = 50, offset = 0, unreadOnly, threaded, category, sort, dir, starredFirst }) {
+export async function listMessages({ userId, accountId, folder = 'INBOX', limit = 50, offset = 0, unreadOnly, threaded, category, sort, dir, starredFirst, targets, starred }) {
   const accountsResult = await query(
     'SELECT id, include_in_unified_inbox FROM email_accounts WHERE user_id = $1 AND enabled = true',
     [userId]
@@ -57,9 +57,12 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
   // The Snoozed view (#269): snoozed mail with when it comes back, soonest first, one row per
   // message. Without an account it is every enabled account's: a snooze is the reader's own,
   // whether or not the account shows in All Inboxes.
-  const isSnoozedView = folder === SNOOZED_FOLDER;
+  const isStarredView = starred === 'true' || starred === true;
+  const isAggregate = targets !== undefined || isStarredView;
+  const isSnoozedView = !isAggregate && folder === SNOOZED_FOLDER;
   const scope = resolveAccountScope(accountsResult.rows, accountId);
   const resolvedAccountId = scope.resolvedAccountId;
+  if (accountId !== undefined && resolvedAccountId === null) return { messages: [], total: 0 };
   const scopedAccountIds = isSnoozedView && resolvedAccountId === null
     ? accountsResult.rows.map(r => r.id)
     : scope.accountIds;
@@ -69,9 +72,19 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
   const values = [];
   let p = 1;
 
-  const isSpecificAccount = resolvedAccountId !== null;
+  const isSpecificAccount = resolvedAccountId !== null && !isSnoozedView && !isAggregate;
 
-  if (isSpecificAccount) {
+  if (targets !== undefined) {
+    const allowed = new Set(scope.accountIds);
+    const scopedTargets = targets.filter(([id]) => allowed.has(id));
+    if (!scopedTargets.length) return { messages: [], total: 0 };
+    whereConditions.push(`(m.account_id, m.folder) IN (SELECT * FROM unnest($${p++}::uuid[], $${p++}::text[]))`);
+    values.push(scopedTargets.map(([id]) => id), scopedTargets.map(([, path]) => path));
+  } else if (isStarredView) {
+    whereConditions.push(`m.account_id = ANY($${p++})`);
+    values.push(scope.accountIds);
+    whereConditions.push('m.is_starred = true', `NOT ${trashMessageSql('m')}`, `NOT ${spamMessageSql('m')}`);
+  } else if (isSpecificAccount) {
     whereConditions.push(`m.account_id = $${p++}`);
     values.push(resolvedAccountId);
     whereConditions.push(`m.folder = $${p++}`);
@@ -105,7 +118,14 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
   // `where`), so pagination and the threaded count stay consistent.
   whereConditions.push(NOT_PLACEHOLDER_SQL);
 
-  const where = whereConditions.join(' AND ');
+  const baseWhere = whereConditions.join(' AND ');
+  // Select only eligible starred copies before deduplication; NULL Message-IDs are distinct.
+  const where = isStarredView ? `m.id IN (SELECT chosen.id FROM (
+    SELECT DISTINCT ON (m.account_id, m.message_id, CASE WHEN m.message_id IS NULL THEN m.id END) m.id
+    FROM messages m WHERE ${baseWhere}
+    ORDER BY m.account_id, m.message_id, CASE WHEN m.message_id IS NULL THEN m.id END,
+      CASE WHEN m.folder = 'INBOX' THEN 0 ELSE 1 END, m.id
+  ) chosen)` : baseWhere;
 
   // The Snoozed view keeps its own order: soonest back first.
   const order = {
@@ -119,7 +139,7 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
 
   let total = 0;
   try {
-    if (safeCategory && !isSnoozedView) {
+    if (isAggregate || (safeCategory && !isSnoozedView)) {
       // A category tab lists only that category's mail; the folder's counts are of all its mail,
       // so the list offered pages, or a "Load more", with nothing on them (#611). Counted by
       // row, as the threaded list is.
@@ -156,7 +176,7 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
     total = 0;
   }
 
-  if (!isSnoozedView && (threaded === 'true' || threaded === true)) {
+  if (!isSnoozedView && !isAggregate && (threaded === 'true' || threaded === true)) {
     const filterValues = [...values];
     const threadAccountParam = isSpecificAccount ? [resolvedAccountId] : scopedAccountIds;
 

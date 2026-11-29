@@ -183,7 +183,23 @@ function notifyMailMutation(rows, userId) {
 
 // Get messages (unified or per-account/folder)
 router.get('/messages', async (req, res) => {
-  const { accountId, folder = 'INBOX', limit = 50, offset = 0, unreadOnly, threaded, category, sort, dir, starredFirst } = req.query;
+  const { accountId, folder = 'INBOX', limit = 50, offset = 0, unreadOnly, threaded, category, sort, dir, starredFirst, starred } = req.query;
+
+  let targets;
+  if (req.query.targets !== undefined) {
+    if (typeof req.query.targets !== 'string') return res.status(400).json({ error: 'Invalid targets' });
+    try { targets = JSON.parse(req.query.targets); } catch { return res.status(400).json({ error: 'Invalid targets' }); }
+    if (!Array.isArray(targets) || targets.some(pair => !Array.isArray(pair) || pair.length !== 2
+      || !areValidUUIDs([pair[0]]) || !isValidFolderName(pair[1]))
+      || new Set(targets.map(pair => pair[0].toLowerCase())).size !== targets.length) {
+      return res.status(400).json({ error: 'Invalid targets' });
+    }
+    targets = targets.map(([id, path]) => [id.toLowerCase(), path]);
+  }
+  if ((starred !== undefined && starred !== 'true' && starred !== 'false') || (targets !== undefined && starred === 'true')) {
+    return res.status(400).json({ error: 'Invalid aggregate scope' });
+  }
+  if (accountId !== undefined && (typeof accountId !== 'string' || !UUID_RE.test(accountId))) return res.status(400).json({ error: 'Invalid account id' });
 
   if (!isValidFolderName(folder)) return res.status(400).json({ error: 'Invalid folder name' });
   if (sort !== undefined && !LIST_SORTS.includes(sort)) return res.status(400).json({ error: 'Invalid sort' });
@@ -206,6 +222,8 @@ router.get('/messages', async (req, res) => {
     sort,
     dir,
     starredFirst,
+    targets,
+    starred,
   });
 
   if (resolvedAccountId && messages.length) {

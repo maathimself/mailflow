@@ -64,6 +64,16 @@ export const trashMessageSql = (m = 'm') => `EXISTS (
       ), ${TRASH_FOLDER_SQL})
   )`;
 
+// Match resolveAllSpamPaths: a usable mapping takes precedence over detected folders.
+export const spamMessageSql = (m = 'm') => `EXISTS (
+    SELECT 1 FROM folders sf
+    WHERE sf.account_id = ${m}.account_id AND sf.path = ${m}.folder
+      AND COALESCE(sf.path = (
+        SELECT uf.path FROM folders uf JOIN email_accounts ea ON ea.id = uf.account_id
+        WHERE uf.account_id = ${m}.account_id AND uf.path = ea.folder_mappings->>'spam' AND uf.no_select = false
+      ), ${SPAM_FOLDER_SQL})
+  )`;
+
 // Resolve the canonical trash folder path for an account (used as move destination).
 // folder_mappings.trash (user-configured) takes priority over special_use and name heuristics,
 // but only when it points at a selectable folder (see mappedFolderUsable).
