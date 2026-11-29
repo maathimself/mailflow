@@ -30,7 +30,9 @@ test('actual store releases a selection whose account has been deleted', () => {
   s.setFolders('live', [{ path: 'INBOX' }]);
   assert.equal(useStore.getState().selectedAccountId, 'doomed');
 
+  useStore.setState({ activeCategory: 'social' });
   useStore.getState().setAccounts([LIVE]);   // the account is deleted server-side
+  assert.equal(useStore.getState().activeCategory, 'primary');
 
   const after = useStore.getState();
   assert.equal(after.selectedAccountId, null, 'falls back to the unified inbox');

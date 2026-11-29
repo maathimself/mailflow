@@ -7,8 +7,7 @@
 import { folderDelimiter, folderRole } from './folderDisplay.js';
 import { isAccountInUnifiedInbox } from './unifiedInbox.js';
 import { unreadBadge, totalBadge } from './unreadBadge.js';
-// snoozeActions.js's SNOOZED_FOLDER; not imported, as that module loads the store.
-const SNOOZED_FOLDER = 'Snoozed';
+import { SNOOZED_FOLDER } from './snoozeFolder.js';
 
 export const STARRED_VIEW = '\u0000starred';
 const ROLE_PREFIX = '\u0000role:';
@@ -66,6 +65,7 @@ export function isLabelFolder(folder, roles) {
   if (!folder || typeof folder.path !== 'string' || !folder.path) return false;
   if (folder.path.toUpperCase() === 'INBOX') return false;
   if (['\\all', '\\important', '\\flagged'].includes(String(folder.special_use || '').toLowerCase())) return false;
+  if (folder.trash_rule || folder.spam_rule || folder.drafts_rule) return false;
   if (Object.values(roles || {}).some(winner => winner?.path === folder.path)) return false;
   // MailFlow's own Snoozed folder has its own row.
   const parts = folder.path.split(folderDelimiter(folder));
@@ -80,11 +80,11 @@ export function isLabelFolder(folder, roles) {
 const segments = (folder) => folder.path.split(folderDelimiter(folder)).map(encodeURIComponent);
 
 // An INBOX-namespaced label drops the prefix unless its account also has the real root of that
-// name (roots: the account's keys, from accountLabels): then it keeps INBOX/, so the two stay
-// distinct folders.
+// name, even an implied root (roots: the account's top-level keys): then it keeps
+// INBOX/ throughout that subtree, so the two stay distinct folders.
 export function labelKey(folder, roots = new Set()) {
   const parts = segments(folder);
-  const bare = parts.length > 1 && parts[0].toUpperCase() === 'INBOX' && !roots.has(parts.slice(1).join('/'));
+  const bare = parts.length > 1 && parts[0].toUpperCase() === 'INBOX' && !roots.has(parts[1]);
   return (bare ? parts.slice(1) : parts).join('/');
 }
 
@@ -94,7 +94,7 @@ export const labelKeyDisplay = (key) => key.split('/').map(decodeURIComponent).j
 // and the account switcher all read this.
 export function accountLabels(account, list) {
   const roles = accountRoles(account, list);
-  const roots = new Set(list.filter(f => typeof f?.path === 'string').map(f => segments(f).join('/')));
+  const roots = new Set(list.filter(f => typeof f?.path === 'string').map(f => segments(f)[0]));
   return list.filter(f => isLabelFolder(f, roles)).map(folder => ({ folder, key: labelKey(folder, roots) }));
 }
 

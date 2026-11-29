@@ -119,12 +119,12 @@ describe('labels', () => {
     const ruledRoles = accountRoles(A, ruled);
     assert.deepEqual(ruled.filter(f => isLabelFolder(f, ruledRoles)), [], 'folders that win a role by rule are not labels');
 
-    // The special-use folder wins Trash; the competing rule-flagged one and nested Snoozed stay labels.
+    // The special-use folder wins Trash; another Trash-rule folder is also excluded, but nested Snoozed stays a label.
     const competing = [{ path: 'Deleted', special_use: '\\Trash' }, { path: 'Trash', trash_rule: true },
       { path: 'Projects/Snoozed' }, { path: 'Snoozed' }, { path: 'INBOX.Snoozed', delimiter: '.' }];
     const roles = accountRoles(A, competing);
     assert.equal(roles.trash, competing[0]);
-    assert.deepEqual(competing.filter(f => isLabelFolder(f, roles)).map(f => f.path), ['Trash', 'Projects/Snoozed']);
+    assert.deepEqual(competing.filter(f => isLabelFolder(f, roles)).map(f => f.path), ['Projects/Snoozed']);
   });
 
   it('merges nested labels across delimiters and drops a container left empty', () => {
@@ -192,4 +192,21 @@ test('aggregate folder readiness only waits for covered unsettled accounts', () 
   assert.equal(aggregateFoldersPending(STARRED_VIEW, ALL, {}, {}), false);
   assert.equal(aggregateFoldersPending('INBOX', ALL, {}, {}), false);
   assert.equal(aggregateFoldersPending(roleToken('sent'), [C, D], {}, {}), false);
+});
+
+test('colliding namespaces retain descendants and leaf collisions in both scopes', () => {
+  const folders = { a: ['Work', 'INBOX.Work', 'INBOX.Work.Clients', 'Work.Leaf', 'INBOX.Work.Leaf'].map(path => ({ path, delimiter: '.' })), b: [] };
+  for (const accounts of [[A], [A, B]]) {
+    const tree = mergedLabelTree(accounts, folders);
+    const inbox = tree.find(n => n.key === 'INBOX');
+    const work = inbox.children.find(n => n.key === 'INBOX/Work');
+    assert.deepEqual(work.children.map(n => n.key), ['INBOX/Work/Clients', 'INBOX/Work/Leaf']);
+    assert.deepEqual(aggregateTargets(labelToken('INBOX/Work/Clients'), accounts, folders), [['a', 'INBOX.Work.Clients']]);
+  }
+  const implied = { a: ['INBOX.Work', 'INBOX.Work.Clients', 'Work.Clients'].map(path => ({ path, delimiter: '.' })) };
+  const inboxWork = mergedLabelTree([A], implied).find(n => n.key === 'INBOX').children[0];
+  assert.equal(inboxWork.members[0].path, 'INBOX.Work');
+  assert.equal(inboxWork.children[0].members[0].path, 'INBOX.Work.Clients');
+  const leafOnly = { a: ['Work.Leaf', 'INBOX.Work.Leaf'].map(path => ({ path, delimiter: '.' })) };
+  assert.deepEqual(aggregateTargets(labelToken('INBOX/Work/Leaf'), [A], leafOnly), [['a', 'INBOX.Work.Leaf']]);
 });

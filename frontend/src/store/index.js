@@ -359,7 +359,7 @@ export const useStore = create((set, get) => ({
     }
     set(state => ({
       accounts, accountsReady: true, selectedAccountId,
-      ...(reselected ? { selectedFolder: 'INBOX' } : {}),
+      ...(reselected ? { selectedFolder: 'INBOX', activeCategory: 'primary' } : {}),
       folders: pruneFolders(state.folders, accounts),
       unreadCounts: displayCountSnapshot(state.serverUnreadCounts, state.pendingCounts, accounts),
     }));

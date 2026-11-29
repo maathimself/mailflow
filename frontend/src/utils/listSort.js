@@ -3,8 +3,7 @@
 // an Undo the same way the server would have.
 import { SCHEDULED_VIEW } from './scheduledCompose.js';
 
-// SNOOZED_FOLDER in snoozeActions.js, which imports the store; the store imports this file.
-const SNOOZED_FOLDER = 'Snoozed';
+import { SNOOZED_FOLDER } from './snoozeFolder.js';
 
 export const LIST_SORTS = ['date', 'from', 'subject'];
 export const DEFAULT_LIST_ORDER = Object.freeze({ sort: 'date', dir: 'desc', starredFirst: false });

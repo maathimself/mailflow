@@ -473,12 +473,13 @@ describe('MessageList — bulk move picker offers Recent and Favorites (#551)', 
 
   // Selection by modifier-click is desktop-only, so a phone test selects first and then
   // narrows the window through the matchMedia listener useMobile subscribes to.
-  const openBulkPicker = async ({ phone = false } = {}) => {
+  const openBulkPicker = async ({ phone = false, aggregate = false } = {}) => {
     const listeners = new Set();
     const desktopMatchMedia = dom.window.matchMedia;
     dom.window.matchMedia = () => ({ matches: false, addEventListener: (_, h) => listeners.add(h), removeEventListener: (_, h) => listeners.delete(h), addListener() {}, removeListener() {} });
     try {
-      await mount({ rows: [MESSAGE, M2], threadedView: false });
+      const rows = aggregate ? [{ ...MESSAGE, folder: 'Archive' }, { ...M2, folder: 'Archive' }] : [MESSAGE, M2];
+      await mount({ rows, threadedView: false, ...(aggregate ? { folder: '\u0000label:Archive', accountId: null, folders: { 'acct-1': FOLDERS } } : {}) });
     } finally {
       dom.window.matchMedia = desktopMatchMedia;
     }
@@ -513,6 +514,12 @@ describe('MessageList — bulk move picker offers Recent and Favorites (#551)', 
       '# contextMenu.folders.favorites', 'Tax 2026', '---',
       '# messageList.moveToFolder', 'Archive', 'Work / Receipts', 'Clients',
     ]);
+  });
+
+  test('an aggregate selection excludes the messages\' real folder', async () => {
+    await openBulkPicker({ aggregate: true });
+    assert.ok(!pickerLines().includes('Archive'));
+    assert.ok(pickerLines().includes('Clients'));
   });
 
   test('the phone bottom sheet lists the same sections, then the full list under Folders', async () => {

@@ -228,7 +228,7 @@ function MailboxList({ searchTarget }) {
   const isAggregateView = scopeToken !== null;
   // The [accountId, path] pairs a role or label view lists, as JSON, from the accounts whose
   // folders have loaded; a Retry that loads another changes them and reloads the list.
-  const listTargets = useStore(s => JSON.stringify(aggregateTargets(s.selectedFolder, s.accounts, s.folders)));
+  const listTargets = useMemo(() => JSON.stringify(aggregateTargets(selectedFolder, accounts, folders)), [selectedFolder, accounts, folders]);
   const listHeld = listTargets === '[]' && aggregateFoldersPending(scopeToken, accounts, folders, folderLoadErrors);
   const isAllInboxes = isUnified && !isSnoozedView && !isAggregateView;
   // The Snoozed view lists single messages, each with when it comes back, and the server never
@@ -2979,8 +2979,11 @@ function MailboxList({ searchTarget }) {
   // messages are the selected rows as shown: a thread row is its representative message, not
   // expanded to every member the way handleBulkMove expands it. A plugin that needs every member
   // resolves them itself.
+  const bulkCurrentFolder = isAggregateView
+    ? (selectedMsgs.every(m => m.folder === selectedMsgs[0]?.folder) ? selectedMsgs[0]?.folder : undefined)
+    : selectedFolder;
   const bulkMovePluginSections = usePluginCollected('move-picker-sections', {
-    account: bulkMoveAccount, messages: selectedMsgs, currentFolder: selectedFolder,
+    account: bulkMoveAccount, messages: selectedMsgs, currentFolder: bulkCurrentFolder,
     onClose: () => setShowFolderPicker(false), t,
   });
   // The bulk picker only opens for one account's messages. Built only while it is open, since
@@ -2988,7 +2991,7 @@ function MailboxList({ searchTarget }) {
   const bulkMoveSections = showFolderPicker ? buildMovePickerSections({
     folders: pickerFolders, recents: recentFolders, favorites: favoriteFolders,
     pluginSections: bulkMovePluginSections, accountId: selectedMsgs[0]?.account_id,
-    currentFolder: selectedFolder, query: pickerSearch,
+    currentFolder: bulkCurrentFolder, query: pickerSearch,
   }) : [];
   const bulkMoveFoldersEmpty = movePickerFoldersEmpty(bulkMoveSections, pickerFolders);
   const closeBulkPickerAfterAction = () => { setShowFolderPicker(false); clearSelection(); };

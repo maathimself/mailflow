@@ -546,6 +546,28 @@ describe('Sidebar: the Gmail layout', () => {
     } finally { await reset(); }
   });
 
+  test('single-account label rename opens an editor and submits the new name', async () => {
+    const { api } = await import('../utils/api.js');
+    const originalRename = api.renameFolder;
+    const originalFolders = api.getFolders;
+    const calls = [];
+    api.renameFolder = async (...args) => { calls.push(args); return { newPath: 'Renamed' }; };
+    api.getFolders = async () => GM_FOLDERS['gm-a'];
+    try {
+      const folders = { ...GM_FOLDERS, 'gm-a': GM_FOLDERS['gm-a'].map(f => ({ ...f, name: f.path.split('/').pop() })) };
+      await mount({ state: state({ folders, selectedAccountId: 'gm-a' }) });
+      await click(nav('label:Focus').closest('.gmail-label-row').querySelector('.gmail-label-more'));
+      const item = [...doc().querySelectorAll('div')].find(el => el.style.gap === '9px' && el.textContent.trim() === 'sidebar.folderMenu.rename');
+      await click(item);
+      const input = doc().querySelector('.gmail-label-row input');
+      assert.ok(input);
+      const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set;
+      await React.act(async () => { setter.call(input, 'Renamed'); input.dispatchEvent(new dom.window.Event('input', { bubbles: true })); });
+      await React.act(async () => input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+      assert.deepEqual(calls, [['gm-a', 'Focus', 'Renamed']]);
+    } finally { api.renameFolder = originalRename; api.getFolders = originalFolders; await reset(); }
+  });
+
   test('the switcher picks one account and keeps the kind of mailbox', async () => {
     try {
       const folders = { ...GM_FOLDERS, 'gm-b': [...GM_FOLDERS['gm-b'], { path: 'Sent', special_use: '\\Sent' }] };

@@ -101,6 +101,11 @@ test('new mail refreshes an aggregate Sent list only for the mapped Sent folder'
       await send({ type: 'new_messages', accountId: 'b', folder, count: 1, messages: [{ id: folder }] });
       assert.equal(refreshes(), before + delta, `only the mapped Sent folder refreshes the aggregate list (${folder})`);
     }
+    useStore.setState({ accounts: [{ id: 'a', enabled: true }, { id: 'b', enabled: true, folder_mappings: { sent: 'Archive' } }],
+      folders: { a: [{ path: 'Sent', special_use: '\\Sent' }], b: [{ path: 'Archive' }] } });
+    const before = refreshes();
+    await send({ type: 'new_messages', accountId: 'b', folder: 'Archive', count: 1, messages: [{ id: 'new-archive' }] });
+    assert.equal(refreshes(), before + 1, 'changed folder mappings invalidate cached targets');
   });
 });
 

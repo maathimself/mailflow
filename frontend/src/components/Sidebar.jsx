@@ -1145,12 +1145,31 @@ export default function Sidebar() {
           );
         })();
 
+  const renameInput = () => (
+    <input
+      ref={renameInputRef}
+      value={renamingFolder.value}
+      onChange={e => setRenamingFolder(prev => ({ ...prev, value: e.target.value }))}
+      onKeyDown={e => {
+        if (e.key === 'Enter') handleRenameSubmit();
+        if (e.key === 'Escape') setRenamingFolder(null);
+        e.stopPropagation();
+      }}
+      onClick={e => e.stopPropagation()}
+      style={{
+        flex: 1, fontSize: 12, background: 'var(--bg-primary)',
+        border: '1px solid var(--accent)', borderRadius: 4,
+        color: 'var(--text-primary)', padding: '2px 6px', outline: 'none', minWidth: 0,
+      }}
+    />
+  );
+
   // The Gmail layout's desktop navigation (GmailNav) uses the tree's own create, menu and drop.
   const gmailNative = {
     loadFolders, folderLoadErrors,
     creatingFolder, setCreatingFolder, createName, setCreateName, createInputRef,
     handleStartCreateFolder, handleCreateFolderSubmit, openFolderCtxMenu, handleMsgDrop,
-    msgDragTarget, setMsgDragTarget,
+    msgDragTarget, setMsgDragTarget, renamingFolder, renameInput,
     openMenu: (menu) => { setFolderCtxMenu(null); setAccountCtxMenu(null); setGmailMenu(menu); },
   };
 
@@ -1638,22 +1657,7 @@ export default function Sidebar() {
                         </span>
 
                         {isRenaming ? (
-                          <input
-                            ref={renameInputRef}
-                            value={renamingFolder.value}
-                            onChange={e => setRenamingFolder(prev => ({ ...prev, value: e.target.value }))}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter') handleRenameSubmit();
-                              if (e.key === 'Escape') setRenamingFolder(null);
-                              e.stopPropagation();
-                            }}
-                            onClick={e => e.stopPropagation()}
-                            style={{
-                              flex: 1, fontSize: 12, background: 'var(--bg-primary)',
-                              border: '1px solid var(--accent)', borderRadius: 4,
-                              color: 'var(--text-primary)', padding: '2px 6px', outline: 'none', minWidth: 0,
-                            }}
-                          />
+                          renameInput()
                         ) : (
                           <span style={{
                             fontSize: 12, color: 'var(--text-secondary)',
@@ -2295,7 +2299,7 @@ function GmailNav({ collapsed, native, children }) {
     loadFolders, folderLoadErrors,
     creatingFolder, setCreatingFolder, createName, setCreateName, createInputRef,
     handleStartCreateFolder, handleCreateFolderSubmit, openFolderCtxMenu, openMenu,
-    handleMsgDrop, msgDragTarget, setMsgDragTarget,
+    handleMsgDrop, msgDragTarget, setMsgDragTarget, renamingFolder, renameInput,
   } = native;
 
   const enabled = accounts.filter(a => a.enabled);
@@ -2425,7 +2429,7 @@ function GmailNav({ collapsed, native, children }) {
               <span style={{ display: 'flex', transform: open ? 'rotate(90deg)' : 'none' }}>{GMAIL_ICONS.caret}</span>
             </button>
           )}
-          <button
+          {!allMode && member && renamingFolder?.accountId === scopeAccount.id && renamingFolder?.path === member.path ? renameInput() : <button
             type="button"
             className="gmail-label-link"
             data-nav-id={`label:${node.key}`}
@@ -2437,7 +2441,7 @@ function GmailNav({ collapsed, native, children }) {
             <span className="gmail-label-icon">{GMAIL_ICONS.labelFilled}</span>
             <span className="gmail-nav-text">{node.name}</span>
             {badge && <span className="gmail-nav-count" title={badge.title}>{badge.text}</span>}
-          </button>
+          </button>}
           {!collapsed && !allMode && member && (
             <button type="button" className="gmail-label-more" tabIndex={-1}
               aria-label={t('sidebar.gmail.labelOptions', { name: node.name })}
