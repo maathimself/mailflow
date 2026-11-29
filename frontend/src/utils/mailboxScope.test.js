@@ -94,7 +94,7 @@ describe('roles and targets', () => {
     assert.equal(roleFolder(A, allMail, 'archive'), null);
     // An explicit, usable mapping is the user's own choice, even to All Mail; only the fallbacks skip it.
     assert.equal(roleFolder({ folder_mappings: { archive: 'All Mail Archive' } }, allMail, 'archive').path, 'All Mail Archive');
-    assert.equal(roleFolder({ folder_mappings: { archive: 'All Mail Archive' } }, [{ ...allMail[0], no_select: true }], 'archive'), null, 'an unusable mapping still falls through');
+    assert.equal(roleFolder({ folder_mappings: { archive: 'Container' } }, [{ path: 'Container', no_select: true }], 'archive'), null, 'a mapping to a \\Noselect folder is rejected');
   });
 
   it('pairs each All Inboxes account with its own folder, once, leaving out opted-out and disabled accounts', () => {
