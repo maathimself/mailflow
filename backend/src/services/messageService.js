@@ -1,6 +1,6 @@
 import { query } from './db.js';
 import { resolveAccountScope } from './unifiedInbox.js';
-import { draftMessageSql, trashMessageSql, spamMessageSql } from '../utils/mailUtils.js';
+import { draftMessageSql, trashSpamWinnersSql } from '../utils/mailUtils.js';
 
 // Where snoozed mail waits (routes/mail.js snoozes into it, imapManager wakes it from it). On a
 // server with an INBOX. namespace prefix the folder is INBOX.Snoozed: the snooze route stores the
@@ -81,9 +81,12 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
     whereConditions.push(`(m.account_id, m.folder) IN (SELECT * FROM unnest($${p++}::uuid[], $${p++}::text[]))`);
     values.push(scopedTargets.map(([id]) => id), scopedTargets.map(([, path]) => path));
   } else if (isStarredView) {
-    whereConditions.push(`m.account_id = ANY($${p++})`);
+    const accountsParam = `$${p++}`;
+    whereConditions.push(`m.account_id = ANY(${accountsParam})`);
     values.push(scope.accountIds);
-    whereConditions.push('m.is_starred = true', `NOT ${trashMessageSql('m')}`, `NOT ${spamMessageSql('m')}`);
+    // Only each account's chosen Trash and Spam folder is hidden; any other folder is a label.
+    whereConditions.push('m.is_starred = true', `NOT EXISTS (SELECT 1 FROM (${trashSpamWinnersSql(accountsParam)}) hidden
+      WHERE hidden.account_id = m.account_id AND hidden.path = m.folder)`);
   } else if (isSpecificAccount) {
     whereConditions.push(`m.account_id = $${p++}`);
     values.push(resolvedAccountId);
