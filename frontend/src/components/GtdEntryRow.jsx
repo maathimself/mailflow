@@ -73,6 +73,7 @@ export default function GtdEntryRow({
 
   return (
     <div
+      className={variant === 'list' ? 'mail-gtd-row' : undefined}
       onClick={onClick}
       onContextMenu={onContextMenu}
       style={{
@@ -95,11 +96,11 @@ export default function GtdEntryRow({
         if (!selected) e.currentTarget.style.background = 'transparent';
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: v.headerGap }}>
+      <div className="mail-gtd-heading" style={{ display: 'flex', alignItems: 'center', gap: v.headerGap }}>
         {v.showUnreadDot && unread && (
           <span style={{ width: 7, height: 7, borderRadius: '50%', flexShrink: 0, background: 'var(--accent)' }} />
         )}
-        <span style={{
+        <span className="mail-row-sender" style={{
           fontSize: v.senderSize, fontWeight: unread ? 600 : v.senderReadWeight, flex: 1,
           color: unread ? 'var(--text-primary)' : 'var(--text-secondary)',
           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
@@ -117,7 +118,7 @@ export default function GtdEntryRow({
             {agingLabel(days)}
           </span>
         )}
-        <span style={{ fontSize: v.dateSize, color: 'var(--text-tertiary)', flexShrink: 0 }}>
+        <span className="mail-row-date" style={{ fontSize: v.dateSize, color: 'var(--text-tertiary)', flexShrink: 0 }}>
           {formatDate(thread.date)}
         </span>
       </div>
@@ -129,7 +130,7 @@ export default function GtdEntryRow({
           section-scoped actions. */}
       {trackHover && hovered && renderHoverActions()}
 
-      <div style={{
+      <div className="mail-row-subject" style={{
         fontSize: v.subjectSize, marginTop: 1,
         color: v.subjectUnreadAware && unread ? 'var(--text-primary)' : 'var(--text-secondary)',
         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
@@ -140,7 +141,7 @@ export default function GtdEntryRow({
           subject — on every GTD row. A cached AI gist (Waiting rows) wins over the raw
           snippet. Always rendered (native parity): rows keep a constant height even when
           neither gist nor snippet is populated yet. */}
-      <div style={{
+      <div className="mail-row-snippet" style={{
         fontSize: v.previewSize, color: 'var(--text-tertiary)', marginTop: 1,
         whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
       }}>
