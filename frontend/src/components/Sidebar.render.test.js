@@ -596,7 +596,7 @@ describe('Sidebar: the Gmail layout', () => {
       await mount({ state: state({ sidebarCollapsed: true }) });
       assert.ok(doc().querySelector('.gmail-sidebar-collapsed'), 'the rail is collapsed');
       assert.ok(doc().querySelector('.gmail-account-switcher'), 'the switcher stays reachable in the collapsed rail');
-      assert.ok(doc().querySelector('.gmail-account-switcher-mark'), 'the collapsed switcher keeps its account mark');
+      assert.ok(doc().querySelector('.gmail-account-switcher-mark svg'), 'the collapsed switcher keeps the All accounts people icon');
     } finally { await reset(); }
   });
 

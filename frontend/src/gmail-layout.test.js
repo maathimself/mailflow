@@ -84,7 +84,7 @@ const declarationsOf = selector => {
   return values;
 };
 
-test('the account picker is findable and its name does not shift between scopes', () => {
+test('the account picker is findable, its name does not shift between scopes, and the collapsed rail hides its select by opacity', () => {
   const picker = declarationsOf('[data-mailflow-layout="gmail"] .gmail-account-switcher');
   assert.doesNotMatch(picker.border, /--border\b/, 'a divider grey is under 3:1 for a control');
   assert.match(picker.border, /var\(--text-secondary\)/);
