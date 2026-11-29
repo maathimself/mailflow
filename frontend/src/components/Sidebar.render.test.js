@@ -61,6 +61,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { useStore } = await import('../store/index.js');
 const Sidebar = (await import('./Sidebar.jsx')).default;
+const { labelToken, roleToken } = await import('../utils/mailboxScope.js');
 
 const ACCOUNT = { id: 'acct-1', email_address: 'a@example.com', name: 'A', color: '#6366f1', enabled: true, include_in_unified_inbox: true };
 // The issue's example: Investments holds no mail itself, its subfolders hold three unread.
@@ -520,30 +521,38 @@ describe('Sidebar: the Gmail layout', () => {
       assert.ok(nav('trash'), 'Trash is under More');
       assert.equal(nav('archive'), null, 'a role no account has is omitted');
       await click(nav('sent'));
-      assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], [null, '__role:sent__']);
+      assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], [null, roleToken('sent')]);
       await click(nav('label:Focus/Blocked'));
-      assert.equal(useStore.getState().selectedFolder, '__label:Focus/Blocked__');
+      assert.equal(useStore.getState().selectedFolder, labelToken('Focus/Blocked'));
       assert.ok(nav('label:Focus/Blocked').closest('.gmail-label-row').classList.contains('gmail-nav-item-active'));
     } finally { await reset(); }
   });
 
   test('the switcher picks one account and keeps the kind of mailbox', async () => {
     try {
-      await mount({ state: state({ selectedFolder: '__role:sent__' }) });
+      const folders = { ...GM_FOLDERS, 'gm-b': [...GM_FOLDERS['gm-b'], { path: 'Sent', special_use: '\\Sent' }] };
+      await mount({ state: state({ folders, selectedFolder: roleToken('sent') }) });
       const select = () => doc().querySelector('.gmail-account-switcher select');
-      await React.act(async () => {
-        select().value = 'gm-b';
+      assert.equal(select().title, 'sidebar.gmail.allAccounts');
+      const switchTo = (id) => React.act(async () => {
+        select().value = id;
         select().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
       });
+      await switchTo('gm-b');
       assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], ['gm-b', 'Sent Items'], 'B\'s mapped Sent');
+      assert.equal(select().title, 'Beta (b@example.com)', 'the whole address, which a narrow picker cuts off');
       assert.equal(count('inbox'), '1', 'counts are the picked account\'s');
       assert.ok(nav('label:Focus/Blocked'), 'its labels are its own tree');
       assert.ok(doc().querySelector('.gmail-label-more'), 'an account\'s labels keep their native menu');
-      await React.act(async () => {
-        select().value = '';
-        select().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-      });
-      assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], [null, '__role:sent__']);
+      await switchTo('');
+      assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], [null, roleToken('sent')]);
+
+      await click(nav('label:Sent'));
+      assert.equal(useStore.getState().selectedFolder, labelToken('Sent'));
+      await switchTo('gm-b');
+      assert.equal(useStore.getState().selectedFolder, 'Sent', 'the competing server folder stays a label');
+      await switchTo('');
+      assert.equal(useStore.getState().selectedFolder, labelToken('Sent'), 'the label does not turn into the system role');
     } finally { await reset(); }
   });
 
@@ -584,7 +593,7 @@ describe('Sidebar: the Gmail layout', () => {
 
   test('leaving Gmail, or disabling the picked account, goes back to All Inboxes', async () => {
     try {
-      await React.act(async () => useStore.setState(state({ selectedFolder: '__label:Focus__' })));
+      await React.act(async () => useStore.setState(state({ selectedFolder: labelToken('Focus') })));
       await React.act(async () => useStore.getState().setLayout('comfortable'));
       assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], [null, 'INBOX']);
       await React.act(async () => useStore.setState(state({ selectedAccountId: 'gm-b', selectedFolder: 'Sent Items' })));

@@ -36,6 +36,8 @@ describe('foldQuotedHistory', () => {
   const REPLY = '<div dir="ltr">Sure, noon works<br><img src="cid:sig"></div>'
     + '<div class="gmail_quote gmail_quote_container"><div dir="ltr" class="gmail_attr">On Mon, Jan 5, 2026 at 10:00 Ana &lt;a@x.z&gt; wrote:<br></div>'
     + `<blockquote class="gmail_quote" style="margin:0 0 0 .8ex">Lunch?<img src="${PROXY}1"><div class="gmail_quote">On Sun, Jan 4, 2026 Bo wrote:<blockquote>Hungry</blockquote></div></blockquote></div>`;
+  const OUTLOOK = '<div>Noon is good.</div><hr tabindex="-1"><div id="divRplyFwdMsg"><b>From:</b> Ana &lt;ana@example.test&gt;<br>'
+    + '<b>Sent:</b> Monday, January 5, 2026 10:00<br><b>Subject:</b> Re: Lunch</div><div>Lunch?</div><div>Ana Example</div>';
   // The document the frame shows, with the toggle's own markup taken out again.
   const unfolded = (html) => {
     const root = doc.createElement('div');
@@ -87,8 +89,28 @@ describe('foldQuotedHistory', () => {
       ['<p>As the saying goes:</p><blockquote>Simplicity is key</blockquote>', 'Re: Lunch'],
       ['<p>Inline.</p><div class="gmail_quote"><blockquote>Q1?</blockquote></div><p>A1.</p>', 'Re: Lunch'],
       ['<div class="gmail_quote"><blockquote>Lunch?</blockquote></div>', 'Re: Lunch'],
-      ['<p>Thanks</p><p>From: Ana<br>Sent: Monday<br>Subject: Re: Lunch</p><p>Lunch?</p>', 'Re: Lunch'],
+      [OUTLOOK, 'FW: Lunch'],
+      [OUTLOOK, 'Lunch plans'],
+      [`<div>${OUTLOOK}</div><p>And one more thing below.</p>`, 'Re: Lunch'],
+      ['<p>Thanks</p><p>From: Ana<br>Sent: Monday<br>Subject: Invoice 42</p><p>Pay by Friday.</p>', 'Re: Lunch'],
     ]) assert.equal(fold(html, subject), html, `${subject}: ${html}`);
+  });
+
+  test('an unwrapped Outlook reply folds its rule, header and old body in one toggle, and opens to all of it', () => {
+    const out = fold(OUTLOOK, 'RE: Lunch');
+    const root = doc.createElement('div');
+    root.innerHTML = out;
+    const details = root.querySelectorAll(`details.${QUOTED_HISTORY}`);
+    assert.equal(details.length, 1);
+    assert.match(details[0].textContent, /From: Ana[\s\S]*Subject: Re: Lunch[\s\S]*Lunch\?[\s\S]*Ana Example/);
+    assert.ok(details[0].querySelector('hr'), 'the rule above the header goes with it');
+    assert.equal(root.firstElementChild.textContent, 'Noon is good.');
+    assert.equal(unfolded(out), OUTLOOK, 'opening it shows the email exactly as sent');
+    const plain = '<p>Thanks</p><p>From: Ana<br>Sent: Monday<br>Subject: Re: Lunch</p><p>Lunch?</p>';
+    assert.equal(unfolded(fold(plain)), plain);
+    assert.notEqual(fold(plain), plain);
+    // Still the reader's frame: sandbox policy unchanged.
+    assert.match(buildFrameDoc({ html: out }), /script-src 'none'/);
   });
 
   test('remote-image policy is the frame\'s, folded or not', () => {

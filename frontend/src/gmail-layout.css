@@ -107,13 +107,15 @@
   height: 36px;
   margin: 0 12px 8px;
   padding: 0 12px;
-  border: 1px solid var(--border);
+  /* A control's outline, not a divider: --border is too faint to find it by (under 3:1). */
+  border: 1px solid var(--text-secondary);
   border-radius: 18px;
   color: var(--text-secondary);
   flex-shrink: 0;
 }
 [data-mailflow-layout="gmail"] .gmail-account-switcher:focus-within { border-color: var(--accent); }
-[data-mailflow-layout="gmail"] .gmail-account-switcher-mark { display: flex; flex-shrink: 0; }
+/* One width for the people icon (All accounts) and an account's dot, so the name never shifts. */
+[data-mailflow-layout="gmail"] .gmail-account-switcher-mark { display: flex; align-items: center; justify-content: center; flex: 0 0 16px; }
 [data-mailflow-layout="gmail"] .gmail-account-switcher select {
   flex: 1;
   min-width: 0;
@@ -290,6 +292,10 @@
 }
 [data-mailflow-layout="gmail"] .gmail-label-create button:first-of-type { background: var(--accent); color: var(--accent-text); }
 [data-mailflow-layout="gmail"] .gmail-favorites { margin-top: 16px; }
+/* The native footer (contacts, the signed-in user) keeps its controls; its icons take the
+   secondary text colour, as the rows above do, instead of the tertiary grey that reads as disabled. */
+[data-mailflow-layout="gmail"] .gmail-sidebar .mail-sidebar-footer { --text-tertiary: var(--text-secondary); }
+[data-mailflow-layout="gmail"] .gmail-sidebar .mail-sidebar-footer svg[stroke="var(--text-tertiary)"] { stroke: var(--text-secondary); }
 
 /* Collapsed rail: icons only. */
 [data-mailflow-layout="gmail"] .gmail-sidebar-collapsed .gmail-compose-wrap { padding: 8px 8px 16px; }
@@ -362,11 +368,16 @@
   border: 0;
   border-radius: 50%;
   background: none;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   cursor: pointer;
 }
 [data-mailflow-layout="gmail"] .gmail-row-controls .gmail-row-star:hover,
-[data-mailflow-layout="gmail"] .mail-list-row:hover .gmail-row-star { color: var(--text-secondary); }
+[data-mailflow-layout="gmail"] .mail-list-row:hover .gmail-row-star { color: var(--text-primary); }
+/* Previews, dates and the toolbar's icons and controls read in the secondary text colour: the
+   tertiary grey is under 3:1 on the list. Scoped to the row's content and the list header, so
+   a disabled hover action or pager keeps its dimmer grey. */
+[data-mailflow-layout="gmail"] .gmail-shell .mail-row-content,
+[data-mailflow-layout="gmail"] .gmail-shell .mail-list-header { --text-tertiary: var(--text-secondary); }
 [data-mailflow-layout="gmail"] .gmail-shell .mail-row-wrap,
 [data-mailflow-layout="gmail"] .gmail-shell .mail-row-heading { display: contents !important; }
 [data-mailflow-layout="gmail"] .gmail-shell .mail-row-content { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 0 !important; }

@@ -27,6 +27,7 @@ import { aiReplyAvailable } from '../utils/aiReply.js';
 import MessageBodyView from './MessageBodyView.jsx';
 import TrimmedToggle from './TrimmedToggle.jsx';
 import { splitQuotedHistory } from '../utils/aiMessageText.js';
+import { STARRED_VIEW } from '../utils/mailboxScope.js';
 import { copyToClipboard } from '../utils/clipboard.js';
 import { saveSenderCategory } from '../utils/senderCategory.js';
 import { buildMovePickerSections, movePickerSectionHeading, movePickerFoldersEmpty, runMovePickerAction } from '../utils/folderDisplay.js';
@@ -625,7 +626,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       updateMessage(id, { is_starred: !newVal });
       addNotification({ type: 'error', title: t('common.error', { message: err.message }) });
     } finally {
-      if (useStore.getState().selectedFolder === '__starred__') window.dispatchEvent(new CustomEvent('mailflow:refresh'));
+      if (useStore.getState().selectedFolder === STARRED_VIEW) window.dispatchEvent(new CustomEvent('mailflow:refresh'));
     }
   };
 

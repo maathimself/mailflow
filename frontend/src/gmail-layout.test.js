@@ -64,3 +64,33 @@ test('the bulk toolbar wraps its actions instead of pushing them off the pane', 
   assert.equal(values['flex-wrap'], 'wrap');
   assert.equal(values.overflow, undefined, 'actions must not be clipped');
 });
+
+const declarationsOf = selector => {
+  const values = {};
+  css.walkRules(rule => { if (rule.selectors.includes(selector)) rule.walkDecls(decl => { values[decl.prop] = decl.value; }); });
+  return values;
+};
+
+test('the account picker is findable and its name does not shift between scopes', () => {
+  const picker = declarationsOf('[data-mailflow-layout="gmail"] .gmail-account-switcher');
+  assert.doesNotMatch(picker.border, /--border\b/, 'a divider grey is under 3:1 for a control');
+  assert.match(picker.border, /var\(--text-secondary\)/);
+  const mark = declarationsOf('[data-mailflow-layout="gmail"] .gmail-account-switcher-mark');
+  assert.equal(mark.flex, '0 0 16px', 'the people icon and an account dot share one width');
+});
+
+test('row text, toolbar controls and footer icons read in the secondary text colour, not the tertiary grey', () => {
+  for (const selector of [
+    '[data-mailflow-layout="gmail"] .gmail-shell .mail-row-content',
+    '[data-mailflow-layout="gmail"] .gmail-shell .mail-list-header',
+    '[data-mailflow-layout="gmail"] .gmail-sidebar .mail-sidebar-footer',
+  ]) assert.equal(declarationsOf(selector)['--text-tertiary'], 'var(--text-secondary)', selector);
+  assert.equal(declarationsOf('[data-mailflow-layout="gmail"] .gmail-row-controls .gmail-row-star').color, 'var(--text-secondary)');
+  let tertiary = [];
+  css.walkDecls(decl => { if (decl.prop === 'color' && decl.value === 'var(--text-tertiary)') tertiary.push(decl.parent.selector); });
+  assert.deepEqual(tertiary, [], 'no Gmail rule sets the tertiary grey as a text colour');
+  // The override stays inside the row content: a disabled hover action keeps its dimmer grey.
+  tertiary = [];
+  css.walkDecls('--text-tertiary', decl => tertiary.push(...decl.parent.selectors));
+  assert.ok(tertiary.every(selector => !/\.mail-list-row\s*$|\.mail-message-list\s*$/.test(selector)), tertiary.join(', '));
+});

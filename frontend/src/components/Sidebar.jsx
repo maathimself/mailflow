@@ -32,8 +32,8 @@ import { SendLaterIcon } from './SendLater.jsx';
 import { describeAccountError, needsSignIn } from '../utils/accountErrors.js';
 import { holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import {
-  AGGREGATE_ROLES, STARRED_VIEW, aggregateAccounts, aggregateTargets, combinedBadge, isLabelFolder, labelKey, labelKeyDisplay,
-  labelToken, mergedLabelTree, mergedSubtreeFolders, parseScopeToken, roleFolder, roleToken, targetFolders,
+  AGGREGATE_ROLES, STARRED_VIEW, accountRoles, aggregateAccounts, aggregateTargets, combinedBadge, isLabelFolder, labelKey, labelKeyDisplay,
+  labelToken, mergedLabelTree, mergedSubtreeFolders, parseScopeToken, roleToken, targetFolders,
 } from '../utils/mailboxScope.js';
 
 const ICONS = {
@@ -543,6 +543,7 @@ export default function Sidebar() {
       setFolders(id, data);
       setFolderLoadErrors(prev => { const next = { ...prev }; delete next[id]; return next; });
     }).catch(err => {
+      console.error('Failed to load folders:', err.message);
       setFolderLoadErrors(prev => ({ ...prev, [id]: err.message }));
     }).finally(() => folderLoads.current.delete(id));
     folderLoads.current.set(id, request);
@@ -1974,7 +1975,7 @@ export default function Sidebar() {
         </div>
       ) : (
         <>
-          <div style={{ padding: '4px 8px', display: 'flex', justifyContent: sidebarCollapsed ? 'center' : 'flex-start' }}>
+          <div className="mail-sidebar-footer" style={{ padding: '4px 8px', display: 'flex', justifyContent: sidebarCollapsed ? 'center' : 'flex-start' }}>
             <button
               onClick={() => { setShowContacts(!showContacts); if (isMobile) setMobileSidebarOpen(false); }}
               title={t('contacts.title')}
@@ -1992,7 +1993,7 @@ export default function Sidebar() {
               {ICONS.contacts}
             </button>
           </div>
-          <div style={{ padding: '8px', borderTop: '1px solid var(--border-subtle)' }}>
+          <div className="mail-sidebar-footer" style={{ padding: '8px', borderTop: '1px solid var(--border-subtle)' }}>
           <div
             ref={userMenuBtnRef}
             onClick={openUserMenu}
@@ -2266,6 +2267,8 @@ const GMAIL_CATEGORIES = ['social', 'promotion', 'newsletter', 'automated'];
 // folder, so the rest of the app sees ordinary navigation; with All accounts a row is a token
 // (utils/mailboxScope.js) that lists and counts every All Inboxes account's folder of that kind.
 // Rows, counts, create, rename, delete and drop are MailFlow's own, reached through `native`.
+const accountOptionLabel = (account) => (account.name ? `${account.name} (${account.email_address})` : account.email_address);
+
 function GmailNav({ collapsed, native, children }) {
   const { t } = useTranslation();
   const {
@@ -2305,14 +2308,14 @@ function GmailNav({ collapsed, native, children }) {
   const isAt = (folder) => onView(scopeId, folder) || (scopeAccount && onView(null, folder) && folder === 'INBOX');
 
   const go = (folder) => setSelectedAccount(allMode ? null : scopeAccount.id, folder);
-  const pathFor = (role) => (allMode ? null : roleFolder(scopeAccount, folders[scopeAccount.id], role)?.path || null);
+  const selectedRoles = scopeAccount ? accountRoles(scopeAccount, folders[scopeAccount.id]) : null;
   const roleRow = (role) => {
     if (allMode) {
       const pairs = aggregateTargets(roleToken(role), accounts, folders);
       return pairs.length ? { folder: roleToken(role), folders: targetFolders(pairs, folders) } : null;
     }
-    const path = pathFor(role);
-    return path ? { folder: path, folders: [(folders[scopeAccount.id] || []).find(f => f.path === path)] } : null;
+    const folder = selectedRoles[role];
+    return folder ? { folder: folder.path, folders: [folder] } : null;
   };
 
   // ── Rows ────────────────────────────────────────────────────────────────────
@@ -2470,17 +2473,17 @@ function GmailNav({ collapsed, native, children }) {
   // ── Account switcher ────────────────────────────────────────────────────────
   // Keeps the kind of mailbox on show: Sent in one account is Sent in the next, or All accounts.
   const switchAccount = (nextId) => {
-    const currentAccount = selectedAccountId ? accounts.find(a => a.id === selectedAccountId) : null;
     const token = parseScopeToken(selectedFolder);
     let kind = null;
     if (selectedFolder === 'INBOX' || selectedFolder === SNOOZED_FOLDER || selectedFolder === STARRED_VIEW) kind = { fixed: selectedFolder };
     else if (token?.kind === 'role') kind = { role: token.value };
     else if (token?.kind === 'label') kind = { label: token.value };
-    else if (currentAccount) {
-      const folder = (folders[currentAccount.id] || []).find(f => f.path === selectedFolder);
-      const role = folder && folderRole(folder, currentAccount.folder_mappings);
-      if (role && AGGREGATE_ROLES.includes(role)) kind = { role };
-      else if (folder && isLabelFolder(currentAccount, folder)) kind = { label: labelKey(folder) };
+    else if (scopeAccount) {
+      const folder = (folders[scopeAccount.id] || []).find(f => f.path === selectedFolder);
+      const role = AGGREGATE_ROLES.find(role => selectedRoles[role]?.path === selectedFolder);
+      if (selectedRoles.inbox?.path === selectedFolder) kind = { fixed: 'INBOX' };
+      else if (role) kind = { role };
+      else if (isLabelFolder(folder, selectedRoles)) kind = { label: labelKey(folder) };
     }
     if (!nextId) {
       setSelectedAccount(null, kind?.fixed || (kind?.role ? roleToken(kind.role) : kind?.label ? labelToken(kind.label) : 'INBOX'));
@@ -2488,9 +2491,10 @@ function GmailNav({ collapsed, native, children }) {
     }
     const next = accounts.find(a => a.id === nextId);
     const list = folders[nextId] || [];
+    const roles = accountRoles(next, list);
     const path = kind?.fixed
-      || (kind?.role && roleFolder(next, list, kind.role)?.path)
-      || (kind?.label && list.find(f => !f.no_select && isLabelFolder(next, f) && labelKey(f) === kind.label)?.path)
+      || (kind?.role && roles[kind.role]?.path)
+      || (kind?.label && list.find(f => !f.no_select && isLabelFolder(f, roles) && labelKey(f) === kind.label)?.path)
       || 'INBOX';
     setSelectedAccount(nextId, path);
   };
@@ -2509,10 +2513,12 @@ function GmailNav({ collapsed, native, children }) {
           <span className="gmail-account-switcher-mark">
             {scopeAccount ? <AccountMark accountId={scopeAccount.id} color={scopeAccount.color} size={8} /> : ICONS.contacts}
           </span>
-          <select aria-label={t('sidebar.gmail.account')} value={scopeAccount?.id || ''} onChange={e => switchAccount(e.target.value || null)}>
+          {/* A long name cuts the address off; the title shows the whole of it. */}
+          <select aria-label={t('sidebar.gmail.account')} title={scopeAccount ? accountOptionLabel(scopeAccount) : t('sidebar.gmail.allAccounts')}
+            value={scopeAccount?.id || ''} onChange={e => switchAccount(e.target.value || null)}>
             <option value="">{t('sidebar.gmail.allAccounts')}</option>
             {enabled.map(account => (
-              <option key={account.id} value={account.id}>{account.name ? `${account.name} (${account.email_address})` : account.email_address}</option>
+              <option key={account.id} value={account.id}>{accountOptionLabel(account)}</option>
             ))}
           </select>
           {GMAIL_ICONS.chevron}

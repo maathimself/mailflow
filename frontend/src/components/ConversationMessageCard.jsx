@@ -21,6 +21,7 @@ import { useAiActions } from '../hooks/useAiActions.js';
 import { BUILTIN_SUMMARIZE } from '../aiActions.js';
 import { formatDateTime, formatMessageDateTime } from '../utils/formatDate.js';
 import { splitQuotedHistory } from '../utils/aiMessageText.js';
+import { STARRED_VIEW } from '../utils/mailboxScope.js';
 import { bodyCache } from '../utils/bodyCache.js';
 import { useMobile } from '../hooks/useMobile.js';
 import MessageHeaderModal from './MessageHeaderModal.jsx';
@@ -178,7 +179,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
       onUpdate?.(message.id, { is_starred: !starred });
       addNotification({ type: 'error', title: t('common.error', { message: err.message }) });
     } finally {
-      if (useStore.getState().selectedFolder === '__starred__') window.dispatchEvent(new CustomEvent('mailflow:refresh'));
+      if (useStore.getState().selectedFolder === STARRED_VIEW) window.dispatchEvent(new CustomEvent('mailflow:refresh'));
     }
   };
 

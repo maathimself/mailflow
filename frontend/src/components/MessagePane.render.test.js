@@ -79,6 +79,7 @@ const { aiRuns } = await import('../utils/aiRunRegistry.js');
 const { api } = await import('../utils/api.js');
 const { shortcutBus } = await import('../utils/shortcutBus.js');
 const MessagePane = (await import('./MessagePane.jsx')).default;
+const { STARRED_VIEW } = await import('../utils/mailboxScope.js');
 
 const MSG_A = { id: 'a1', account_id: 'acct', folder: 'INBOX', uid: 1, subject: 'First', from_email: 'x@y.z', from_name: 'X', date: new Date().toISOString(), is_read: true, to_addresses: [], cc_addresses: [] };
 const MSG_B = { ...MSG_A, id: 'b2', uid: 2, subject: 'Second' };
@@ -1338,7 +1339,7 @@ describe('the star button', () => {
     const onRefresh = () => { refreshes++; };
     window.addEventListener('mailflow:refresh', onRefresh);
     try {
-      await React.act(async () => useStore.setState({ selectedFolder: '__starred__' }));
+      await React.act(async () => useStore.setState({ selectedFolder: STARRED_VIEW }));
       await clickStar();
       assert.equal(refreshes, 0);
       await serverSays(true);

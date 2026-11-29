@@ -197,11 +197,11 @@ describe('which messages open', () => {
 describe('Expand all and Collapse all', () => {
   test('Expand all opens every message, folded ones too; Collapse all closes every one and folds again', async () => {
     await open();
-    assert.equal(toolbarButton('message.collapseAll'), null);
+    assert.equal(toolbarButton('message.collapseAll') === null, true);
     await click(toolbarButton('message.expandAll'));
     assert.equal(folds().length, 0);
     assert.deepEqual(openIds(), ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7']);
-    assert.equal(toolbarButton('message.expandAll'), null);
+    assert.equal(toolbarButton('message.expandAll') === null, true);
     await click(toolbarButton('message.collapseAll'));
     assert.deepEqual(openIds(), [], 'the newest closes too');
     assert.deepEqual(shownIds(), ['m1', 'm6', 'm7']);
@@ -242,13 +242,13 @@ describe('Expand all and Collapse all', () => {
   test('outside the Gmail layout, or for a single message, there is neither', async () => {
     useStore.setState({ layout: 'comfortable' });
     await open();
-    assert.equal(toolbarButton('message.expandAll'), null);
-    assert.equal(toolbarButton('message.collapseAll'), null);
+    assert.equal(toolbarButton('message.expandAll') === null, true);
+    assert.equal(toolbarButton('message.collapseAll') === null, true);
     useStore.setState({ layout: 'gmail' });
     thread = threadOf(1);
     await open();
-    assert.equal(toolbarButton('message.expandAll'), null);
-    assert.equal(toolbarButton('message.collapseAll'), null);
+    assert.equal(toolbarButton('message.expandAll') === null, true);
+    assert.equal(toolbarButton('message.collapseAll') === null, true);
   });
 });
 
@@ -334,7 +334,7 @@ describe('Reply, Reply all and Forward under the last message', () => {
   test('outside the Gmail layout there is no reply row', async () => {
     useStore.setState({ layout: 'comfortable' });
     await open();
-    assert.equal(document.querySelector('.mail-conversation-replies'), null);
+    assert.equal(document.querySelector('.mail-conversation-replies') === null, true);
   });
 });
 
@@ -356,7 +356,7 @@ describe('quoted history', () => {
     thread = threadOf(7, { 7: { subject: 'Fwd: Plans' } });
     bodies.m7 = { html: REPLY, text: '', attachments: [] };
     await open();
-    assert.equal(frameDoc('m7').querySelector('details'), null);
+    assert.equal(frameDoc('m7').querySelector('details') === null, true);
   });
 
   test('a plain-text body\'s attributed "> " lines are behind a toggle whose title follows it', async () => {
@@ -380,7 +380,7 @@ describe('quoted history', () => {
     bodies.m7 = { html: '', text: 'As the saying goes:\n> Simplicity is key', attachments: [] };
     await open();
     const card = document.querySelector('[data-message-id="m7"]');
-    assert.equal(card.querySelector('details'), null);
+    assert.equal(card.querySelector('details') === null, true, 'a standalone quotation stays visible');
     assert.match(card.textContent, /> Simplicity is key/);
   });
 
@@ -392,8 +392,8 @@ describe('quoted history', () => {
     // Outside the Gmail layout only the newest opens; open m6 by hand.
     await open();
     await click(cardHeader('m6'));
-    assert.equal(frameDoc('m7').querySelector('details'), null);
-    assert.equal(document.querySelector('[data-message-id="m6"] details'), null);
+    assert.equal(frameDoc('m7').querySelector('details') === null, true);
+    assert.equal(document.querySelector('[data-message-id="m6"] details') === null, true);
     assert.match(document.querySelector('[data-message-id="m6"]').textContent, /> Lunch\?/);
   });
 });
@@ -407,7 +407,7 @@ describe('cards', () => {
     const colorOf = value => { const el = document.createElement('div'); el.style.background = value; return el.style.background; };
     for (const [id, letter, email] of [['m1', 'A', ANA.email], ['m2', 'B', BO.email], ['m3', 'A', ANA.email]]) {
       const avatar = document.querySelector(`[data-message-id="${id}"] > .mail-conversation-sender > .mail-conversation-avatar`);
-      assert.equal(avatar?.parentElement.firstElementChild, avatar, `${id}: at the left of the header`);
+      assert.equal(avatar?.parentElement.firstElementChild === avatar, true, `${id}: at the left of the header`);
       assert.equal(avatar.textContent, letter);
       assert.equal(avatar.style.background, colorOf(senderColor(email)));
       assert.equal(avatar.getAttribute('aria-hidden'), 'true', 'the name beside it is what is read out');
@@ -420,7 +420,7 @@ describe('cards', () => {
     await open();
     const dates = [...document.querySelectorAll('.mail-conversation-date')].map(el => el.textContent);
     assert.deepEqual(dates, thread.map(m => formatDateTime(m.date)));
-    assert.equal(document.querySelector('.mail-conversation-avatar'), null);
-    assert.equal(document.querySelector('.mail-conversation-subject'), null);
+    assert.equal(document.querySelector('.mail-conversation-avatar') === null, true);
+    assert.equal(document.querySelector('.mail-conversation-subject') === null, true);
   });
 });
