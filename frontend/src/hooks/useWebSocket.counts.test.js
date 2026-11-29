@@ -51,6 +51,12 @@ test('already-seen arrivals do not inflate badges; count events update without r
         folder, count: 1, messages: [{ id: `new-in-${folder}` }] }) }));
     }
     assert.equal(useStore.getState().replyDraftRevision, revision + 1, 'new_messages leaves the indicators to drafts_changed');
+    const previousRefreshes = listRefreshes;
+    useStore.setState({ selectedFolder: '__starred__', messages: [{ id: 'starred', is_starred: true }] });
+    await React.act(async () => socket.onmessage({ data: JSON.stringify({ type: 'message_flags', changes: [{ id: 'starred', is_starred: false }] }) }));
+    assert.equal(useStore.getState().messages[0].is_starred, false);
+    assert.equal(listRefreshes, previousRefreshes + 1, 'star changes reconcile the filtered list');
+
   } finally {
     await React.act(async () => root.unmount());
     api.getUnreadCounts = original;

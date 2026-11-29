@@ -386,6 +386,9 @@ export function useWebSocket() {
             if (typeof c.is_starred === 'boolean') patch.is_starred = c.is_starred;
             if (Object.keys(patch).length) updateMessage(c.id, patch);
           }
+          if (useStore.getState().selectedFolder === '__starred__' && changes.some(c => typeof c?.is_starred === 'boolean')) {
+            window.dispatchEvent(new CustomEvent('mailflow:refresh'));
+          }
           clearTimeout(flagCountRefreshTimer);
           flagCountRefreshTimer = setTimeout(() => {
             api.getUnreadCounts().then(_applyServerCounts).catch(() => {});

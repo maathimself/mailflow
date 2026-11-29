@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useState } from 'react';
 import { closeOpenMessage } from '../utils/closeMessage.js';
 import SearchPlacement from './SearchPlacement.jsx';
-import { aggregateFoldersLoaded, aggregateTargets, parseScopeToken, scopeTokenLabel } from '../utils/mailboxScope.js';
+import { STARRED_VIEW, aggregateFoldersLoaded, aggregateTargets, parseScopeToken, scopeTokenLabel } from '../utils/mailboxScope.js';
 import AccountMark from './AccountMark.jsx';
 import { useTranslation } from 'react-i18next';
 import { useStore, selectSelectedMessageMid, selectSelectedMessageAccountId } from '../store/index.js';
@@ -774,7 +774,7 @@ function MailboxList({ searchTarget }) {
       // Bumps the search effect if a query is active (it no-ops on an empty query);
       // the refresh event reloads the folder list when not searching.
       setSearchReloadToken(t => t + 1);
-      window.dispatchEvent(new Event('mailflow:refresh'));
+      window.dispatchEvent(new CustomEvent('mailflow:refresh'));
     };
     window.addEventListener('mailflow:rules-ran', handler);
     return () => window.removeEventListener('mailflow:rules-ran', handler);
@@ -1187,6 +1187,8 @@ function MailboxList({ searchTarget }) {
       console.error('markStarred failed:', err.message);
       updateMessage(message.id, { is_starred: !starred });
       if (isThreadRow) setCachedThreadStarred(message, !starred);
+    } finally {
+      if (useStore.getState().selectedFolder === STARRED_VIEW) window.dispatchEvent(new CustomEvent('mailflow:refresh'));
     }
   }, [resolveMessagesForThreadAction, isThreadListRow, updateMessage, setCachedThreadStarred]);
 
@@ -1941,7 +1943,7 @@ function MailboxList({ searchTarget }) {
               .map(({ row }) => row);
             if (failedVisibleRows.length > 0) restoreMessagesIfViewCurrent(viewKey, archiveViewKeyRef, failedVisibleRows);
             inboxUnreadByAccount(failedTargets).forEach((count, accountId) => incrementUnread(accountId, count));
-            window.dispatchEvent(new Event('mailflow:refresh'));
+            window.dispatchEvent(new CustomEvent('mailflow:refresh'));
             if (!result.error && result.noArchiveFolder.length) {
               addNotification({ title: t('messageList.bulkArchived.noFolderTitle'), body: t('messageList.bulkArchived.noFolderBody') });
             } else {
@@ -2047,7 +2049,7 @@ function MailboxList({ searchTarget }) {
       if (!archived.has(message.id)) {
         restoreMessagesIfViewCurrent(viewKey, archiveViewKeyRef, [message]);
       }
-      window.dispatchEvent(new Event('mailflow:refresh'));
+      window.dispatchEvent(new CustomEvent('mailflow:refresh'));
       const noArchiveFolder = !result.error && result.noArchiveFolder.length > 0;
       addNotification({
         title: t(noArchiveFolder ? 'messageList.noArchiveFolder.title' : 'messageList.bulkArchived.failTitle'),
@@ -2121,6 +2123,8 @@ function MailboxList({ searchTarget }) {
     } catch (err) {
       console.error('Bulk star failed:', err);
       msgs.forEach(msg => updateMessage(msg.id, { is_starred: msg.is_starred }));
+    } finally {
+      if (useStore.getState().selectedFolder === STARRED_VIEW) window.dispatchEvent(new CustomEvent('mailflow:refresh'));
     }
   }, [updateMessage]);
 
@@ -2901,7 +2905,7 @@ function MailboxList({ searchTarget }) {
     ? `Search: "${searchQuery}"`
     : isSnoozedView ? t('sidebar.snoozed') : isAggregateView ? scopeTokenLabel(scopeToken, t) : isUnified ? t('sidebar.allInboxes') : folderLabel;
   // The scope note names the folder as the header does outside a search.
-  const searchScopeLabel = isSnoozedView ? t('sidebar.snoozed') : isAggregateView ? scopeTokenLabel(scopeToken, t) : folderLabel;
+  const searchScopeLabel = isSnoozedView ? t('sidebar.snoozed') : folderLabel;
   // From Trash the note offers no widening: the server's all-folder search skips Trash.
   const offerAllFolders = !allFolderSearchSkips(selectedFolderCounts, selectedFolder);
 

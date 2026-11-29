@@ -624,6 +624,8 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     } catch (err) {
       updateMessage(id, { is_starred: !newVal });
       addNotification({ type: 'error', title: t('common.error', { message: err.message }) });
+    } finally {
+      if (useStore.getState().selectedFolder === '__starred__') window.dispatchEvent(new CustomEvent('mailflow:refresh'));
     }
   };
 

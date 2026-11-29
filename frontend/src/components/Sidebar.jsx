@@ -534,6 +534,21 @@ export default function Sidebar() {
     setHiddenFolders(updated);
   }, [folders, setHiddenFolders]);
 
+  // Share pending requests across the native tree and Gmail navigation.
+  const folderLoads = useRef(new Map());
+  const [folderLoadErrors, setFolderLoadErrors] = useState({});
+  const loadFolders = useCallback((id) => {
+    if (folderLoads.current.has(id)) return folderLoads.current.get(id);
+    const request = api.getFolders(id).then(data => {
+      setFolders(id, data);
+      setFolderLoadErrors(prev => { const next = { ...prev }; delete next[id]; return next; });
+    }).catch(err => {
+      setFolderLoadErrors(prev => ({ ...prev, [id]: err.message }));
+    }).finally(() => folderLoads.current.delete(id));
+    folderLoads.current.set(id, request);
+    return request;
+  }, [setFolders]);
+
   // Loading state for folder ops
   const [folderOpLoading, setFolderOpLoading] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState(null); // { message, onConfirm }
@@ -541,7 +556,7 @@ export default function Sidebar() {
   const toggleAccount = (id) => {
     setExpandedAccounts(prev => ({ ...prev, [id]: !prev[id] }));
     if (!expandedAccounts[id] && !folders[id]) {
-      api.getFolders(id).then(f => setFolders(id, f)).catch(console.error);
+      loadFolders(id);
     }
   };
 
@@ -555,7 +570,7 @@ export default function Sidebar() {
       const needsFolders = (expandedAccounts[account.id] || favoriteFolders.some(f => f.accountId === account.id))
         && !folders[account.id];
       if (needsFolders) {
-        api.getFolders(account.id).then(f => setFolders(account.id, f)).catch(console.error);
+        loadFolders(account.id);
       }
     });
   }, [accountsReady]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1120,6 +1135,7 @@ export default function Sidebar() {
 
   // The Gmail layout's desktop navigation (GmailNav) uses the tree's own create, menu and drop.
   const gmailNative = {
+    loadFolders, folderLoadErrors,
     creatingFolder, setCreatingFolder, createName, setCreateName, createInputRef,
     handleStartCreateFolder, handleCreateFolderSubmit, openFolderCtxMenu, handleMsgDrop,
     msgDragTarget, setMsgDragTarget,
@@ -2253,7 +2269,7 @@ const GMAIL_CATEGORIES = ['social', 'promotion', 'newsletter', 'automated'];
 function GmailNav({ collapsed, native, children }) {
   const { t } = useTranslation();
   const {
-    accounts, folders, setFolders, selectedAccountId, selectedFolder, setSelectedAccount,
+    accounts, folders, selectedAccountId, selectedFolder, setSelectedAccount,
     unreadCounts, snoozedCount, scheduledCount, scheduledAttention, showContacts,
     categorizationEnabled, categoryCounts, activeCategory, setActiveCategory,
     hiddenFolders, folderOrder, collapsedFolders, toggleCollapsedFolder, openCompose,
@@ -2262,6 +2278,7 @@ function GmailNav({ collapsed, native, children }) {
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [moreLabels, setMoreLabels] = useState(false);
   const {
+    loadFolders, folderLoadErrors,
     creatingFolder, setCreatingFolder, createName, setCreateName, createInputRef,
     handleStartCreateFolder, handleCreateFolderSubmit, openFolderCtxMenu, openMenu,
     handleMsgDrop, msgDragTarget, setMsgDragTarget,
@@ -2276,15 +2293,11 @@ function GmailNav({ collapsed, native, children }) {
   const covered = allMode ? aggregateAccounts(accounts) : [scopeAccount];
 
   // Every row's counts and paths come from the accounts' folder lists, so load the ones missing.
-  const requested = useRef(new Set());
   useEffect(() => {
     for (const account of enabled) {
-      if (folders[account.id] || requested.current.has(account.id)) continue;
-      requested.current.add(account.id);
-      api.getFolders(account.id).then(f => setFolders(account.id, f))
-        .catch(err => { requested.current.delete(account.id); console.error(err); });
+      if (!folders[account.id] && !folderLoadErrors[account.id]) loadFolders(account.id);
     }
-  }, [enabled.map(a => a.id).join(','), folders]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled.map(a => a.id).join(','), folders, folderLoadErrors, loadFolders]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onView = (accountId, folder) => !showContacts && selectedAccountId === accountId && selectedFolder === folder;
   const scopeId = scopeAccount && selectedAccountId ? scopeAccount.id : null;
@@ -2506,6 +2519,12 @@ function GmailNav({ collapsed, native, children }) {
         </label>
       )}
       <div className="gmail-sidebar-scroll">
+        {enabled.filter(account => folderLoadErrors[account.id]).map(account => (
+          <div key={account.id} role="alert" style={{ padding: 8 }}>
+            {account.name || account.email_address}: {folderLoadErrors[account.id]}{' '}
+            <button type="button" onClick={() => loadFolders(account.id)}>Retry</button>
+          </div>
+        ))}
         <nav className="gmail-navigation" aria-label={t('sidebar.gmail.folders')}>
           {row({
             id: 'inbox', label: t('folders.inbox'), icon: ICONS.inbox,

@@ -61,7 +61,7 @@ const NOTHING_TO_TAKE_DRAFT = {
 // the actions and the card that opens to that account's copies; null keeps every copy.
 //
 // Design from #317 by YunQue0912.
-export default function ConversationPane({ threadId, folder, unified = false, accountId = null, selectedMessageId = null, openedFromRow = false }) {
+export default function ConversationPane({ flatView = false, threadId, folder, unified = false, accountId = null, selectedMessageId = null, openedFromRow = false }) {
   const { t } = useTranslation();
   const isMobile = useMobile();
   const listFirst = useListFirst();
@@ -238,10 +238,9 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
     return next;
   });
 
-  // The reply row under the last message (the Gmail layout) answers the message shown last, from
-  // its own account, as that card's own Reply does: another account's copy is answered from that
-  // account, and a copy in Sent answers its recipients.
-  const lastMessage = messages.at(-1) ?? null;
+  // The footer answers the last received or sent message in the action's account scope.
+  // Drafts and trash copies have their own card controls but cannot become the footer target.
+  const lastMessage = ownMessages.filter(message => !message.is_draft && !message.in_trash).at(-1) ?? null;
   const replyRecipients = lastMessage
     ? resolveReplyRecipients(lastMessage, accounts.find(account => account.id === lastMessage.account_id), folders)
     : null;
@@ -288,7 +287,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
       beforeRemove: () => {
         const { messages: listed, searchResults, searchQuery } = useStore.getState();
         const row = (searchQuery.trim() ? searchResults : listed)
-          .find(m => (m.thread_id || m.id) === threadId && (!accountId || m.account_id === accountId));
+          .find(m => flatView ? m.id === selectedMessageId : (m.thread_id || m.id) === threadId && (!accountId || m.account_id === accountId));
         if (row) advanceSelectionAfterRemoval(row.id, true);
         else setSelectedMessage(null);
       },

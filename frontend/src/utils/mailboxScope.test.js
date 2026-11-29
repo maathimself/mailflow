@@ -1,6 +1,6 @@
 // Run with: node --test src/utils/mailboxScope.test.js
 // Synthetic accounts and folders only.
-import { describe, it } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   STARRED_VIEW, aggregateFoldersLoaded, aggregateTargets, combinedBadge, isLabelFolder, isScopeToken,
@@ -150,4 +150,23 @@ describe('combined counts', () => {
     assert.equal(combinedBadge([{ unread_count: 0 }]), null);
     assert.equal(combinedBadge([]), null);
   });
+});
+
+
+test('namespaced labels merge and malformed tokens are rejected', () => {
+  const folders = { a: [{ path: 'inbox.Work.Clients', delimiter: '.' }], b: [{ path: 'Work/Clients', delimiter: '/' }] };
+  assert.equal(labelKey(folders.a[0]), 'Work/Clients');
+  assert.deepEqual(aggregateTargets(labelToken('Work/Clients'), [A, B], folders), [['a', 'inbox.Work.Clients'], ['b', 'Work/Clients']]);
+  assert.deepEqual(mergedLabelTree([A, B], folders).map(node => node.key), ['Work']);
+  for (const token of ['__label:%ZZ__', '__label:a//b__', '__label:a%2fb__', '__label:%__']) assert.equal(parseScopeToken(token), null);
+});
+
+test('server role rules supply fallback and keep those folders out of labels', () => {
+  const folders = [{ path: 'Junk', spam_rule: true }, { path: 'INBOX.Drafts', drafts_rule: true }, { path: 'Archive', archive_rule: true }, { path: 'All Mail', special_use: '\\All', archive_rule: true }];
+  for (const [role, path] of [['spam', 'Junk'], ['drafts', 'INBOX.Drafts'], ['archive', 'Archive']]) {
+    assert.equal(roleFolder(A, folders, role).path, path);
+    assert.equal(isLabelFolder(A, folders.find(f => f.path === path)), false);
+  }
+  assert.equal(roleFolder(A, [folders[3]], 'archive'), null);
+  assert.equal(roleFolder({ folder_mappings: { archive: 'All Mail' } }, [folders[3]], 'archive'), null);
 });

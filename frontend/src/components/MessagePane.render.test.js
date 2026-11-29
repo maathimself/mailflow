@@ -1333,6 +1333,24 @@ describe('the star button', () => {
     assert.equal(starred(), true);
   });
 
+  test('a reader star change refreshes Starred after the server answers', async () => {
+    let refreshes = 0;
+    const onRefresh = () => { refreshes++; };
+    window.addEventListener('mailflow:refresh', onRefresh);
+    try {
+      await React.act(async () => useStore.setState({ selectedFolder: '__starred__' }));
+      await clickStar();
+      assert.equal(refreshes, 0);
+      await serverSays(true);
+      assert.equal(refreshes, 1);
+      await clickStar();
+      await serverSays(true);
+    } finally {
+      window.removeEventListener('mailflow:refresh', onRefresh);
+      await React.act(async () => useStore.setState({ selectedFolder: 'INBOX' }));
+    }
+  });
+
   test('is put back, with a notice, when the server refuses', async () => {
     const before = useStore.getState().notifications?.length ?? 0;
     await clickStar();

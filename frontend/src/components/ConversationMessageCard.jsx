@@ -80,6 +80,19 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
   const remoteRequestedRef = useRef(null);
   const unsubscribingRef = useRef(false);
 
+  // Expanded unread cards keep their open state, but only load and mark read when surfaced.
+  const cardRef = useRef(null);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined' || !cardRef.current) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setVisible(true);
+    });
+    observer.observe(cardRef.current);
+    return () => observer.disconnect();
+  }, [message.id]);
+  const surfaced = expanded && (!gmail || visible || selected);
+
   // Latest message, so the mark-read effect does not have to depend on an object
   // identity that changes on every list poll.
   const messageRef = useRef(message);
@@ -96,7 +109,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
   // flag, the unread badge and the category count stay in step, and it honors the
   // user's markReadBehavior/markReadDelay preferences.
   useEffect(() => {
-    if (!expanded || markScheduledRef.current === message.id) return;
+    if (!surfaced || markScheduledRef.current === message.id) return;
     markScheduledRef.current = message.id;
     // The card's copy of the message follows the read, so its read toggle offers the right thing.
     const id = message.id;
@@ -109,7 +122,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
       cancelScheduledMarkRead(timer);
       markScheduledRef.current = null;
     };
-  }, [expanded, message.id]);
+  }, [surfaced, message.id]);
 
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
@@ -124,7 +137,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
   // collapsing and reopening does not cost another round trip. Collapsing mid-flight does
   // not abort it either: the reply is cheap to keep and makes reopening instant.
   useEffect(() => {
-    if (!expanded || fetchedRef.current === message.id) return;
+    if (!surfaced || fetchedRef.current === message.id) return;
     fetchedRef.current = message.id;
     // Seen before, in this view or the reading pane, or loaded ahead: no round trip.
     const cached = bodyCache.get(message.id);
@@ -150,7 +163,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
         fetchedRef.current = null;
       })
       .finally(() => { if (mountedRef.current) setLoading(false); });
-  }, [expanded, message.id]);
+  }, [surfaced, message.id]);
 
   const loadedBody = async () => body;
   const ai = useAiActions(message.id, body, message.subject);
@@ -164,6 +177,8 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
     } catch (err) {
       onUpdate?.(message.id, { is_starred: !starred });
       addNotification({ type: 'error', title: t('common.error', { message: err.message }) });
+    } finally {
+      if (useStore.getState().selectedFolder === '__starred__') window.dispatchEvent(new CustomEvent('mailflow:refresh'));
     }
   };
 
@@ -317,6 +332,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
   return (
     <div
       // The pane scrolls to this when the reader picks this message in the list.
+      ref={cardRef}
       data-message-id={message.id}
       className="mail-conversation-card"
       data-expanded={expanded}

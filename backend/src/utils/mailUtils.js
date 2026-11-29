@@ -30,12 +30,12 @@ export async function mappedFolderUsable(accountId, path) {
 // already flags one folder per role, localized names included, so the names only add a second
 // stock-named folder, such as a client-created "Trash" beside iCloud's "Deleted Messages".
 const TOP_LEVEL_FOLDER_SQL = `(path = name OR upper(path) = ('INBOX' || delimiter || upper(name)))`;
-const TRASH_FOLDER_SQL = `(special_use = '\\Trash'
+export const TRASH_FOLDER_SQL = `(special_use = '\\Trash'
   OR (lower(name) IN ('trash', 'deleted', 'deleted items', 'deleted messages') AND ${TOP_LEVEL_FOLDER_SQL}))`;
-const DRAFTS_FOLDER_SQL = `(special_use = '\\Drafts'
+export const DRAFTS_FOLDER_SQL = `(special_use = '\\Drafts'
   OR (lower(name) IN ('drafts', 'draft') AND ${TOP_LEVEL_FOLDER_SQL}))`;
 // Spam has no top-level rule: providers file it under many localized names (see resolveSpamFolder).
-const SPAM_FOLDER_SQL = `(special_use = '\\Junk'
+export const SPAM_FOLDER_SQL = `(special_use = '\\Junk'
   OR lower(name) ~ '(spam|junk|bulk|indesiderata|spamverdacht|courrier ind|posta indesiderata)')`;
 
 // True for a draft, in a query over messages aliased `m`: flagged \Draft, or held in the account's
@@ -55,24 +55,17 @@ export const draftMessageSql = (m = 'm') => `(COALESCE(${m}.flags ? '\\Draft', f
 // match (without such a mapping the comparison is NULL, so COALESCE falls through to them). The
 // thread route marks these, so deleting a conversation from another folder can leave its copies in
 // Trash alone.
-export const trashMessageSql = (m = 'm') => `EXISTS (
-    SELECT 1 FROM folders tf
-    WHERE tf.account_id = ${m}.account_id AND tf.path = ${m}.folder
-      AND COALESCE(tf.path = (
+const roleMessageSql = (m, role, rule) => `EXISTS (
+    SELECT 1 FROM folders rf
+    WHERE rf.account_id = ${m}.account_id AND rf.path = ${m}.folder
+      AND COALESCE(rf.path = (
         SELECT uf.path FROM folders uf JOIN email_accounts ea ON ea.id = uf.account_id
-        WHERE uf.account_id = ${m}.account_id AND uf.path = ea.folder_mappings->>'trash' AND uf.no_select = false
-      ), ${TRASH_FOLDER_SQL})
+        WHERE uf.account_id = ${m}.account_id AND uf.path = ea.folder_mappings->>'${role}' AND uf.no_select = false
+      ), ${rule})
   )`;
 
-// Match resolveAllSpamPaths: a usable mapping takes precedence over detected folders.
-export const spamMessageSql = (m = 'm') => `EXISTS (
-    SELECT 1 FROM folders sf
-    WHERE sf.account_id = ${m}.account_id AND sf.path = ${m}.folder
-      AND COALESCE(sf.path = (
-        SELECT uf.path FROM folders uf JOIN email_accounts ea ON ea.id = uf.account_id
-        WHERE uf.account_id = ${m}.account_id AND uf.path = ea.folder_mappings->>'spam' AND uf.no_select = false
-      ), ${SPAM_FOLDER_SQL})
-  )`;
+export const trashMessageSql = (m = 'm') => roleMessageSql(m, 'trash', TRASH_FOLDER_SQL);
+export const spamMessageSql = (m = 'm') => roleMessageSql(m, 'spam', SPAM_FOLDER_SQL);
 
 // Resolve the canonical trash folder path for an account (used as move destination).
 // folder_mappings.trash (user-configured) takes priority over special_use and name heuristics,

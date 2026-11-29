@@ -477,6 +477,29 @@ describe('Sidebar: the Gmail layout', () => {
   const click = (el) => React.act(async () => { el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); });
   const reset = () => React.act(async () => useStore.setState({ layout: 'comfortable', selectedAccountId: 'acct-1', selectedFolder: 'INBOX' }));
 
+  test('a failed folder load is shown and retry shares the native request', async () => {
+    const { api } = await import('../utils/api.js');
+    const original = api.getFolders;
+    let calls = 0;
+    api.getFolders = async id => {
+      calls++;
+      if (calls === 1) throw new Error('synthetic failure');
+      return GM_FOLDERS[id];
+    };
+    try {
+      await mount({ state: state({ accounts: [A], folders: {}, expandedAccounts: { 'gm-a': true } }) });
+      assert.equal(calls, 1);
+      assert.match(doc().querySelector('[role="alert"]').textContent, /synthetic failure/);
+      await click(doc().querySelector('[role="alert"] button'));
+      assert.equal(calls, 2);
+      assert.equal(doc().querySelector('[role="alert"]'), null);
+      assert.deepEqual(useStore.getState().folders['gm-a'], GM_FOLDERS['gm-a']);
+    } finally {
+      api.getFolders = original;
+      await reset();
+    }
+  });
+
   test('All accounts: Gmail\'s rows in order, combined counts, merged nested labels', async () => {
     try {
       await mount({ state: state() });

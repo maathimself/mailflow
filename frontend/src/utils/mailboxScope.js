@@ -31,7 +31,11 @@ export function parseScopeToken(folder) {
   }
   if (folder.startsWith(LABEL_PREFIX)) {
     const key = folder.slice(LABEL_PREFIX.length, -TOKEN_END.length);
-    return key ? { kind: 'label', value: key } : null;
+    try {
+      const parts = key.split('/');
+      if (!parts.length || parts.some(part => !part || encodeURIComponent(decodeURIComponent(part)) !== part)) return null;
+      return { kind: 'label', value: key };
+    } catch { return null; }
   }
   return null;
 }
@@ -49,9 +53,10 @@ export function roleFolder(account, accountFolders, role) {
   const mapped = account?.folder_mappings?.[role];
   if (mapped) {
     const hit = accountFolders.find(f => f?.path === mapped);
-    if (usable(hit)) return hit;
+    if (usable(hit) && !(role === 'archive' && String(hit.special_use).toLowerCase() === '\\all')) return hit;
   }
-  return accountFolders.find(f => usable(f) && folderRole({ path: f.path, special_use: f.special_use }, null) === role) || null;
+  return accountFolders.find(f => usable(f) && folderRole({ path: f.path, special_use: f.special_use }, null) === role)
+    || accountFolders.find(f => usable(f) && String(f.special_use).toLowerCase() !== '\\all' && f[`${role}_rule`]) || null;
 }
 
 // A label is a folder with no role: not INBOX, not mapped or flagged as a system folder, and
@@ -60,6 +65,7 @@ export function isLabelFolder(account, folder) {
   if (!folder || typeof folder.path !== 'string' || !folder.path) return false;
   if (folder.path.toUpperCase() === 'INBOX') return false;
   if (folder.special_use) return false;
+  if (['trash', 'drafts', 'spam', 'archive'].some(role => roleFolder(account, [folder], role)?.path === folder.path)) return false;
   if (folderRole(folder, account?.folder_mappings)) return false;
   // MailFlow's own Snoozed folder has its own row.
   const leaf = folder.path.split(folderDelimiter(folder)).pop();
@@ -73,7 +79,9 @@ export function isLabelFolder(account, folder) {
 export const labelKeyDisplay = (key) => key.split('/').map(decodeURIComponent).join(' / ');
 
 export function labelKey(folder) {
-  return folder.path.split(folderDelimiter(folder)).map(encodeURIComponent).join('/');
+  const parts = folder.path.split(folderDelimiter(folder));
+  if (parts.length > 1 && parts[0].toUpperCase() === 'INBOX') parts.shift();
+  return parts.map(encodeURIComponent).join('/');
 }
 
 // Accounts an aggregate row covers: those in All Inboxes (the user's opt-out holds). includeAll

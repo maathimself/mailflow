@@ -563,6 +563,20 @@ describe('conversation actions', () => {
     assert.equal(starred('m1'), true, 'starred again once the server refused');
   });
 
+  test('a card star change refreshes Starred membership', async () => {
+    let refreshes = 0;
+    const onRefresh = () => { refreshes++; };
+    window.addEventListener('mailflow:refresh', onRefresh);
+    try {
+      await React.act(async () => useStore.setState({ selectedFolder: '__starred__' }));
+      await click(button('m1', 'message.star'));
+      assert.equal(refreshes, 1);
+    } finally {
+      window.removeEventListener('mailflow:refresh', onRefresh);
+      await React.act(async () => useStore.setState({ selectedFolder: 'INBOX' }));
+    }
+  });
+
   test('mark unread sends the unread change and the button offers mark read', async () => {
     await click(button('m1', 'contextMenu.markUnread'));
     assert.deepEqual(bulkReads.at(-1), { ids: ['m1'], read: false });
@@ -947,6 +961,65 @@ describe('a conversation another account also received', () => {
   const menuEntry = name => [...document.querySelectorAll('span, div')].filter(el => el.textContent === name).at(-1);
   // The titles of the notices on screen; the i18n stub renders each as its key.
   const notices = () => useStore.getState().notifications.map(n => n.title);
+
+  test('aggregate Sent opens a scoped conversation and archives only its own folder', async () => {
+    const sent = { ...B3, folder: 'Sent Items' };
+    served['<1@x>'] = [...THREAD, sent];
+    try {
+      await open({ selectedAccountId: null, selected: sent, rows: [sent], folder: '__role:sent__' });
+      assert.deepEqual(cardIds(), ['b3', 'm1', 'm2', 'm3']);
+      await commitWindow(button('message.archive'));
+      assert.deepEqual(sentIds(/bulk-archive/), ['b3']);
+    } finally { delete served['<1@x>']; }
+  });
+
+  test('expanded unread Gmail cards fetch and mark read only when visible', async () => {
+    const observers = [];
+    globalThis.IntersectionObserver = class {
+      constructor(callback) { this.callback = callback; observers.push(this); }
+      observe(element) { this.element = element; }
+      disconnect() {}
+    };
+    const unread = THREAD.map(m => ({ ...m, is_read: false }));
+    served['<1@x>'] = unread;
+    try {
+      bodyRequests.length = 0;
+      bulkReads.length = 0;
+      await React.act(async () => useStore.setState({ layout: 'gmail' }));
+      await open();
+      assert.equal(openCards().length, 3);
+      assert.deepEqual(bodyRequests, ['m3']);
+      assert.ok(!bulkReads.some(call => call.ids?.includes('m1')));
+      const first = observers.find(observer => observer.element?.dataset.messageId === 'm1');
+      await React.act(async () => { first.callback([{ isIntersecting: true }]); });
+      await wait(30);
+      assert.ok(bodyRequests.includes('m1'));
+      assert.ok(bulkReads.some(call => call.ids?.includes('m1')));
+    } finally {
+      delete globalThis.IntersectionObserver;
+      delete served['<1@x>'];
+      await React.act(async () => useStore.setState({ layout: 'comfortable' }));
+    }
+  });
+
+  test('Gmail footer replies to the last eligible message of the action account', async () => {
+    const draft = { ...THREAD[2], id: 'draft', message_id: '<draft@x>', date: '2026-01-06', is_draft: true };
+    const trash = { ...THREAD[2], id: 'trash', message_id: '<trash@x>', date: '2026-01-05', in_trash: true };
+    const other = { ...B3, id: 'other', message_id: '<other@x>', date: '2026-01-07' };
+    served['<1@x>'] = [...THREAD, trash, draft, other];
+    try {
+      await React.act(async () => useStore.setState({ layout: 'gmail' }));
+      await open();
+      const reply = document.querySelector('.mail-conversation-replies button');
+      assert.ok(reply);
+      await click(reply);
+      assert.equal(useStore.getState().composeData.inReplyTo, THREAD[2].message_id);
+      assert.equal(useStore.getState().composeData.accountId, 'acct');
+    } finally {
+      delete served['<1@x>'];
+      await React.act(async () => useStore.setState({ layout: 'comfortable', composeData: null }));
+    }
+  });
 
   // A conversation row stands for its newest message: a reply that arrives gives the row a new id,
   // and the conversation the reader had open used to close under them.

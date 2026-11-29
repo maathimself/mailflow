@@ -2075,6 +2075,26 @@ describe('Gmail mailbox views across accounts', () => {
     } finally { await after(); }
   });
 
+  test('unstar in Starred refreshes the server window and total for row and bulk actions', async () => {
+    try {
+      for (const bulk of [false, true]) {
+        const starred = { ...MESSAGE, is_starred: true };
+        await React.act(async () => useStore.setState({ layout: 'gmail', scrollMode: 'infinite' }));
+        await mount({ rows: [starred], threadedView: false, accountId: null, folder: '__starred__', accounts: [A, B], folders: FOLDERS });
+        SERVED = [];
+        if (bulk) {
+          await React.act(async () => container.querySelector('.gmail-row-controls input').click());
+          await React.act(async () => container.querySelector('[title="messageList.unstarSelected"]').click());
+        } else {
+          await React.act(async () => container.querySelector('.gmail-row-star').click());
+        }
+        await React.act(async () => { await new Promise(r => setTimeout(r, 40)); });
+        assert.equal(useStore.getState().messages.length, 0);
+        assert.equal(useStore.getState().messagesTotal, 0);
+      }
+    } finally { await after(); }
+  });
+
   test('Starred asks for the starred flag, across accounts or in the picked one', async () => {
     try {
       CALLS = [];
