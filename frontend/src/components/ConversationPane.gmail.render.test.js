@@ -133,11 +133,11 @@ async function replyArrives(row, n) {
 const ROW = { id: 'm7', thread_id: '<1@x>', account_id: 'acct', folder: 'INBOX', message_count: 7, date: '2026-01-07T10:00:00Z' };
 
 describe('older messages fold', () => {
-  test('with 5 or more, the closed ones between the first and the last two are one row', async () => {
+  test('with 5 or more, the closed ones between the first and the last are one row', async () => {
     await open();
-    assert.deepEqual(shownIds(), ['m1', 'm6', 'm7']);
-    assert.deepEqual(foldCounts(), ['4']);
-    assert.match(folds()[0].textContent, /message\.olderMessages:4/);
+    assert.deepEqual(shownIds(), ['m1', 'm7']);
+    assert.deepEqual(foldCounts(), ['5']);
+    assert.match(folds()[0].textContent, /message\.olderMessages:5/);
   });
 
   test('opening the row shows them as the usual closed cards', async () => {
@@ -158,8 +158,8 @@ describe('older messages fold', () => {
   test('an open message is never folded, and splits the fold around it', async () => {
     thread = threadOf(8, { 4: { is_read: false } });
     await open();
-    assert.deepEqual(shownIds(), ['m1', 'm4', 'm7', 'm8']);
-    assert.deepEqual(foldCounts(), ['2', '2']);
+    assert.deepEqual(shownIds(), ['m1', 'm4', 'm8']);
+    assert.deepEqual(foldCounts(), ['2', '3']);
   });
 
   test('a reply that arrives folds nothing the reader opened', async () => {
@@ -196,7 +196,8 @@ describe('which messages open', () => {
 
 describe('Expand all and Collapse all', () => {
   test('Expand all opens every message, folded ones too; Collapse all closes every one and folds again', async () => {
-    await open();
+    thread = threadOf(7, { 6: { account_id: 'other' } });
+    await open({ accountId: 'acct', flatView: true, unified: true });
     assert.equal(toolbarButton('message.collapseAll') === null, true);
     await click(toolbarButton('message.expandAll'));
     assert.equal(folds().length, 0);
@@ -204,8 +205,8 @@ describe('Expand all and Collapse all', () => {
     assert.equal(toolbarButton('message.expandAll') === null, true);
     await click(toolbarButton('message.collapseAll'));
     assert.deepEqual(openIds(), [], 'the newest closes too');
-    assert.deepEqual(shownIds(), ['m1', 'm6', 'm7']);
-    assert.deepEqual(foldCounts(), ['4']);
+    assert.deepEqual(shownIds(), ['m1', 'm7']);
+    assert.deepEqual(foldCounts(), ['5']);
     assert.ok(toolbarButton('message.expandAll'));
   });
 
@@ -217,7 +218,7 @@ describe('Expand all and Collapse all', () => {
     await click(toolbarButton('message.expandAll'));
     await click(toolbarButton('message.collapseAll'));
     assert.deepEqual(openIds(), []);
-    assert.deepEqual(foldCounts(), ['4']);
+    assert.deepEqual(foldCounts(), ['5']);
     await click(folds()[0]);
     await click(cardHeader('m4'));
     assert.deepEqual(openIds(), ['m4'], 'opening one card after Collapse all opens that card alone');

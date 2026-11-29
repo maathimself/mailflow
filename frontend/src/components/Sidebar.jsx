@@ -2483,7 +2483,7 @@ function GmailNav({ collapsed, native, children }) {
       const role = AGGREGATE_ROLES.find(role => selectedRoles[role]?.path === selectedFolder);
       if (selectedRoles.inbox?.path === selectedFolder) kind = { fixed: 'INBOX' };
       else if (role) kind = { role };
-      else if (isLabelFolder(folder, selectedRoles)) kind = { label: labelKey(folder) };
+      else if (isLabelFolder(folder, selectedRoles)) kind = { label: labelKey(folder, folders[scopeAccount.id]) };
     }
     if (!nextId) {
       setSelectedAccount(null, kind?.fixed || (kind?.role ? roleToken(kind.role) : kind?.label ? labelToken(kind.label) : 'INBOX'));
@@ -2494,7 +2494,7 @@ function GmailNav({ collapsed, native, children }) {
     const roles = accountRoles(next, list);
     const path = kind?.fixed
       || (kind?.role && roles[kind.role]?.path)
-      || (kind?.label && list.find(f => !f.no_select && isLabelFolder(f, roles) && labelKey(f) === kind.label)?.path)
+      || (kind?.label && list.find(f => !f.no_select && isLabelFolder(f, roles) && labelKey(f, list) === kind.label)?.path)
       || 'INBOX';
     setSelectedAccount(nextId, path);
   };

@@ -217,12 +217,12 @@ export default function ConversationPane({ flatView = false, threadId, folder, u
     return next;
   });
 
-  // Expand all keeps to accountId's copies, as opening does, since opening a card marks it read.
-  // Collapse all closes every card and folds the older ones again.
+  // Expand all opens every card shown, and Collapse all closes every card and folds the older ones
+  // again. Only opening on arrival keeps to accountId's copies, since opening a card marks it read.
   const ownMessages = inAccount(messages, accountId);
-  const allExpanded = ownMessages.length > 0 && ownMessages.every(message => expanded.has(message.id));
+  const allExpanded = messages.length > 0 && messages.every(message => expanded.has(message.id));
   const expandAll = () => {
-    setExpanded(prev => new Set([...prev, ...ownMessages.map(message => message.id)]));
+    setExpanded(prev => new Set([...prev, ...messages.map(message => message.id)]));
     setFolded(new Set());
   };
   const collapseAll = () => {

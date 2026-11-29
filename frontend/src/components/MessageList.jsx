@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useState } from 'react';
 import { closeOpenMessage } from '../utils/closeMessage.js';
 import SearchPlacement from './SearchPlacement.jsx';
-import { STARRED_VIEW, aggregateFoldersLoaded, aggregateTargets, parseScopeToken, roleFolder, scopeTokenLabel } from '../utils/mailboxScope.js';
+import { STARRED_VIEW, aggregateTargets, parseScopeToken, roleFolder, scopeTokenLabel } from '../utils/mailboxScope.js';
 import AccountMark from './AccountMark.jsx';
 import { useTranslation } from 'react-i18next';
 import { useStore, selectSelectedMessageMid, selectSelectedMessageAccountId } from '../store/index.js';
@@ -528,9 +528,6 @@ function MailboxList({ searchTarget }) {
       // resolves, finds no account IDs, and returns empty — causing the blank
       // "All Inboxes" on first load.
       if (!accountsReady) return;
-      // Until every account's folders are in, the pairs would leave some out; the effect runs
-      // again when they arrive.
-      if (listTargets === null) { setLoadingMessages(true); return; }
       const claimsUpTo = listClaimsRef.current.mark();
       listGenRef.current += 1;
       setLoadingMessages(true);
@@ -625,7 +622,6 @@ function MailboxList({ searchTarget }) {
     const run = async () => {
       const claimsUpTo = listClaimsRef.current.mark();
       // The first load owns a view whose pairs are still incomplete.
-      if (listTargets === null) { listClaimsRef.current.settle(true, null, claimsUpTo); return; }
       try {
         const state = useStore.getState();
         const sm = state.scrollMode;
@@ -846,7 +842,7 @@ function MailboxList({ searchTarget }) {
 
   // Load a specific page (paginated mode)
   const loadPage = useCallback(async (pageNum) => {
-    if (loadingMessages || listTargets === null) return;
+    if (loadingMessages) return;
     listGenRef.current += 1;
     setLoadingMessages(true);
     setCurrentPage(pageNum);
@@ -4706,15 +4702,13 @@ function scopeListParams(params, accountId, folder, targets = '') {
   return params;
 }
 
-// The pairs a Gmail mailbox view lists, as the JSON the server takes; '' outside one, and null
-// while an account it covers has not loaded its folders. A string, so the list reloads only when
-// the pairs change, not on every folder count update.
+// JSON pairs for the folders already loaded. Retry can add missing accounts, and the list
+// reloads when the pairs change.
 export function listTargetsFor(accountId, folder, accounts, folders) {
   const token = parseScopeToken(folder);
   if (!token || token.kind === 'starred') return '';
   const scope = accountId ? (accounts || []).filter(a => a.id === accountId) : accounts;
   const options = accountId ? { includeAll: true } : undefined;
-  if (!aggregateFoldersLoaded(scope, folders, options)) return null;
   return JSON.stringify(aggregateTargets(token, scope, folders, options));
 }
 

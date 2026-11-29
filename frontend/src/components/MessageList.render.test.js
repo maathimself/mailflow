@@ -2063,15 +2063,14 @@ describe('Gmail mailbox views across accounts', () => {
     } finally { await after(); }
   });
 
-  test('a view waits for every covered account\'s folders before asking', async () => {
+  test('an aggregate mailbox lists available folders and adds the rest after recovery', async () => {
     try {
       CALLS = [];
       await mount({ rows: [], threadedView: false, accountId: null, folder: '\u0000role:sent', accounts: [A, B], folders: { 'acct-1': FOLDERS['acct-1'] } });
-      assert.equal(listCalls().length, 0, 'no request with a short list of folders');
+      assert.deepEqual(listCalls().map(call => JSON.parse(call.targets)), [[['acct-1', 'Sent']]]);
+      assert.equal(useStore.getState().loadingMessages, false);
       await React.act(async () => useStore.setState({ folders: FOLDERS }));
-      const calls = listCalls();
-      assert.equal(calls.length, 1);
-      assert.deepEqual(JSON.parse(calls[0].targets), [['acct-1', 'Sent'], ['acct-2', 'Sent Items']]);
+      assert.deepEqual(JSON.parse(listCalls().at(-1).targets), [['acct-1', 'Sent'], ['acct-2', 'Sent Items']]);
     } finally { await after(); }
   });
 

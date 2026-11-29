@@ -146,7 +146,7 @@ function noteRemoved(state, ids) {
 // when a token was persisted and the layout changed on another device.
 function initialSelectedFolder() {
   const folder = localStorage.getItem('mailflow_selected_folder') || 'INBOX';
-  if (!isScopeToken(folder) || normalizeLayout(localStorage.getItem('mailflow_layout')) === 'gmail') return folder;
+  if (!folder.startsWith('\u0000') || (isScopeToken(folder) && normalizeLayout(localStorage.getItem('mailflow_layout')) === 'gmail')) return folder;
   localStorage.setItem('mailflow_selected_account', '');
   localStorage.setItem('mailflow_selected_folder', 'INBOX');
   return 'INBOX';
@@ -370,8 +370,8 @@ export const useStore = create((set, get) => ({
   }),
 
   // Navigation
-  selectedAccountId: localStorage.getItem('mailflow_selected_account') || null, // '' stored as null
   selectedFolder: initialSelectedFolder(),
+  selectedAccountId: localStorage.getItem('mailflow_selected_account') || null, // '' stored as null
   messagesRefreshToken: 0, // incremented on every nav click so the effect always re-fires
   setSelectedAccount: (accountId, folder = 'INBOX') => {
     localStorage.setItem('mailflow_selected_account', accountId ?? '');

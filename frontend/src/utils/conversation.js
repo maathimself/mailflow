@@ -54,12 +54,12 @@ export const unreadExpandedMessageIds = messages => {
 };
 
 // With FOLD_MIN messages or more, the Gmail layout folds the closed ones between the first and the
-// last two into "N older messages". Decided when the conversation opens and on Collapse all, so a
+// last into "N older messages". Decided when the conversation opens and on Collapse all, so a
 // reply read in later folds nothing the reader has already seen.
 export const FOLD_MIN = 5;
 export const foldedMessageIds = (messages, expandedIds) => (messages.length < FOLD_MIN
   ? new Set()
-  : new Set(messages.slice(1, -2).filter(message => !expandedIds.has(message.id)).map(message => message.id)));
+  : new Set(messages.slice(1, -1).filter(message => !expandedIds.has(message.id)).map(message => message.id)));
 
 // The stack as shown: each run of two or more folded messages is one row, { fold: [ids] }; an open
 // message is never folded, and a lone one shows as its card, which takes no more room than the row.

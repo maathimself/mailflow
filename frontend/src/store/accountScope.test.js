@@ -95,3 +95,16 @@ test('legacy token-shaped folder paths survive navigation and layout changes', (
   }
   delete globalThis.document;
 });
+
+test('restoring an unknown Gmail mailbox token opens All Inboxes', async () => {
+  localStorage.setItem('mailflow_layout', 'gmail');
+  localStorage.setItem('mailflow_selected_account', 'live');
+  localStorage.setItem('mailflow_selected_folder', '\u0000role:important');
+  globalThis.document = Object.assign(new EventTarget(), { documentElement: { setAttribute() {}, style: { setProperty() {} } } });
+  try {
+    const { useStore: restored } = await import('./index.js?restoreUnknownMailbox');
+    assert.equal(restored.getState().selectedFolder, 'INBOX');
+    assert.equal(restored.getState().selectedAccountId, null);
+    assert.equal(localStorage.getItem('mailflow_selected_folder'), 'INBOX');
+  } finally { delete globalThis.document; }
+});

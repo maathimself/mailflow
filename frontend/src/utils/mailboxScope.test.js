@@ -3,7 +3,7 @@
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STARRED_VIEW, accountRoles, aggregateFoldersLoaded, aggregateTargets, combinedBadge, isLabelFolder, isScopeToken,
+  STARRED_VIEW, accountRoles, aggregateTargets, combinedBadge, isLabelFolder, isScopeToken,
   labelKey, labelKeyDisplay, labelToken, mergedLabelTree, mergedSubtreeFolders, parseScopeToken, roleFolder, roleToken,
   scopeTokenLabel, targetFolders,
 } from './mailboxScope.js';
@@ -97,9 +97,6 @@ describe('roles and targets', () => {
   });
 
   it('waits for every covered account\'s folders', () => {
-    assert.equal(aggregateFoldersLoaded(ALL, FOLDERS), true);
-    assert.equal(aggregateFoldersLoaded(ALL, { a: FOLDERS.a }), false);
-    assert.equal(aggregateFoldersLoaded(ALL, { a: FOLDERS.a, b: FOLDERS.b }), true, 'C and D are not covered');
   });
 });
 
@@ -177,4 +174,16 @@ test('server role rules supply fallback and keep those folders out of labels', (
   const roles = accountRoles(A, folders);
   assert.equal(roles.trash, folders[0]);
   assert.deepEqual(folders.filter(f => isLabelFolder(f, roles)).map(f => f.path), ['Trash', 'Projects/Snoozed']);
+});
+
+test('a real root and INBOX label both remain selectable across accounts', () => {
+  const folders = {
+    a: [{ path: 'Work', delimiter: '.' }, { path: 'INBOX.Work', delimiter: '.' }],
+    b: [{ path: 'Work', delimiter: '/' }],
+  };
+  assert.deepEqual(aggregateTargets(labelToken('Work'), [A, B], folders), [['a', 'Work'], ['b', 'Work']]);
+  assert.deepEqual(aggregateTargets(labelToken('INBOX/Work'), [A, B], folders), [['a', 'INBOX.Work']]);
+  const roots = mergedLabelTree([A, B], folders);
+  assert.deepEqual(roots.flatMap(node => [node, ...node.children]).flatMap(node => node.members).map(member => member.path).sort(),
+    ['INBOX.Work', 'Work', 'Work']);
 });

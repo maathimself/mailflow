@@ -79,10 +79,15 @@ export function isLabelFolder(folder, roles) {
 // "Work.Clients" on a '.' server and "Work/Clients" on a '/' server are one label.
 export const labelKeyDisplay = (key) => key.split('/').map(decodeURIComponent).join(' / ');
 
-export function labelKey(folder) {
-  const parts = folder.path.split(folderDelimiter(folder));
-  if (parts.length > 1 && parts[0].toUpperCase() === 'INBOX') parts.shift();
-  return parts.map(encodeURIComponent).join('/');
+const pathKey = (folder, skip = 0) => folder.path.split(folderDelimiter(folder)).slice(skip).map(encodeURIComponent).join('/');
+const inboxNamespaced = (folder) => { const [head, ...rest] = folder.path.split(folderDelimiter(folder)); return rest.length > 0 && head.toUpperCase() === 'INBOX'; };
+
+// An INBOX-namespaced label drops the prefix unless its account (list) also has the real root of
+// that name: then it keeps INBOX/, so the two stay distinct folders. Targets, tree and the account
+// switcher all pass the account's list.
+export function labelKey(folder, list = []) {
+  const bare = inboxNamespaced(folder) && !list.some(f => f !== folder && typeof f?.path === 'string' && pathKey(f) === pathKey(folder, 1));
+  return pathKey(folder, bare ? 1 : 0);
 }
 
 // Accounts an aggregate row covers: those in All Inboxes (the user's opt-out holds). includeAll
@@ -103,15 +108,10 @@ export function aggregateTargets(token, accounts, folders, options) {
     const roles = accountRoles(account, list);
     const folder = parsed.kind === 'role'
       ? roles[parsed.value]
-      : list.find(f => usable(f) && isLabelFolder(f, roles) && labelKey(f) === parsed.value);
+      : list.find(f => usable(f) && isLabelFolder(f, roles) && labelKey(f, list) === parsed.value);
     if (folder) pairs.push([account.id, folder.path]);
   }
   return pairs;
-}
-
-// Whether every covered account's folders are loaded, so the pairs are the whole set.
-export function aggregateFoldersLoaded(accounts, folders, options) {
-  return aggregateAccounts(accounts, options).every(account => Array.isArray(folders?.[account.id]));
 }
 
 // One badge for several folders. Known counts are added; the sum is approximate when any folder
@@ -155,7 +155,7 @@ export function mergedLabelTree(accounts, folders, { isHidden = () => false, ran
     const roles = accountRoles(account, list);
     for (const folder of list) {
       if (!isLabelFolder(folder, roles)) continue;
-      const key = labelKey(folder);
+      const key = labelKey(folder, list);
       const node = ensure(key);
       // A \Noselect folder only holds others: like a parent implied by a path, it has no member.
       if (!folder.no_select && !node.members.some(m => m.accountId === account.id)) {

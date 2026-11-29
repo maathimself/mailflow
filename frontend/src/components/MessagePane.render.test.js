@@ -41,7 +41,7 @@ registerHooks({
     }
     // import.meta.env is Vite's; Node has no equivalent, so point it at a stub object.
     const shimViteEnv = (code) => code.replaceAll('import.meta.env', 'globalThis.__VITE_ENV__');
-    if (url.endsWith('.jsx')) {
+    if (new URL(url).pathname.endsWith('.jsx')) {
       const code = readFileSync(new URL(url), 'utf8');
       const out = transform(code, { transforms: ['jsx'], jsxRuntime: 'automatic', filePath: url });
       return { format: 'module', shortCircuit: true, source: shimViteEnv(out.code) };
@@ -821,6 +821,23 @@ describe('quoted history in the Gmail layout', () => {
   const frameDoc = () => new dom.window.DOMParser()
     .parseFromString(document.querySelector('iframe')?.getAttribute('srcdoc') ?? '', 'text/html');
   const bodyCard = () => [...document.querySelectorAll('.mail-reader-body-card')].find(el => /noon works/.test(el.textContent));
+
+  test('Gmail folds HTML reply history when the experimental div renderer is enabled', async () => {
+    globalThis.__VITE_ENV__.VITE_EMAIL_DIV_RENDER = 'true';
+    try {
+      const { default: DivEnabledPane } = await import('./MessagePane.jsx?divRender');
+      await React.act(async () => {
+        useStore.setState({ layout: 'gmail' });
+        useStore.getState().setSelectedMessage('q1');
+        root.render(React.createElement(DivEnabledPane));
+      });
+      await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
+      const details = document.querySelector('details.mf-quoted-history') || frameDoc().querySelector('details.mf-quoted-history');
+      assert.match(details?.textContent ?? '', /Lunch\?[\s\S]*Hungry/);
+    } finally {
+      delete globalThis.__VITE_ENV__.VITE_EMAIL_DIV_RENDER;
+    }
+  });
 
   test('an HTML reply\'s quoted chain is behind a closed toggle in its frame', async () => {
     await open('q1', 'gmail');

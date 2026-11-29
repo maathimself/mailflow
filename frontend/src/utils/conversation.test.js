@@ -312,8 +312,8 @@ describe('Gmail layout: opening and folding a long conversation', () => {
 
   it('folds the collapsed messages between the first and the last two, from 5 messages on', () => {
     assert.deepEqual([...foldedMessageIds(thread(4), new Set(['m4']))], []);
-    assert.deepEqual([...foldedMessageIds(thread(5), new Set(['m5']))], ['m2', 'm3']);
-    assert.deepEqual([...foldedMessageIds(thread(7), new Set(['m3', 'm7']))], ['m2', 'm4', 'm5']);
+    assert.deepEqual([...foldedMessageIds(thread(5), new Set(['m5']))], ['m2', 'm3', 'm4']);
+    assert.deepEqual([...foldedMessageIds(thread(7), new Set(['m3', 'm7']))], ['m2', 'm4', 'm5', 'm6']);
   });
 
   it('shows a run of folded, collapsed messages as one row, and a lone one as its card', () => {

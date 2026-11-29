@@ -166,6 +166,8 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   const theme = useStore(s => s.theme);
   // The Gmail layout (#781) folds a body's trailing quoted history behind a toggle.
   const gmail = useStore(s => s.layout === 'gmail');
+  // The experimental div renderer keeps to the other layouts: Gmail folds reply history in the frame.
+  const divRender = USE_DIV_RENDER && !gmail;
   const darkEmailBodies = useStore(s => s.darkEmailBodies);
   const [darkChoice, setDarkChoice] = useState({});
   // What the frame last showed, for which message (see MessageBodyView onDarkResult).
@@ -261,9 +263,9 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   // useMemo so prepared is available in the same render as body.html — no extra frame,
   // no flash of empty content between skeleton-gone and email-shown.
   const prepared = useMemo(() => {
-    if (!USE_DIV_RENDER || !body?.html) return null;
+    if (!divRender || !body?.html) return null;
     return prepareEmailHtml(body.html, windowMode ? `w${message?.id ?? 'preview'}` : String(message?.id ?? 'preview'));
-  }, [body?.html, message?.id, windowMode]);
+  }, [divRender, body?.html, message?.id, windowMode]);
   const outerRef = useRef(null);
   const scaleRef = useRef(null);
   const innerRef = useRef(null);
@@ -460,7 +462,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   // Uses outer/inner refs: measures inner (natural dimensions, unaffected by transform),
   // sets height/overflow on outer (not observed by the ResizeObserver, preventing loops).
   useEffect(() => {
-    if (!USE_DIV_RENDER || !prepared) return;
+    if (!prepared) return;
 
     let rafId = null;
     const expandedEls = new Set();
@@ -767,7 +769,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   }, []);
 
   const getFindRoot = useCallback(() => {
-    if (!USE_DIV_RENDER && body?.html && iframeRef.current?.contentDocument?.body) {
+    if (!divRender && body?.html && iframeRef.current?.contentDocument?.body) {
       return {
         doc: iframeRef.current.contentDocument,
         root: iframeRef.current.contentDocument.body,
@@ -779,7 +781,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       root: innerRef.current || scrollContainerRef.current,
       iframe: null,
     };
-  }, [body?.html]);
+  }, [divRender, body?.html]);
 
   const collectFindMatches = useCallback((query, matchCase) => {
     const { doc, root } = getFindRoot();
@@ -1300,7 +1302,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   // Shown dark, and whether this message offers the toggle: only in a dark theme, and only for a
   // body that can be shown dark (utils/darkScheme.js). The experimental div renderer does not
   // apply a sender's dark design, so with it HTML stays as sent.
-  const darkCapable = Boolean(message) && !(USE_DIV_RENDER && body?.html);
+  const darkCapable = Boolean(message) && !(divRender && body?.html);
   const textParts = gmail && body && !body.html ? splitQuotedHistory(body.text, { subject: message?.subject }) : null;
   const bodyDark = darkCapable && showDark({ body, themeKey: theme, setting: darkEmailBodies, override: darkChoice[message.id] });
   const darkToggleShown = darkCapable && isDarkTheme(theme) && canShowDark(body);
@@ -1917,7 +1919,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
             // descendants (including the inner email div if email CSS repositions it).
             contain: 'layout',
           }}>
-            {USE_DIV_RENDER ? (
+            {divRender ? (
               // Three-layer structure keeps concerns separate:
               // Outer  — click interception, height/overflow for scale-to-fit,
               //          position:relative + parent contain:layout contain hostile CSS.
