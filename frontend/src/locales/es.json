@@ -288,6 +288,12 @@
     "smtpAuthDisabled": "Microsoft ha desactivado el envío desde aplicaciones de correo (SMTP) en esta cuenta. Puedes seguir enviando desde Outlook en la web. Si es una cuenta profesional o educativa, tu administrador puede volver a activarlo."
   },
   "message": {
+    "olderMessages_one": "{{count}} mensaje anterior",
+    "olderMessages_other": "{{count}} mensajes anteriores",
+    "expandAll": "Mostrar todo",
+    "collapseAll": "Contraer todo",
+    "showTrimmed": "Mostrar contenido recortado",
+    "hideTrimmed": "Ocultar contenido recortado",
     "find": {
       "title": "Buscar",
       "close": "Cerrar búsqueda",

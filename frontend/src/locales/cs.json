@@ -513,6 +513,14 @@
     "emptyCategoryNone": "Doručená pošta je prázdná."
   },
   "message": {
+    "olderMessages_one": "{{count}} starší zpráva",
+    "olderMessages_few": "{{count}} starší zprávy",
+    "olderMessages_many": "{{count}} starší zprávy",
+    "olderMessages_other": "{{count}} starších zpráv",
+    "expandAll": "Rozbalit vše",
+    "collapseAll": "Sbalit vše",
+    "showTrimmed": "Zobrazit zkrácený obsah",
+    "hideTrimmed": "Skrýt zkrácený obsah",
     "find": {
       "title": "Hledat",
       "close": "Zavřít hledání",

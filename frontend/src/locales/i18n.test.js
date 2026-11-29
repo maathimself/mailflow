@@ -631,6 +631,7 @@ const SAME_VALUE_ALLOWED = {
 // to carry unused keys. Existing locale files may also define their own forms.
 const LOCALE_SPECIFIC_KEYS_BY_LOCALE = {
   cs: new Set([
+    'message.olderMessages_few', 'message.olderMessages_many',
     'admin.session.days_few', 'admin.session.days_many',
     'admin.session.default_few', 'admin.session.default_many',
     'message.attachment_few', 'message.attachment_many',
@@ -646,10 +647,12 @@ const LOCALE_SPECIFIC_KEYS_BY_LOCALE = {
     'admin.messageList.markReadDelaySeconds_many',
   ]),
   ru: new Set([
+    'message.olderMessages_few', 'message.olderMessages_many',
     'admin.session.days_few', 'admin.session.days_many',
     'admin.session.default_few', 'admin.session.default_many',
   ]),
   pl: new Set([
+    'message.olderMessages_few', 'message.olderMessages_many',
     'admin.session.days_few', 'admin.session.days_many',
     'admin.session.default_few', 'admin.session.default_many',
     'message.attachment_few', 'message.attachment_many',

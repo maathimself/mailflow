@@ -68,9 +68,12 @@ export function isLabelFolder(account, folder) {
 }
 
 // The same label in different accounts: its path split on that account's delimiter, rejoined
-// with '/'. "Work.Clients" on a '.' server and "Work/Clients" on a '/' server are one label.
+// with '/'. Encode each segment so a literal slash cannot collide with a hierarchy separator.
+// "Work.Clients" on a '.' server and "Work/Clients" on a '/' server are one label.
+export const labelKeyDisplay = (key) => key.split('/').map(decodeURIComponent).join(' / ');
+
 export function labelKey(folder) {
-  return folder.path.split(folderDelimiter(folder)).join('/');
+  return folder.path.split(folderDelimiter(folder)).map(encodeURIComponent).join('/');
 }
 
 // Accounts an aggregate row covers: those in All Inboxes (the user's opt-out holds). includeAll
@@ -132,7 +135,7 @@ export function mergedLabelTree(accounts, folders, { isHidden = () => false, ran
     let node = nodes.get(key);
     if (!node) {
       const parts = key.split('/');
-      node = { key, name: parts[parts.length - 1], members: [], children: [], hidden: true };
+      node = { key, name: decodeURIComponent(parts[parts.length - 1]), members: [], children: [], hidden: true };
       nodes.set(key, node);
     }
     return node;
@@ -193,5 +196,5 @@ export function scopeTokenLabel(token, t) {
   if (!token) return '';
   if (token.kind === 'starred') return t('sidebar.gmail.starred');
   if (token.kind === 'role') return t(`folders.${token.value}`);
-  return token.value.split('/').pop();
+  return decodeURIComponent(token.value.split('/').pop());
 }

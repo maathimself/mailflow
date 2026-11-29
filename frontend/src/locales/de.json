@@ -288,6 +288,12 @@
     "smtpAuthDisabled": "Microsoft hat das Senden aus Mail-Apps (SMTP) für dieses Konto abgeschaltet. Aus Outlook im Web kannst du weiterhin senden. Bei einem Geschäfts- oder Schulkonto kann dein Admin es wieder einschalten."
   },
   "message": {
+    "olderMessages_one": "{{count}} ältere Nachricht",
+    "olderMessages_other": "{{count}} ältere Nachrichten",
+    "expandAll": "Alle maximieren",
+    "collapseAll": "Alle minimieren",
+    "showTrimmed": "Gekürzten Inhalt anzeigen",
+    "hideTrimmed": "Gekürzten Inhalt ausblenden",
     "find": {
       "title": "Suchen",
       "close": "Suche schließen",

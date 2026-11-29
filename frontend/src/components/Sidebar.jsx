@@ -32,7 +32,7 @@ import { SendLaterIcon } from './SendLater.jsx';
 import { describeAccountError, needsSignIn } from '../utils/accountErrors.js';
 import { holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import {
-  AGGREGATE_ROLES, STARRED_VIEW, aggregateAccounts, aggregateTargets, combinedBadge, isLabelFolder, labelKey,
+  AGGREGATE_ROLES, STARRED_VIEW, aggregateAccounts, aggregateTargets, combinedBadge, isLabelFolder, labelKey, labelKeyDisplay,
   labelToken, mergedLabelTree, mergedSubtreeFolders, parseScopeToken, roleFolder, roleToken, targetFolders,
 } from '../utils/mailboxScope.js';
 
@@ -2388,7 +2388,7 @@ function GmailNav({ collapsed, native, children }) {
     const rolled = visibleChildren.length > 0 && !open;
     const badge = combinedBadge(rolled ? mergedSubtreeFolders(node, { includeChildren: true }) : mergedSubtreeFolders(node), { max: 9999 });
     const dropKey = !allMode && member ? `${scopeAccount.id}:${member.path}` : null;
-    const fullName = node.key.split('/').join(' / ');
+    const fullName = labelKeyDisplay(node.key);
     return (
       <div className="gmail-label-branch" key={node.key}>
         <div

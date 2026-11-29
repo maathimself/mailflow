@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   STARRED_VIEW, aggregateFoldersLoaded, aggregateTargets, combinedBadge, isLabelFolder, isScopeToken,
-  labelKey, labelToken, mergedLabelTree, mergedSubtreeFolders, parseScopeToken, roleFolder, roleToken,
+  labelKey, labelKeyDisplay, labelToken, mergedLabelTree, mergedSubtreeFolders, parseScopeToken, roleFolder, roleToken,
   scopeTokenLabel, targetFolders,
 } from './mailboxScope.js';
 
@@ -59,6 +59,24 @@ describe('scope tokens', () => {
 });
 
 describe('roles and targets', () => {
+  it('distinguishes literal separators from nesting while unifying matching hierarchies', () => {
+    const folders = {
+      a: [{ path: 'Focus/Blocked', delimiter: '.' }, { path: 'Focus.Blocked', delimiter: '.' }, { path: '100%/Done', delimiter: '.' }],
+      b: [{ path: 'Focus/Blocked', delimiter: '/' }],
+    };
+    const literal = labelKey(folders.a[0]);
+    const nested = labelKey(folders.a[1]);
+    assert.notEqual(literal, nested);
+    assert.equal(nested, labelKey(folders.b[0]));
+    assert.deepEqual(aggregateTargets(labelToken(literal), [A, B], folders), [['a', 'Focus/Blocked']]);
+    assert.deepEqual(aggregateTargets(labelToken(nested), [A, B], folders), [['a', 'Focus.Blocked'], ['b', 'Focus/Blocked']]);
+    const tree = mergedLabelTree([A, B], folders);
+    assert.equal(tree.find(node => node.key === literal).name, 'Focus/Blocked');
+    assert.equal(tree.find(node => node.key === nested.split('/')[0]).children[0].name, 'Blocked');
+    assert.equal(labelKeyDisplay(labelKey(folders.a[2])), '100%/Done');
+    assert.equal(scopeTokenLabel(parseScopeToken(labelToken(literal)), key => key), 'Focus/Blocked');
+  });
+
   it('prefers a usable mapping over the flagged folder, and falls back when the mapping is gone', () => {
     assert.equal(roleFolder(B, FOLDERS.b, 'sent').path, 'Sent Items');
     assert.equal(roleFolder(A, FOLDERS.a, 'sent').path, 'Sent');

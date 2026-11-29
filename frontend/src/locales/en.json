@@ -288,6 +288,12 @@
     "smtpAuthDisabled": "Microsoft has turned off sending from mail apps (SMTP) for this account. You can still send from Outlook on the web. For a work or school account, your admin can turn it back on."
   },
   "message": {
+    "olderMessages_one": "{{count}} older message",
+    "olderMessages_other": "{{count}} older messages",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
+    "showTrimmed": "Show trimmed content",
+    "hideTrimmed": "Hide trimmed content",
     "find": {
       "title": "Search",
       "close": "Close search",

@@ -288,6 +288,12 @@
     "smtpAuthDisabled": "Microsoft가 이 계정에서 메일 앱(SMTP)으로 보내기를 껐습니다. 웹용 Outlook에서는 계속 보낼 수 있습니다. 회사 또는 학교 계정이라면 관리자가 다시 켤 수 있습니다."
   },
   "message": {
+    "olderMessages_one": "이전 메일 {{count}}개",
+    "olderMessages_other": "이전 메일 {{count}}개",
+    "expandAll": "모두 펼치기",
+    "collapseAll": "모두 접기",
+    "showTrimmed": "잘린 콘텐츠 표시",
+    "hideTrimmed": "잘린 콘텐츠 숨기기",
     "printConversation": "대화 인쇄",
     "conversationActions": "대화 작업",
     "preparingPrint": "인쇄 준비 중…",

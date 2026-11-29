@@ -288,6 +288,12 @@
     "smtpAuthDisabled": "A Microsoft desativou o envio por apps de e-mail (SMTP) nesta conta. Você ainda pode enviar pelo Outlook na web. Em uma conta corporativa ou de estudante, o administrador pode reativá-lo."
   },
   "message": {
+    "olderMessages_one": "{{count}} mensagem mais antiga",
+    "olderMessages_other": "{{count}} mensagens mais antigas",
+    "expandAll": "Expandir tudo",
+    "collapseAll": "Recolher tudo",
+    "showTrimmed": "Mostrar conteúdo cortado",
+    "hideTrimmed": "Ocultar conteúdo cortado",
     "find": {
       "title": "Pesquisar",
       "close": "Fechar pesquisa",

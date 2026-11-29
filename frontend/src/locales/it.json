@@ -288,6 +288,12 @@
     "smtpAuthDisabled": "Microsoft ha disattivato l'invio dalle app di posta (SMTP) per questo account. Puoi comunque inviare da Outlook sul web. Per un account aziendale o scolastico, l'amministratore può riattivarlo."
   },
   "message": {
+    "olderMessages_one": "{{count}} messaggio meno recente",
+    "olderMessages_other": "{{count}} messaggi meno recenti",
+    "expandAll": "Espandi tutto",
+    "collapseAll": "Comprimi tutto",
+    "showTrimmed": "Mostra contenuto tagliato",
+    "hideTrimmed": "Nascondi contenuto tagliato",
     "find": {
       "title": "Cerca",
       "close": "Chiudi ricerca",

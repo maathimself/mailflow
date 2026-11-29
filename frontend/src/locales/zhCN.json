@@ -288,6 +288,12 @@
     "smtpAuthDisabled": "Microsoft 已为此账户关闭从邮件应用（SMTP）发送。你仍可以在网页版 Outlook 中发送。如果是工作或学校账户，管理员可以重新开启。"
   },
   "message": {
+    "olderMessages_one": "{{count}} 封较早的邮件",
+    "olderMessages_other": "{{count}} 封较早的邮件",
+    "expandAll": "全部展开",
+    "collapseAll": "全部收起",
+    "showTrimmed": "显示被截断的内容",
+    "hideTrimmed": "隐藏被截断的内容",
     "find": {
       "title": "搜索",
       "close": "关闭搜索",
