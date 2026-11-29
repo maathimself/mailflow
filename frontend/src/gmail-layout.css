@@ -314,7 +314,9 @@
 [data-mailflow-layout="gmail"] .gmail-sidebar-collapsed .gmail-labels-heading { justify-content: center; padding: 0; }
 [data-mailflow-layout="gmail"] .gmail-sidebar-collapsed .gmail-category-items .gmail-nav-item { padding-left: 0; }
 /* Collapsed, the switcher is a single mark; its real select fills the control, so pointer and
-   keyboard still open it, focus-within still outlines it, and the mark still cues the account. */
+   keyboard still open it, focus-within still outlines it, and the mark still cues the account.
+   Opacity hides the closed select (and the retro themes' !important field skin) without
+   recolouring it, so the options of an in-page popup (Windows, Linux) keep readable text. */
 [data-mailflow-layout="gmail"] .gmail-sidebar-collapsed .gmail-account-switcher {
   width: 48px;
   margin: 0 8px 8px;
@@ -325,7 +327,7 @@
   position: absolute;
   inset: 0;
   width: 100%;
-  color: transparent;
+  opacity: 0;
 }
 [data-mailflow-layout="gmail"] .gmail-sidebar-collapsed .gmail-account-switcher > svg { display: none; }
 

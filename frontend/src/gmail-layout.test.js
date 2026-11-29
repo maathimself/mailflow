@@ -90,6 +90,11 @@ test('the account picker is findable and its name does not shift between scopes'
   assert.match(picker.border, /var\(--text-secondary\)/);
   const mark = declarationsOf('[data-mailflow-layout="gmail"] .gmail-account-switcher-mark');
   assert.equal(mark.flex, '0 0 16px', 'the people icon and an account dot share one width');
+  // Retro themes force select colours with !important, and Windows/Linux popups inherit the
+  // select's colour, so the collapsed rail hides its select by opacity, never by colour.
+  const rail = declarationsOf('[data-mailflow-layout="gmail"] .gmail-sidebar-collapsed .gmail-account-switcher select');
+  assert.equal(rail.opacity, '0');
+  assert.equal(rail.color, undefined);
 });
 
 test('row text, toolbar controls and footer icons read in the secondary text colour, not the tertiary grey', () => {
