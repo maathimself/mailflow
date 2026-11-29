@@ -162,9 +162,14 @@ function isAttributedBlockquote(node) {
 // message has its own text above that too. Wrappers nested in wrappers are content of their
 // parent, not their own call. A forward prefix on the envelope subject says the wrappers are the
 // forwarded mail (Apple Mail forwards inside the same cite blockquote a reply quotes in), so
-// nothing is history. An unwrapped Outlook reply adds its header block and what follows it
-// (outlookHistoryNodes). The AI text cuts these nodes; the reader folds them (utils/emailFrameDoc.js).
-export function trailingQuoteNodes(root, { subject = '' } = {}) {
+// nothing is history. The AI text cuts these nodes; the reader folds them (utils/emailFrameDoc.js).
+//
+// `extended` adds three detections that only the reversible reader fold turns on (#781) and the AI
+// cut leaves off, so AI input stays the #647 baseline: a cite-stripped attributed blockquote
+// (isAttributedBlockquote), the attribution element above a wrapper, and an unwrapped Outlook
+// header run and its siblings (outlookHistoryNodes). Cutting those from AI input would drop text
+// the model used to receive, which the reversible reader fold — losing nothing — can.
+export function trailingQuoteNodes(root, { subject = '', extended = false } = {}) {
   if (FORWARD_SUBJECT_PREFIX_RE.test(subject)) return [];
   const segments = [];
   let run = null;
@@ -182,7 +187,7 @@ export function trailingQuoteNodes(root, { subject = '' } = {}) {
       const name = child.tagName.toLowerCase();
       const breaks = name === 'br' || BLOCK_TAGS.has(name);
       if (breaks && !wrapped) (run || (run = [])).push('\n');
-      const quote = !wrapped && (child.matches(QUOTE_WRAPPER_SELECTOR) || isAttributedBlockquote(child));
+      const quote = !wrapped && (child.matches(QUOTE_WRAPPER_SELECTOR) || (extended && isAttributedBlockquote(child)));
       if (quote) { flush(); segments.push({ node: child }); }
       walk(child, wrapped || quote);
       if (breaks && !wrapped) (run || (run = [])).push('\n');
@@ -200,18 +205,20 @@ export function trailingQuoteNodes(root, { subject = '' } = {}) {
   let later = false;
   for (let i = segments.length - 1; i >= 0; i--) { after[i] = later; if (real(segments[i])) later = true; }
   // An unwrapped Outlook reply is history to the end, so any wrapper it holds is its content.
-  const outlook = outlookHistoryNodes(root, subject);
+  const outlook = extended ? outlookHistoryNodes(root, subject) : [];
   const inOutlook = node => outlook.some(held => held === node || held.contains?.(node));
   const nodes = [];
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i];
     if (!seg.node || !before[i] || after[i] || isForwardWrapper(seg.node) || inOutlook(seg.node)) continue;
     // An attribution above it is the quote's: with nothing of the sender's above that, the quote
-    // is the whole message.
-    const attribution = previousElement(seg.node);
-    if (attributionLine(attribution)) {
-      if (before[i] <= nodeText(attribution).replace(/\s+/g, ' ').trim().length) continue;
-      nodes.push(attribution);
+    // is the whole message. Reader-only, so the AI cut's #647 baseline leaves the attribution in view.
+    if (extended) {
+      const attribution = previousElement(seg.node);
+      if (attributionLine(attribution)) {
+        if (before[i] <= nodeText(attribution).replace(/\s+/g, ' ').trim().length) continue;
+        nodes.push(attribution);
+      }
     }
     nodes.push(seg.node);
   }

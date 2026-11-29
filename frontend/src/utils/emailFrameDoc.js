@@ -66,7 +66,10 @@ export function foldQuotedHistory(html, { subject = '', labels, doc = globalThis
     const inert = doc.implementation.createHTMLDocument('');
     const root = inert.createElement('div');
     root.innerHTML = html;
-    const nodes = trailingQuoteNodes(root, { subject });
+    // extended: the reader fold is reversible (nothing is dropped), so it detects the cite-stripped
+    // attributed blockquotes, attribution elements and unwrapped Outlook runs that the AI cut leaves
+    // alone to keep its input at the #647 baseline.
+    const nodes = trailingQuoteNodes(root, { subject, extended: true });
     if (!nodes.length) return html;
     // Siblings next to each other (an attribution and its quote) share one toggle.
     const groups = [];

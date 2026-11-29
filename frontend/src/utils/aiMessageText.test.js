@@ -315,11 +315,14 @@ describe('aiMessageText', () => {
 
 // The reader folds what these find (utils/emailFrameDoc.js, ConversationMessageCard, MessagePane),
 // so they say where history starts without dropping anything themselves.
-describe('trailingQuoteNodes', () => {
+// The reader fold uses the full detector (extended): the cite-stripped attributed blockquote, the
+// attribution element above a wrapper and the unwrapped Outlook header run are reader-only. The AI
+// cut leaves them off (extended defaults false) to keep its #647 baseline input — asserted below.
+describe('trailingQuoteNodes (extended: the reader fold)', () => {
   const nodesOf = (html, subject = '') => {
     const root = dom.window.document.createElement('div');
     root.innerHTML = html;
-    return trailingQuoteNodes(root, { subject }).map(node => node.textContent.trim());
+    return trailingQuoteNodes(root, { subject, extended: true }).map(node => node.textContent.trim());
   };
   const GMAIL = '<div>Sure, noon works</div><div class="gmail_quote"><div class="gmail_attr">On Mon, Jan 5, 2026 at 10:00 Ana &lt;a@x.z&gt; wrote:</div><blockquote class="gmail_quote">Lunch?</blockquote></div>';
 
@@ -332,8 +335,7 @@ describe('trailingQuoteNodes', () => {
     assert.deepEqual(nodesOf(apple), ['On 5 Jan 2026, at 10:00, Ana <a@x.z> wrote:', 'Lunch?']);
     const thunderbird = '<p>Yes.</p><div class="moz-cite-prefix">On 05/01/2026 10:00, Ana wrote:<br></div><blockquote>Lunch?</blockquote>';
     assert.deepEqual(nodesOf(thunderbird), ['On 05/01/2026 10:00, Ana wrote:', 'Lunch?']);
-    // The same, cut for an AI action: the attribution goes with the quote.
-    assert.equal(aiMessageText({ html: apple }), 'Yes.');
+    // The AI cut leaves this reader-only shape alone (baseline regression test below).
   });
 
   it('leaves a quoted passage, a mid-message quote, a forward and a body that is only the quote', () => {
@@ -365,8 +367,7 @@ describe('trailingQuoteNodes', () => {
     assert.match(nodesOf(OUTLOOK_DESKTOP, 'AW: Termin')[0], /^Von: Ana/);
     // No envelope subject: the run's own reply prefix has to do.
     assert.equal(nodesOf(OUTLOOK_WEB).length, 4);
-    // The AI cut drops the same history.
-    assert.equal(aiMessageText({ html: OUTLOOK_WEB }, { subject: 'RE: Ship date' }), 'Friday works for me.');
+    // The AI cut drops the same history through the shared text pass (baseline regression test below).
   });
 
   it('leaves an Outlook forward, another mail\'s header, a mid-message header and a header-only body', () => {
@@ -383,6 +384,23 @@ describe('trailingQuoteNodes', () => {
     const nodes = nodesOf(nested, 'RE: Ship date');
     assert.equal(nodes.length, 4);
     assert.equal(nodes.at(-1), 'Older turn');
+  });
+
+  // #781's reversible reader fold added three detections to the shared detector; without the gate
+  // they also fed the AI cut, changing the model's input from origin/main (26e296f3). The gate keeps
+  // extended reader-only, so AI input stays the baseline: a supported format the baseline text pass
+  // (stripQuotedHistory, unchanged here) already cut stays cut, identical to baseline; a shape only
+  // the extension caught — the cite-stripped attributed blockquote — stays in the input as it was.
+  it('keeps AI input at the origin/main baseline while the reader fold (extended) still folds', () => {
+    // The unwrapped Outlook reply is cut by the shared text pass, so gating outlookHistoryNodes to
+    // the reader leaves AI output byte-for-byte what origin/main produced for it.
+    assert.equal(aiMessageText({ html: OUTLOOK_WEB }, { subject: 'RE: Ship date' }), 'Friday works for me.\n');
+    // The cite-stripped attributed blockquote is the shape only the extension caught; origin/main
+    // never cut it for AI, so the gate must leave its attribution and quote in the model's input.
+    const apple = '<div>Yes.</div><div>On 5 Jan 2026, at 10:00, Ana &lt;a@x.z&gt; wrote:</div><br><blockquote><div>Lunch?</div></blockquote>';
+    assert.match(aiMessageText({ html: apple }), /On 5 Jan 2026[\s\S]*Lunch\?/);
+    // The reader fold still folds that same blockquote (extended), losing nothing it leaves the model.
+    assert.equal(nodesOf(apple).length, 2);
   });
 });
 
