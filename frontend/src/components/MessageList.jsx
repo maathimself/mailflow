@@ -229,7 +229,7 @@ function MailboxList({ searchTarget }) {
   // The [accountId, path] pairs a role or label view lists, as JSON, from the accounts whose
   // folders have loaded; a Retry that loads another changes them and reloads the list.
   const listTargets = useMemo(() => JSON.stringify(aggregateTargets(selectedFolder, accounts, folders)), [selectedFolder, accounts, folders]);
-  const listHeld = listTargets === '[]' && aggregateFoldersPending(scopeToken, accounts, folders, folderLoadErrors);
+  const listHeld = listTargets === '[]' && aggregateFoldersPending(selectedFolder, accounts, folders, folderLoadErrors);
   const isAllInboxes = isUnified && !isSnoozedView && !isAggregateView;
   // The Snoozed view lists single messages, each with when it comes back, and the server never
   // groups it; drawn as conversation rows it showed unread mail as read and repeated row keys.

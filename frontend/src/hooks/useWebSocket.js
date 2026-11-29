@@ -51,7 +51,6 @@ export const PUSH_RECEIVED_EVENT = 'mailflow:push_received';
 export function useWebSocket() {
   const { t } = useTranslation();
   const wsRef = useRef(null);
-  const targetsCache = useRef(null);
   const reconnectTimer = useRef(null);
   const mountedRef = useRef(true);
   const reconnectAttempt = useRef(0);
@@ -193,14 +192,9 @@ export function useWebSocket() {
             (store.selectedAccountId === null && accountAffectsUnifiedInbox(store.accounts, accountId)) ||
             store.selectedAccountId === accountId;
           // A Gmail sidebar mailbox shows one folder per account (utils/mailboxScope.js).
-          let cached = targetsCache.current;
-          if (!cached || cached.token !== store.selectedFolder || cached.accounts !== store.accounts || cached.folders !== store.folders) {
-            cached = { token: store.selectedFolder, accounts: store.accounts, folders: store.folders,
-              pairs: aggregateTargets(store.selectedFolder, store.accounts, store.folders) };
-            targetsCache.current = cached;
-          }
           const folderVisible = store.selectedFolder === STARRED_VIEW || store.selectedFolder === (folder || 'INBOX')
-            || cached.pairs.some(([id, path]) => id === accountId && path === (folder || 'INBOX'));
+            || aggregateTargets(store.selectedFolder, store.accounts, store.folders)
+              .some(([id, path]) => id === accountId && path === (folder || 'INBOX'));
 
           if (isRelevant && folderVisible) {
             window.dispatchEvent(new CustomEvent('mailflow:refresh'));

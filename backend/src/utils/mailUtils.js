@@ -55,17 +55,14 @@ export const draftMessageSql = (m = 'm') => `(COALESCE(${m}.flags ? '\\Draft', f
 // match (without such a mapping the comparison is NULL, so COALESCE falls through to them). The
 // thread route marks these, so deleting a conversation from another folder can leave its copies in
 // Trash alone.
-const roleMessageSql = (m, role, rule) => `EXISTS (
-    SELECT 1 FROM folders rf
-    WHERE rf.account_id = ${m}.account_id AND rf.path = ${m}.folder
-      AND COALESCE(rf.path = (
+export const trashMessageSql = (m = 'm') => `EXISTS (
+    SELECT 1 FROM folders tf
+    WHERE tf.account_id = ${m}.account_id AND tf.path = ${m}.folder
+      AND COALESCE(tf.path = (
         SELECT uf.path FROM folders uf JOIN email_accounts ea ON ea.id = uf.account_id
-        WHERE uf.account_id = ${m}.account_id AND uf.path = ea.folder_mappings->>'${role}' AND uf.no_select = false
-      ), ${rule})
+        WHERE uf.account_id = ${m}.account_id AND uf.path = ea.folder_mappings->>'trash' AND uf.no_select = false
+      ), ${TRASH_FOLDER_SQL})
   )`;
-
-export const trashMessageSql = (m = 'm') => roleMessageSql(m, 'trash', TRASH_FOLDER_SQL);
-export const spamMessageSql = (m = 'm') => roleMessageSql(m, 'spam', SPAM_FOLDER_SQL);
 
 // The folder each of `accounts` (a SQL uuid[] expression) has as Trash and as Spam, as (account_id,
 // path) rows, one per account and role: the chosen folder the sidebar shows as that role, not every
