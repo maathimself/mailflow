@@ -128,12 +128,43 @@ function isForwardWrapper(node) {
   return node.tagName !== 'BLOCKQUOTE' && !node.querySelector('blockquote');
 }
 
-// Cut a wrapper only where it is trailing quoted history: real text above it (else the
-// wrapper is the whole message — a Gmail forward with no note lives entirely inside
-// div.gmail_quote), no real text after it (a newsletter pull-quote is a mid-document
-// blockquote, an inline answer continues below its quote), and not a forward (#647
-// review). Wrappers nested in wrappers are content of their parent, not their own call.
-function cutTrailingQuoteWrappers(root) {
+// A blockquote whose class or attribute the server's sanitizer dropped (Apple Mail's and
+// Thunderbird's type=cite) still quotes mail when an attribution names who wrote it and when:
+// on the element just above it (Thunderbird's moz-cite-prefix, Apple's "On … wrote:" div), or
+// on its own first line. A blockquote without one stays content (#647 review).
+function attributionLine(node) {
+  if (node?.nodeType !== 1 /* element */) return false;
+  if (node.classList.contains('moz-cite-prefix')) return true;
+  const lines = nodeText(node).split('\n').filter(line => line.trim());
+  return lines.length === 1 && QUOTE_INTRO_RE.test(lines[0]) && looksAttributed(lines[0]);
+}
+
+// The element just before `node`, past blank text and line breaks.
+function previousElement(node) {
+  let prev = node.previousSibling;
+  while (prev && ((prev.nodeType === 3 && !prev.nodeValue.trim()) || prev.nodeType === 8
+    || (prev.nodeType === 1 && prev.tagName === 'BR'))) prev = prev.previousSibling;
+  return prev?.nodeType === 1 ? prev : null;
+}
+
+function isAttributedBlockquote(node) {
+  if (node.tagName !== 'BLOCKQUOTE') return false;
+  if (attributionLine(previousElement(node))) return true;
+  const first = nodeText(node).split('\n').find(line => line.trim());
+  return Boolean(first) && QUOTE_INTRO_RE.test(first) && looksAttributed(first);
+}
+
+// The trailing quoted history of an HTML body, as the nodes that hold it, in document order: a
+// wrapper only where it is trailing — real text above it (else the wrapper is the whole message:
+// a Gmail forward with no note lives entirely inside div.gmail_quote), no real text after it (a
+// newsletter pull-quote is a mid-document blockquote, an inline answer continues below its
+// quote), and not a forward (#647 review) — with the attribution element just above it, when the
+// message has its own text above that too. Wrappers nested in wrappers are content of their
+// parent, not their own call. A forward prefix on the envelope subject says the wrappers are the
+// forwarded mail (Apple Mail forwards inside the same cite blockquote a reply quotes in), so
+// nothing is history. The AI text cuts these nodes; the reader folds them (utils/emailFrameDoc.js).
+export function trailingQuoteNodes(root, { subject = '' } = {}) {
+  if (FORWARD_SUBJECT_PREFIX_RE.test(subject)) return [];
   const segments = [];
   let run = null;
   const flush = () => {
@@ -150,7 +181,7 @@ function cutTrailingQuoteWrappers(root) {
       const name = child.tagName.toLowerCase();
       const breaks = name === 'br' || BLOCK_TAGS.has(name);
       if (breaks && !wrapped) (run || (run = [])).push('\n');
-      const quote = !wrapped && child.matches(QUOTE_WRAPPER_SELECTOR);
+      const quote = !wrapped && (child.matches(QUOTE_WRAPPER_SELECTOR) || isAttributedBlockquote(child));
       if (quote) { flush(); segments.push({ node: child }); }
       walk(child, wrapped || quote);
       if (breaks && !wrapped) (run || (run = [])).push('\n');
@@ -159,17 +190,28 @@ function cutTrailingQuoteWrappers(root) {
   walk(root, false);
   flush();
 
-  const real = seg => seg.text && seg.text.join('').replace(/\s+/g, ' ').trim();
-  const before = new Array(segments.length).fill(false);
+  const real = seg => (seg.text ? seg.text.join('').replace(/\s+/g, ' ').trim() : '');
+  // How much real text comes before each segment, and whether any comes after it.
+  const before = new Array(segments.length).fill(0);
   const after = new Array(segments.length).fill(false);
-  let seen = false;
-  for (let i = 0; i < segments.length; i++) { before[i] = seen; if (real(segments[i])) seen = true; }
-  seen = false;
-  for (let i = segments.length - 1; i >= 0; i--) { after[i] = seen; if (real(segments[i])) seen = true; }
+  let seen = 0;
+  for (let i = 0; i < segments.length; i++) { before[i] = seen; seen += real(segments[i]).length; }
+  let later = false;
+  for (let i = segments.length - 1; i >= 0; i--) { after[i] = later; if (real(segments[i])) later = true; }
+  const nodes = [];
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i];
-    if (seg.node && before[i] && !after[i] && !isForwardWrapper(seg.node)) seg.node.remove();
+    if (!seg.node || !before[i] || after[i] || isForwardWrapper(seg.node)) continue;
+    // An attribution above it is the quote's: with nothing of the sender's above that, the quote
+    // is the whole message.
+    const attribution = previousElement(seg.node);
+    if (attributionLine(attribution)) {
+      if (before[i] <= nodeText(attribution).replace(/\s+/g, ' ').trim().length) continue;
+      nodes.push(attribution);
+    }
+    nodes.push(seg.node);
   }
+  return nodes;
 }
 
 function htmlToText(html, keepQuotes, subject = '') {
@@ -190,8 +232,8 @@ function htmlToText(html, keepQuotes, subject = '') {
     // blockquote — the same element that carries a reply's quote — and marks it in the
     // client's language, so a Fwd: prefix on the envelope subject decides here too,
     // before any label list can miss (#647 review).
-    if (!keepQuotes && !FORWARD_SUBJECT_PREFIX_RE.test(subject)) {
-      cutTrailingQuoteWrappers(doc.body || doc.documentElement);
+    if (!keepQuotes) {
+      trailingQuoteNodes(doc.body || doc.documentElement, { subject }).forEach(node => node.remove());
     }
     return nodeText(doc.body || doc.documentElement, keepQuotes);
   } catch {
@@ -289,7 +331,8 @@ const baseSubject = s => s.replace(SUBJECT_PREFIXES_RE, '').replace(/\s+/g, ' ')
 //   4. `>`-quoted lines running to the end.
 // A cut only lands where the message has real content above it: a body that is nothing
 // but a quote, or that opens with a pasted header block, keeps its text.
-export function stripQuotedHistory(text, { subject = '' } = {}) {
+// Returns the index of the line the cut starts at, or -1 when nothing trails.
+export function quotedHistoryStart(text, { subject = '' } = {}) {
   const lines = text.split('\n');
   const isQuoteLine = line => /^\s{0,8}>/.test(line)
     || (QUOTE_INTRO_RE.test(line) && looksAttributed(line));
@@ -311,9 +354,9 @@ export function stripQuotedHistory(text, { subject = '' } = {}) {
     const line = lines[i];
     if (!line.trim()) continue;
     if (isQuoteLine(line)) {
-      if (sawContent && i > lastOwn) return lines.slice(0, i).join('\n');
+      if (sawContent && i > lastOwn) return i;
     } else if (FORWARD_MARKER_RE.test(line)) {
-      return text;
+      return -1;
     } else if (QUOTE_HEADER_LINE_RE.test(line)) {
       const runSubject = quoteHeaderRunSubject(lines, i);
       if (runSubject === null) continue;
@@ -323,13 +366,32 @@ export function stripQuotedHistory(text, { subject = '' } = {}) {
       const quotesThread = subject
         ? REPLY_SUBJECT_VALUE_RE.test(subject) && baseSubject(runSubject) === baseSubject(subject)
         : REPLY_SUBJECT_VALUE_RE.test(runSubject);
-      if (envelopeForward || !quotesThread) return text;
-      if (sawContent) return lines.slice(0, i).join('\n');
+      if (envelopeForward || !quotesThread) return -1;
+      if (sawContent) return i;
     } else {
       sawContent = true;
     }
   }
-  return text;
+  return -1;
+}
+
+export function stripQuotedHistory(text, { subject = '' } = {}) {
+  const start = quotedHistoryStart(text, { subject });
+  return start < 0 ? text : text.split('\n').slice(0, start).join('\n');
+}
+
+// A plain-text body split where its trailing quoted history starts, for the reader to fold
+// (`${own}\n${quoted}` is the text as given), or null. Only where the history is certain: it
+// opens on an attribution naming a time or address, or a header run quoting this thread. Bare
+// `>` lines under the sender's own words could be a passage they quote, so they stay in view, and
+// a forward is shown whole, as its HTML is (trailingQuoteNodes).
+export function splitQuotedHistory(text, { subject = '' } = {}) {
+  if (typeof text !== 'string' || !text || FORWARD_SUBJECT_PREFIX_RE.test(subject)) return null;
+  const start = quotedHistoryStart(text, { subject });
+  if (start < 0) return null;
+  const lines = text.split('\n');
+  if (/^\s{0,8}>/.test(lines[start])) return null;
+  return { own: lines.slice(0, start).join('\n'), quoted: lines.slice(start).join('\n') };
 }
 
 // Junk that carries nothing the model needs (mirrors the backend snippet cleanup in

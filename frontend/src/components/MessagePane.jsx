@@ -25,6 +25,8 @@ import { BUILTIN_SUMMARIZE } from '../aiActions.js';
 import { openReplyFromMessage, openForwardFromMessage, openForwardAsAttachmentFromMessage, rowOwnMessage } from '../utils/composeFromMessage.js';
 import { aiReplyAvailable } from '../utils/aiReply.js';
 import MessageBodyView from './MessageBodyView.jsx';
+import TrimmedToggle from './TrimmedToggle.jsx';
+import { splitQuotedHistory } from '../utils/aiMessageText.js';
 import { copyToClipboard } from '../utils/clipboard.js';
 import { saveSenderCategory } from '../utils/senderCategory.js';
 import { buildMovePickerSections, movePickerSectionHeading, movePickerFoldersEmpty, runMovePickerAction } from '../utils/folderDisplay.js';
@@ -60,11 +62,10 @@ if (USE_DIV_RENDER) {
   ({ prepareEmailHtml }                    = await import('../utils/scopeEmailCss.js'));
   ({ injectEmailStyles, removeEmailStyles } = await import('../utils/emailStyleRegistry.js'));
 }
-import { senderColor } from '../themes.js';
 import MessageHeaderModal from './MessageHeaderModal.jsx';
 import FolderIcon from './FolderIcon.jsx';
 import TodoistTaskModal from './TodoistTaskModal.jsx';
-import SenderAvatarImage from './SenderAvatarImage.jsx';
+import SenderAvatar from './SenderAvatar.jsx';
 import ContextMenu from './ContextMenu.jsx';
 import { holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import { spamFolderPaths as spamFolderPathsFor } from '../utils/spamFolders.js';
@@ -162,6 +163,8 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   const accountFolders = useStore(s => s.folders[message?.account_id] || []);
   // Dark email bodies (#228): the setting, and each message's own choice made with the toggle.
   const theme = useStore(s => s.theme);
+  // The Gmail layout (#781) folds a body's trailing quoted history behind a toggle.
+  const gmail = useStore(s => s.layout === 'gmail');
   const darkEmailBodies = useStore(s => s.darkEmailBodies);
   const [darkChoice, setDarkChoice] = useState({});
   // What the frame last showed, for which message (see MessageBodyView onDarkResult).
@@ -1295,6 +1298,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   // body that can be shown dark (utils/darkScheme.js). The experimental div renderer does not
   // apply a sender's dark design, so with it HTML stays as sent.
   const darkCapable = Boolean(message) && !(USE_DIV_RENDER && body?.html);
+  const textParts = gmail && body && !body.html ? splitQuotedHistory(body.text, { subject: message?.subject }) : null;
   const bodyDark = darkCapable && showDark({ body, themeKey: theme, setting: darkEmailBodies, override: darkChoice[message.id] });
   const darkToggleShown = darkCapable && isDarkTheme(theme) && canShowDark(body);
   // What the frame actually shows: HTML asked for dark is left as sent when showing it dark would
@@ -1341,6 +1345,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   return (
     <div
       ref={paneRef}
+      className="mail-message-pane"
       style={{
         flex: 1, display: 'flex', flexDirection: 'column',
         overflow: 'hidden', background: 'var(--bg-primary)',
@@ -1351,7 +1356,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
 
       {/* Back bar: on a phone, and in List first (#596) */}
       {(isMobile || listFirst) && !windowMode && (
-        <div style={{
+        <div className="mail-reader-backbar" style={{
           display: 'flex', alignItems: 'center', gap: 8,
           paddingTop: 'calc(var(--sat) + 10px)',
           paddingBottom: 'calc(10px - var(--sat-trim))', paddingLeft: 14, paddingRight: 14,
@@ -1373,7 +1378,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
             </svg>
             {t('common.back')}
           </button>
-          <div style={{
+          <div className="mail-reader-back-subject" style={{
             flex: 1, minWidth: 0,
             fontSize: 14, fontWeight: 500, color: 'var(--text-primary)',
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
@@ -1418,7 +1423,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
           giving way down to TOUCH_MIN when a larger font size leaves the row too narrow.
           A labeled group of plain buttons, each its own Tab stop, rather than role="toolbar", which
           promises arrow-key movement between them that the pane has never had. */}
-      <div role="group" aria-label={t('shortcuts.groups.messageActions')} style={{
+      <div className="mail-reader-toolbar" role="group" aria-label={t('shortcuts.groups.messageActions')} style={{
         padding: isMobile ? '0 8px' : '8px 16px', borderBottom: '1px solid var(--border-subtle)',
         display: 'flex', alignItems: 'center', gap: isMobile ? 0 : 6, flexShrink: 0,
         boxShadow: paneScrolled ? '0 1px 10px rgba(0,0,0,0.2)' : 'none',
@@ -1555,14 +1560,15 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       {/* Single scroll container — sender card + email body scroll together */}
       <div
         ref={scrollContainerRef}
+        className="mail-reader-scroll"
         onScroll={e => setPaneScrolled(e.currentTarget.scrollTop > 4)}
         onContextMenu={handlePaneContextMenu}
         style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', background: 'var(--bg-primary)' }}
       >
-      <div style={{ padding: isMobile ? '12px 0 0' : '24px 28px 0' }}>
+      <div className="mail-reader-header" style={{ padding: isMobile ? '12px 0 0' : '24px 28px 0' }}>
 
         {/* Sender card — subject lives here as the card header */}
-        <div className="msg-card" style={{
+        <div className="msg-card mail-reader-sender-card" style={{
           marginBottom: isMobile ? 12 : 24,
           marginLeft: isMobile ? 0 : undefined,
           marginRight: isMobile ? 0 : undefined,
@@ -1575,7 +1581,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
           boxShadow: isMobile ? 'none' : 'var(--shadow-soft), inset 0 1px 0 rgba(255,255,255,0.04)',
         }}>
           {/* Subject */}
-          <div style={{
+          <div className="mail-reader-subject" style={{
             padding: '14px 16px 12px',
             borderBottom: '1px solid var(--border-subtle)',
             fontSize: 17, fontWeight: 600,
@@ -1597,21 +1603,8 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 16px' }}>
-            {/* Avatar */}
-            <div style={{
-              width: 40, height: 40, borderRadius: '50%', flexShrink: 0,
-              background: senderColor(message.from_email || message.from_name),
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: 16, fontWeight: 700, color: 'white',
-              position: 'relative', overflow: 'hidden',
-            }}>
-              {(message.from_name || message.from_email || '?')[0].toUpperCase()}
-              <SenderAvatarImage
-                email={message.from_email}
-                hasContactPhoto={message.has_contact_photo}
-              />
-            </div>
+          <div className="mail-reader-sender" style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 16px' }}>
+            <SenderAvatar message={message} />
 
             {/* Sender info */}
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -1736,7 +1729,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
             </div>
 
             {/* Date + account */}
-            <div style={{ flexShrink: 0, textAlign: 'right' }}>
+            <div className="mail-reader-date" style={{ flexShrink: 0, textAlign: 'right' }}>
               <div style={{ fontSize: 12, color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
                 {formatMessageDateTime(message.date, { withYear: !isMobile })}
               </div>
@@ -1864,7 +1857,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
 
       {/* HTML email — iframe sized to full content height; outer container scrolls */}
       {!loadingBody && !bodyError && body?.html && (
-        <div style={{ padding: isMobile ? '0 0 16px' : '0 28px 24px' }}>
+        <div className="mail-reader-body-wrap" style={{ padding: isMobile ? '0 0 16px' : '0 28px 24px' }}>
           {/* Unsubscribe banner — shown for newsletter messages that have a List-Unsubscribe header */}
           {message.list_unsubscribe && !message.unsubscribed_at && unsubscribeStatus !== 'done' && (
             <UnsubscribeNotice status={unsubscribeStatus} onUnsubscribe={handleUnsubscribe} />
@@ -1908,7 +1901,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
               saving={savingAllow}
             />
           )}
-          <div className="msg-card" style={{
+          <div className="msg-card mail-reader-body-card" style={{
             position: 'relative',
             padding: '14px 16px 12px',
             // The frame's own background, so the card and the body read as one surface: the
@@ -1957,6 +1950,8 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
                 emailScaleRef={emailScaleRef}
                 hasNativeContextTarget={hasNativeContextTarget}
                 onContextMenu={openPaneContextMenu}
+                foldQuoted={gmail}
+                subject={message.subject}
               />
             )}
           </div>
@@ -1965,7 +1960,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
 
       {/* Plain-text email — no internal scroll, outer container handles it */}
       {!loadingBody && !bodyError && body?.text && !body?.html && (
-        <div style={{
+        <div className="mail-reader-body-wrap" style={{
           padding: isMobile ? '0 0px 16px' : '0 28px 24px',
         }}>
           {message.list_unsubscribe && !message.unsubscribed_at && unsubscribeStatus !== 'done' && (
@@ -1991,7 +1986,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
               </button>
             </div>
           )}
-          <div className="msg-card" style={{
+          <div className="msg-card mail-reader-body-card" style={{
             margin: 0, padding: '14px 16px 12px',
             whiteSpace: 'pre-wrap', wordBreak: 'break-word',
             fontSize: 14, color: bodyDark ? 'var(--text-primary)' : '#1a1a1a', lineHeight: 1.7,
@@ -2004,9 +1999,18 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
             // index.html). A message someone sent in another language should still translate,
             // and React writes this body in one piece, so the translator has nothing of React's
             // to break in here.
-            translate="yes"
-            dangerouslySetInnerHTML={{ __html: linkifyText(body.text) }}
-          />
+            translate={textParts ? undefined : 'yes'}
+            dangerouslySetInnerHTML={textParts ? undefined : { __html: linkifyText(body.text) }}
+          >
+            {textParts && (
+              <>
+                <div translate="yes" dangerouslySetInnerHTML={{ __html: linkifyText(textParts.own.replace(/\s+$/, '')) }} />
+                <TrimmedToggle light={!bodyDark}>
+                  <div translate="yes" dangerouslySetInnerHTML={{ __html: linkifyText(textParts.quoted) }} />
+                </TrimmedToggle>
+              </>
+            )}
+          </div>
         </div>
       )}
       </div>{/* end single scroll container */}

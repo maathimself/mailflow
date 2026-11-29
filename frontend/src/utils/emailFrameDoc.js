@@ -15,6 +15,7 @@
 
 import { remoteLoadsCsp } from './remoteImagePolicy.js';
 import { deferProxiedImages } from './frameLazyImages.js';
+import { trailingQuoteNodes } from './aiMessageText.js';
 
 // The default dark theme's colors, for a palette value that is not a plain color.
 export const DARK_DEFAULTS = { background: '#0f0f11', text: '#e8e8f0', link: '#8b7cf8', muted: '#9a9ab0', border: '#2a2a35' };
@@ -23,6 +24,77 @@ export const FRAME_STYLE = { light: 'mf-frame-light', dark: 'mf-frame-dark', sen
 export const SCALE_WRAPPER = 'mf-scale-wrapper';
 // Marks a top-level table wider than the frame (emailFrameFit.js).
 export const WIDE_TABLE_ATTR = 'data-mf-wide';
+
+// The class of the <details> holding an email's trailing quoted history (foldQuotedHistory).
+export const QUOTED_HISTORY = 'mf-quoted-history';
+
+// Blank text, comments and line breaks between two quote nodes, which fold with them.
+const isFiller = node => (node.nodeType === 3 && !node.nodeValue.trim()) || node.nodeType === 8
+  || (node.nodeType === 1 && node.tagName === 'BR');
+
+function disclosure(doc, labels) {
+  const details = doc.createElement('details');
+  details.className = QUOTED_HISTORY;
+  const summary = doc.createElement('summary');
+  // A label for each state, shown by the frame's stylesheet, which can see [open] where the frame
+  // cannot run a script to swap it; the dots are what shows.
+  for (const [key, label] of [['show', labels.show], ['hide', labels.hide]]) {
+    const span = doc.createElement('span');
+    span.className = `${QUOTED_HISTORY}-${key}`;
+    span.title = label;
+    const text = doc.createElement('span');
+    text.className = `${QUOTED_HISTORY}-label`;
+    text.textContent = label;
+    const dots = doc.createElement('span');
+    dots.setAttribute('aria-hidden', 'true');
+    dots.textContent = '•••';
+    span.append(text, dots);
+    summary.appendChild(span);
+  }
+  details.appendChild(summary);
+  return details;
+}
+
+// The email's HTML with its trailing quoted history (utils/aiMessageText.js trailingQuoteNodes, the
+// detector the AI actions cut with) moved, node for node, into a closed <details>: nothing is
+// dropped, and a <details> opens without the script the frame's CSP and sandbox forbid. The HTML
+// as given when there is none, or no DOM to find it with. Parsed as the frame parses it, inside a
+// div of the body, in a document of its own that runs and loads nothing. `labels`: { show, hide }.
+export function foldQuotedHistory(html, { subject = '', labels, doc = globalThis.document } = {}) {
+  if (!html || !labels || !doc?.implementation) return html;
+  try {
+    const inert = doc.implementation.createHTMLDocument('');
+    const root = inert.createElement('div');
+    root.innerHTML = html;
+    const nodes = trailingQuoteNodes(root, { subject });
+    if (!nodes.length) return html;
+    // Siblings next to each other (an attribution and its quote) share one toggle.
+    const groups = [];
+    for (const node of nodes) {
+      const group = groups.at(-1);
+      let gap = group?.at(-1).nextSibling;
+      while (gap && gap !== node && isFiller(gap)) gap = gap.nextSibling;
+      if (group && gap === node) group.push(node);
+      else groups.push([node]);
+    }
+    for (const group of groups) {
+      const details = disclosure(inert, labels);
+      const first = group[0];
+      const last = group.at(-1);
+      first.parentNode.insertBefore(details, first);
+      let node = first;
+      while (node) {
+        const next = node.nextSibling;
+        details.appendChild(node);
+        if (node === last) break;
+        node = next;
+      }
+    }
+    return root.innerHTML;
+  } catch {
+    return html;
+  }
+}
 
 // The sender's dark CSS, if it may be used. It comes from inside a style element, so it cannot
 // close one; refuse it if it ever does.
@@ -74,14 +146,22 @@ export function buildFrameDoc({ html, palette = DARK_DEFAULTS, darkCss = '', rem
         td { word-break: break-word; }
         th { overflow-wrap: normal; word-break: normal; }
         pre, code { overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+        details.${QUOTED_HISTORY} > summary { display: inline-block; list-style: none; cursor: pointer; margin: 8px 0;
+          padding: 0 6px; height: 12px; line-height: 6px; border-radius: 6px; font-size: 12px; letter-spacing: 1px; }
+        details.${QUOTED_HISTORY} > summary::-webkit-details-marker { display: none; }
+        details.${QUOTED_HISTORY}[open] > summary > .${QUOTED_HISTORY}-show,
+        details.${QUOTED_HISTORY}:not([open]) > summary > .${QUOTED_HISTORY}-hide { display: none; }
+        .${QUOTED_HISTORY}-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
       </style><style id="${FRAME_STYLE.light}">
         body { background-color: #ffffff !important; color-scheme: light; color: #1a1a1a; }
         a { color: #6366f1; }
         blockquote { border-left: 3px solid #ddd; margin: 0; padding-left: 12px; color: #555; }
+        details.${QUOTED_HISTORY} > summary { background: #e8eaed; color: #5f6368; }
       </style><style id="${FRAME_STYLE.dark}" media="not all">
         /* MailFlow's dark background is not !important, so the sender's dark design can set its own. */
         body { background-color: ${palette.background}; color-scheme: dark; color: ${palette.text}; }
         a { color: ${palette.link}; }
         blockquote { border-left: 3px solid ${palette.border}; margin: 0; padding-left: 12px; color: ${palette.muted}; }
+        details.${QUOTED_HISTORY} > summary { background: ${palette.border}; color: ${palette.muted}; }
       </style><style id="${FRAME_STYLE.sender}" media="not all">${css}</style></body></html>`;
 }
