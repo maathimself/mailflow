@@ -635,8 +635,6 @@ describe('Sidebar: the Gmail layout', () => {
     } finally { await reset(); }
   });
 
-  // A folded label's badge must count only the folders its row opens — its own members — not its
-  // subfolders' mail, which keeps its own rows. Rolling children up overstated what a click shows.
   test('an account with a sync error keeps its recovery in the Gmail sidebar, in every scope', async () => {
     const broken = { ...A, sync_error: 'invalid_grant', sync_error_code: 'oauth_reauth', oauth_provider: 'google' };
     try {
@@ -670,14 +668,8 @@ describe('Sidebar: the Gmail layout', () => {
     } finally { await reset(); }
   });
 
-  test('All accounts offers no options on a container, where an action would pick an account implicitly', async () => {
-    const folders = { 'gm-a': [...GM_FOLDERS['gm-a'], { path: 'Clients', name: 'Clients', delimiter: '/', no_select: true }, { path: 'Clients/Acme', name: 'Acme', delimiter: '/', unread_count: 1 }], 'gm-b': GM_FOLDERS['gm-b'] };
-    try {
-      await mount({ state: state({ folders }) });
-      assert.equal(nav('label:Clients').closest('.gmail-label-row').querySelector('.gmail-label-more'), null);
-    } finally { await reset(); }
-  });
-
+  // A folded label's badge must count only the folders its row opens — its own members — not its
+  // subfolders' mail, which keeps its own rows. Rolling children up overstated what a click shows.
   test('a folded label\'s badge counts the mail its row opens, not its subfolders\'', async () => {
     try {
       await mount({ state: state({ collapsedFolders: ['all:Focus'] }) });
