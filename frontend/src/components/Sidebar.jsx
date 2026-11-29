@@ -295,7 +295,7 @@ export default function Sidebar() {
   const {
     accounts, unreadCounts, selectedAccountId, selectedFolder,
     setSelectedAccount, setShowAdmin, setAdminTab, setAccountsIntent, openCompose,
-    folders, setFolders, setAccounts, user, signOut, lockScreen, sidebarCollapsed: sidebarCollapsedPref, toggleSidebar,
+    folders, setFolders, folderLoadErrors, setFolderLoadError, setAccounts, user, signOut, lockScreen, sidebarCollapsed: sidebarCollapsedPref, toggleSidebar,
     blockRemoteImages, setBlockRemoteImages, setMobileSidebarOpen, addNotification,
     searchAllFolders, setSearchAllFolders,
     hiddenFolders, setHiddenFolders,
@@ -536,19 +536,18 @@ export default function Sidebar() {
 
   // Share pending requests across the native tree and Gmail navigation.
   const folderLoads = useRef(new Map());
-  const [folderLoadErrors, setFolderLoadErrors] = useState({});
   const loadFolders = useCallback((id) => {
     if (folderLoads.current.has(id)) return folderLoads.current.get(id);
     const request = api.getFolders(id).then(data => {
       setFolders(id, data);
-      setFolderLoadErrors(prev => { const next = { ...prev }; delete next[id]; return next; });
+      setFolderLoadError(id, null);
     }).catch(err => {
       console.error('Failed to load folders:', err.message);
-      setFolderLoadErrors(prev => ({ ...prev, [id]: err.message }));
+      setFolderLoadError(id, err.message);
     }).finally(() => folderLoads.current.delete(id));
     folderLoads.current.set(id, request);
     return request;
-  }, [setFolders]);
+  }, [setFolders, setFolderLoadError]);
 
   // Loading state for folder ops
   const [folderOpLoading, setFolderOpLoading] = useState(false);
@@ -575,6 +574,18 @@ export default function Sidebar() {
       }
     });
   }, [accountsReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Desktop Gmail needs all accounts for its switcher; a restored mobile aggregate needs
+  // only the accounts it covers. The parent stays mounted on both layouts.
+  useEffect(() => {
+    if (!accountsReady) return;
+    const token = parseScopeToken(selectedFolder);
+    const needed = gmailNav ? accounts.filter(a => a.enabled)
+      : token && token.kind !== 'starred' ? aggregateAccounts(accounts) : [];
+    for (const account of needed) {
+      if (!folders[account.id] && !folderLoadErrors[account.id]) loadFolders(account.id);
+    }
+  }, [accountsReady, accounts, gmailNav, selectedFolder, folders, folderLoadErrors, loadFolders]);
 
   // Update-available check (#261). Reads the cached server-side status; the browser
   // never contacts GitHub. Silent on any failure.
@@ -2294,13 +2305,6 @@ function GmailNav({ collapsed, native, children }) {
     : (enabled.length === 1 ? enabled[0] : null);
   const allMode = !scopeAccount;
   const covered = allMode ? aggregateAccounts(accounts) : [scopeAccount];
-
-  // Every row's counts and paths come from the accounts' folder lists, so load the ones missing.
-  useEffect(() => {
-    for (const account of enabled) {
-      if (!folders[account.id] && !folderLoadErrors[account.id]) loadFolders(account.id);
-    }
-  }, [enabled.map(a => a.id).join(','), folders, folderLoadErrors, loadFolders]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onView = (accountId, folder) => !showContacts && selectedAccountId === accountId && selectedFolder === folder;
   const scopeId = scopeAccount && selectedAccountId ? scopeAccount.id : null;

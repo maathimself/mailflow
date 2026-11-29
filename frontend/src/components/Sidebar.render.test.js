@@ -478,6 +478,26 @@ describe('Sidebar: the Gmail layout', () => {
   const click = (el) => React.act(async () => { el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); });
   const reset = () => React.act(async () => useStore.setState({ layout: 'comfortable', selectedAccountId: 'acct-1', selectedFolder: 'INBOX' }));
 
+  test('mobile restored aggregate loads covered folders without expanded accounts', async () => {
+    const { api } = await import('../utils/api.js');
+    const original = api.getFolders;
+    const media = dom.window.matchMedia;
+    const width = dom.window.innerWidth;
+    const calls = [];
+    dom.window.innerWidth = 375;
+    dom.window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    api.getFolders = async id => { calls.push(id); return GM_FOLDERS[id]; };
+    try {
+      await mount({ state: state({ accounts: [A, B, { ...A, id: 'opted-out', include_in_unified_inbox: false }], selectedFolder: roleToken('sent'), folders: {}, expandedAccounts: {}, favoriteFolders: [] }) });
+      assert.deepEqual(calls.sort(), [A.id, B.id].sort());
+    } finally {
+      api.getFolders = original;
+      dom.window.matchMedia = media;
+      dom.window.innerWidth = width;
+      await reset();
+    }
+  });
+
   test('a failed folder load is shown and retry shares the native request', async () => {
     const { api } = await import('../utils/api.js');
     const original = api.getFolders;

@@ -3,7 +3,7 @@
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STARRED_VIEW, accountRoles, aggregateTargets, combinedBadge, isLabelFolder, isScopeToken,
+  STARRED_VIEW, accountRoles, aggregateFoldersPending, aggregateTargets, combinedBadge, isLabelFolder, isScopeToken,
   labelKey, labelKeyDisplay, labelToken, mergedLabelTree, mergedSubtreeFolders, parseScopeToken, roleFolder, roleToken,
   scopeTokenLabel, targetFolders,
 } from './mailboxScope.js';
@@ -183,4 +183,13 @@ test('an INBOX-prefixed label merges with its plain name, and a real root and IN
   const roots = mergedLabelTree([A, B], folders);
   assert.deepEqual(roots.flatMap(node => [node, ...node.children]).flatMap(node => node.members).map(member => member.path).sort(),
     ['INBOX.Work', 'Work', 'Work']);
+});
+
+test('aggregate folder readiness only waits for covered unsettled accounts', () => {
+  assert.equal(aggregateFoldersPending(roleToken('sent'), ALL, {}, {}), true);
+  assert.equal(aggregateFoldersPending(labelToken('Work'), ALL, { a: [] }, { b: 'failed' }), false);
+  assert.equal(aggregateFoldersPending(roleToken('sent'), ALL, { a: [], b: [] }, {}), false);
+  assert.equal(aggregateFoldersPending(STARRED_VIEW, ALL, {}, {}), false);
+  assert.equal(aggregateFoldersPending('INBOX', ALL, {}, {}), false);
+  assert.equal(aggregateFoldersPending(roleToken('sent'), [C, D], {}, {}), false);
 });

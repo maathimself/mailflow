@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useState } from 'react';
 import { closeOpenMessage } from '../utils/closeMessage.js';
 import SearchPlacement from './SearchPlacement.jsx';
-import { STARRED_VIEW, aggregateTargets, parseScopeToken, roleFolder, scopeTokenLabel } from '../utils/mailboxScope.js';
+import { STARRED_VIEW, aggregateFoldersPending, aggregateTargets, parseScopeToken, roleFolder, scopeTokenLabel } from '../utils/mailboxScope.js';
 import AccountMark from './AccountMark.jsx';
 import { useTranslation } from 'react-i18next';
 import { useStore, selectSelectedMessageMid, selectSelectedMessageAccountId } from '../store/index.js';
@@ -196,7 +196,7 @@ function MailboxList({ searchTarget }) {
     threadMessages, setThreadMessages, clearThreadMessages, loadingThread, setLoadingThread,
     hoverQuickActions, hoverActionSet, showMobileAvatars, showMessagePreviews,
     swipeActions,
-    folders, favoriteFolders, recentFolders, addFavoriteFolder, removeFavoriteFolder, setSelectedAccount,
+    folders, folderLoadErrors, favoriteFolders, recentFolders, addFavoriteFolder, removeFavoriteFolder, setSelectedAccount,
     categorizationEnabled, categoryCounts, categoryTotals, setCategoryCounts, adjustCategoryCount,
     markReadBehavior, markReadDelay,
     searchAllFolders, setSearchAllFolders,
@@ -229,6 +229,7 @@ function MailboxList({ searchTarget }) {
   // The [accountId, path] pairs a role or label view lists, as JSON, from the accounts whose
   // folders have loaded; a Retry that loads another changes them and reloads the list.
   const listTargets = useStore(s => JSON.stringify(aggregateTargets(s.selectedFolder, s.accounts, s.folders)));
+  const listHeld = listTargets === '[]' && aggregateFoldersPending(scopeToken, accounts, folders, folderLoadErrors);
   const isAllInboxes = isUnified && !isSnoozedView && !isAggregateView;
   // The Snoozed view lists single messages, each with when it comes back, and the server never
   // groups it; drawn as conversation rows it showed unread mail as read and repeated row keys.
@@ -528,6 +529,18 @@ function MailboxList({ searchTarget }) {
       // resolves, finds no account IDs, and returns empty — causing the blank
       // "All Inboxes" on first load.
       if (!accountsReady) return;
+      if (listHeld) {
+        listGenRef.current += 1;
+        refreshRequestRef.current.invalidate();
+        setMessages([]);
+        setMessagesTotal(0);
+        setMessagesOffset(0);
+        setHasMoreMessages(false);
+        setLoadingMessages(false);
+        setFolderSyncing(false);
+        listClaimsRef.current.settle(true);
+        return;
+      }
       const claimsUpTo = listClaimsRef.current.mark();
       listGenRef.current += 1;
       setLoadingMessages(true);
@@ -587,7 +600,7 @@ function MailboxList({ searchTarget }) {
     };
     run();
     return () => { cancelled = true; };
-  }, [selectedAccountId, selectedFolder, listTargets, unreadOnly, activeCategory, pageSize, scrollMode, accountsReady, unifiedInboxAccountKey, messagesRefreshToken, threadedView, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled, applyReadGuard, setHasMoreMessages, setLoadingMessages, setMessages, setMessagesOffset, setMessagesTotal]);
+  }, [selectedAccountId, selectedFolder, listTargets, unreadOnly, activeCategory, pageSize, scrollMode, accountsReady, listHeld, unifiedInboxAccountKey, messagesRefreshToken, threadedView, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled, applyReadGuard, setHasMoreMessages, setLoadingMessages, setMessages, setMessagesOffset, setMessagesTotal]);
 
   // Load next page (called by scroll or button)
   const loadMore = useCallback(async () => {
@@ -684,6 +697,7 @@ function MailboxList({ searchTarget }) {
     const handler = (event) => {
       // A resync waiting for this reload (utils/listRefreshClaims.js).
       const claim = event?.detail?.claim;
+      if (listHeld) { claim?.().done(); return; }
       // Search results are their own list. The refresh is held, not dropped: clearing the search
       // hands it over (below), or the folder would come back as it was before the search. Nothing
       // on screen is the folder list meanwhile, so a resync has nothing to wait for.
@@ -704,7 +718,7 @@ function MailboxList({ searchTarget }) {
       window.removeEventListener('mailflow:refresh', handler);
       clearTimeout(deferredRefreshTimerRef.current);
     };
-  }, [selectedAccountId, selectedFolder, listTargets, isAggregateView, unreadOnly, activeCategory, searchQuery, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled, applyReadGuard, setHasMoreMessages, setMessages, setMessagesOffset, setMessagesTotal]);
+  }, [selectedAccountId, selectedFolder, listTargets, listHeld, isAggregateView, unreadOnly, activeCategory, searchQuery, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled, applyReadGuard, setHasMoreMessages, setMessages, setMessagesOffset, setMessagesTotal]);
 
   // Run the refresh held back while a load was in flight, once that load (and any append it
   // made) has finished.
@@ -3925,7 +3939,7 @@ function MailboxList({ searchTarget }) {
         )}
 
         {/* Before the accounts are in, the list has not been asked for yet: loading, not empty. */}
-        {(loadingMessages || !accountsReady) && displayMessages.length === 0 && (
+        {(loadingMessages || !accountsReady || listHeld) && displayMessages.length === 0 && (
           <div>
             {Array.from({ length: 7 }).map((_, i) => (
               <div key={i} style={{
@@ -3969,7 +3983,7 @@ function MailboxList({ searchTarget }) {
           </div>
         )}
 
-        {!loadingMessages && accountsReady && displayMessages.length === 0 && (
+        {!loadingMessages && accountsReady && !listHeld && displayMessages.length === 0 && (
           <EmptyState
             folderSyncing={folderSyncing}
             searchQuery={searchQuery}

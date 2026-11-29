@@ -2083,6 +2083,32 @@ describe('Gmail mailbox views across accounts', () => {
     } finally { await after(); }
   });
 
+  test('waits for folders before requesting an empty aggregate and releases on the first target', async () => {
+    try {
+      CALLS = [];
+      await mount({ rows: [MESSAGE], threadedView: false, accountId: null, folder: '\u0000role:sent', accounts: [A, B], folders: {} });
+      SERVED = [];
+      assert.equal(container.querySelector('[data-msgid="msg-1"]'), null, 'the previous mailbox is cleared');
+      assert.equal(listCalls().length, 0);
+      assert.ok(container.querySelector('.skeleton-line'));
+      const { refreshListAndWait } = await import('../utils/listRefreshClaims.js');
+      await React.act(async () => { await refreshListAndWait(window); });
+      assert.equal(listCalls().length, 0);
+      await React.act(async () => useStore.setState({ folders: { 'acct-1': FOLDERS['acct-1'] } }));
+      assert.deepEqual(listCalls().map(call => JSON.parse(call.targets)), [[['acct-1', 'Sent']]]);
+    } finally { await after(); }
+  });
+
+  test('settled folder failures release an empty aggregate', async () => {
+    try {
+      CALLS = [];
+      useStore.setState({ folderLoadErrors: { 'acct-1': 'failed', 'acct-2': 'failed' } });
+      await mount({ rows: [], threadedView: false, accountId: null, folder: '\u0000role:sent', accounts: [A, B], folders: {} });
+      assert.deepEqual(listCalls().map(call => JSON.parse(call.targets)), [[]]);
+      assert.equal(container.querySelector('.skeleton-line'), null);
+    } finally { useStore.setState({ folderLoadErrors: {} }); await after(); }
+  });
+
   test('an aggregate mailbox lists available folders and adds the rest after recovery', async () => {
     try {
       CALLS = [];

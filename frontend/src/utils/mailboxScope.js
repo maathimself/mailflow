@@ -104,6 +104,13 @@ export function aggregateAccounts(accounts, { includeAll = false } = {}) {
   return (accounts || []).filter(account => (includeAll ? !!account?.enabled : isAccountInUnifiedInbox(account)));
 }
 
+// Only covered accounts can delay an aggregate mailbox; failures count as settled.
+export function aggregateFoldersPending(token, accounts, folders, errors) {
+  const parsed = typeof token === 'string' ? parseScopeToken(token) : token;
+  if (!parsed || parsed.kind === 'starred') return false;
+  return aggregateAccounts(accounts).some(account => !Array.isArray(folders?.[account.id]) && !errors?.[account.id]);
+}
+
 // The [accountId, path] pairs for a token, at most one per account, from the accounts whose
 // folders are loaded. Starred is a flag, not a folder, and any other view is no token: no pairs.
 export function aggregateTargets(token, accounts, folders, options) {

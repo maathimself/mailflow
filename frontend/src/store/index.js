@@ -204,7 +204,7 @@ export const useStore = create((set, get) => ({
       ...(state.user && state.user.id !== user?.id ? {
         messages: [], searchResults: [], searchQuery: '', selectedMessageId: null,
         threadMessages: {}, expandedThreadId: null,
-        accounts: [], accountsReady: false, folders: {},
+        accounts: [], accountsReady: false, folders: {}, folderLoadErrors: {},
         notifications: [], backfillProgress: {},
         gtdSections: null, categoryCounts: {}, categoryTotals: {}, activeGtdTab: null,
         // Reply-draft lookups and handoffs still in flight stop on the user id, so the
@@ -284,7 +284,7 @@ export const useStore = create((set, get) => ({
         isLocked: true,
         messages: [], searchResults: [], searchQuery: '',
         accounts: [], accountsReady: false,
-        folders: {}, selectedMessageId: null,
+        folders: {}, folderLoadErrors: {}, selectedMessageId: null,
         unreadCounts: { total: 0, byAccount: {} },
         snoozedCount: 0,
         ...SCHEDULED_RESET,
@@ -580,6 +580,13 @@ export const useStore = create((set, get) => ({
   // Folder badges always show observed server values. Row-level read/move optimism
   // remains immediate; aggregate thread estimates must not overwrite these snapshots.
   folders: {},
+  folderLoadErrors: {},
+  setFolderLoadError: (accountId, error) => set(state => {
+    if (state.isLocked) return {};
+    const folderLoadErrors = { ...state.folderLoadErrors };
+    if (error) folderLoadErrors[accountId] = error; else delete folderLoadErrors[accountId];
+    return { folderLoadErrors };
+  }),
   setFolders: (accountId, folders) => set(state => state.isLocked ? {} : ({
     folders: { ...state.folders, [accountId]: mergeFolderSnapshots(state.folders[accountId], folders) }
   })),
