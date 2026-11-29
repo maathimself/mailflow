@@ -33,7 +33,7 @@ import { describeAccountError, needsSignIn } from '../utils/accountErrors.js';
 import { holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import {
   AGGREGATE_ROLES, STARRED_VIEW, accountLabels, accountRoles, aggregateAccounts, aggregateTargets, combinedBadge, labelKeyDisplay,
-  labelToken, mergedLabelTree, mergedSubtreeFolders, parseScopeToken, roleToken, targetFolders,
+  labelToken, mergedLabelTree, parseScopeToken, roleToken, targetFolders,
 } from '../utils/mailboxScope.js';
 
 const ICONS = {
@@ -2410,8 +2410,9 @@ function GmailNav({ collapsed, native, children }) {
     const selectable = node.members.some(m => !m.folder.no_select);
     const folderPath = allMode ? labelToken(node.key) : member?.path;
     const active = selectable && (allMode ? onView(null, folderPath) : isAt(folderPath));
-    const rolled = visibleChildren.length > 0 && !open;
-    const badge = combinedBadge(rolled ? mergedSubtreeFolders(node, { includeChildren: true }) : mergedSubtreeFolders(node), { max: 9999 });
+    // The badge counts only what the row opens: the node's own folders (members are already the
+    // selectable ones). Folded children keep their own rows, so counting them here would overstate.
+    const badge = combinedBadge(node.members.map(member => member.folder), { max: 9999 });
     const fullName = labelKeyDisplay(node.key);
     return (
       <div className="gmail-label-branch" key={node.key}>
@@ -2502,12 +2503,13 @@ function GmailNav({ collapsed, native, children }) {
           <span className="gmail-compose-text">{t('sidebar.compose')}</span>
         </button>
       </div>
-      {enabled.length >= 2 && !collapsed && (
+      {enabled.length >= 2 && (
         <label className="gmail-account-switcher">
           <span className="gmail-account-switcher-mark">
             {scopeAccount ? <AccountMark accountId={scopeAccount.id} color={scopeAccount.color} size={8} /> : ICONS.contacts}
           </span>
-          {/* A long name cuts the address off; the title shows the whole of it. */}
+          {/* A long name cuts the address off; the title shows the whole of it. Collapsed, the mark
+              is the whole control and the select fills it, so the switcher stays reachable there. */}
           <select aria-label={t('sidebar.gmail.account')} title={scopeAccount ? accountOptionLabel(scopeAccount) : t('sidebar.gmail.allAccounts')}
             value={scopeAccount?.id || ''} onChange={e => switchAccount(e.target.value || null)}>
             <option value="">{t('sidebar.gmail.allAccounts')}</option>

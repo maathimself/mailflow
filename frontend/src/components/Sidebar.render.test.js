@@ -630,4 +630,33 @@ describe('Sidebar: the Gmail layout', () => {
       assert.ok(!nav('inbox').classList.contains('gmail-nav-item-active'), 'Inbox stands for Primary');
     } finally { await reset(); }
   });
+
+  // A folded label's badge must count only the folders its row opens — its own members — not its
+  // subfolders' mail, which keeps its own rows. Rolling children up overstated what a click shows.
+  test('a folded label\'s badge counts the mail its row opens, not its subfolders\'', async () => {
+    try {
+      await mount({ state: state({ collapsedFolders: ['all:Focus'] }) });
+      // Focus itself: gm-a 5 + gm-b 2 = 7, both known. Its subfolder Focus/Blocked holds 4 more in
+      // gm-a and an unknown in gm-b — the mail a Focus click never opens, so the badge omits it.
+      assert.equal(count('label:Focus'), '7', 'only Focus\'s own mail, exactly what the row opens');
+      await click(nav('label:Focus'));
+      assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], [null, labelToken('Focus')],
+        'the row opens the same Focus folders the badge counted');
+    } finally { await reset(); }
+  });
+
+  // The account switcher must stay reachable when the rail is collapsed on a multi-account install:
+  // the mark cues the current account and the real select still switches it by pointer or keyboard.
+  test('the collapsed rail keeps the account switcher', async () => {
+    try {
+      await mount({ state: state({ sidebarCollapsed: true }) });
+      assert.ok(doc().querySelector('.gmail-sidebar-collapsed'), 'the rail is collapsed');
+      const select = doc().querySelector('.gmail-account-switcher select');
+      assert.ok(select, 'the switcher is still present when collapsed');
+      assert.deepEqual([...select.options].map(o => o.value), ['', 'gm-a', 'gm-b'], 'All accounts, then each enabled account');
+      assert.ok(doc().querySelector('.gmail-account-switcher-mark'), 'the mark cues the current account');
+      await React.act(async () => { select.value = 'gm-b'; select.dispatchEvent(new dom.window.Event('change', { bubbles: true })); });
+      assert.equal(useStore.getState().selectedAccountId, 'gm-b', 'a native change still switches account');
+    } finally { await reset(); }
+  });
 });

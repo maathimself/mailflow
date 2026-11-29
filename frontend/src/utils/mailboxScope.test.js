@@ -4,7 +4,7 @@ import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   STARRED_VIEW, accountRoles, aggregateFoldersPending, aggregateTargets, combinedBadge, isLabelFolder, isScopeToken,
-  labelKey, labelKeyDisplay, labelTargetsReplaced, labelToken, mergedLabelTree, mergedSubtreeFolders, parseScopeToken, roleFolder, roleToken,
+  labelKey, labelKeyDisplay, labelTargetsReplaced, labelToken, mergedLabelTree, parseScopeToken, roleFolder, roleToken,
   scopeTokenLabel, targetFolders,
 } from './mailboxScope.js';
 
@@ -176,8 +176,7 @@ describe('labels', () => {
 describe('combined counts', () => {
   it('adds known counts and marks the sum approximate when any is unknown or stale', () => {
     const work = mergedLabelTree([A, B], FOLDERS).find(n => n.key === 'Work');
-    assert.equal(combinedBadge(mergedSubtreeFolders(work)).text, '4');
-    assert.equal(combinedBadge(mergedSubtreeFolders(work, { includeChildren: true })).text, '~6', 'B\'s Work.Clients count is unknown');
+    assert.equal(combinedBadge(work.members.map(m => m.folder)).text, '4', 'only Work\'s own folders, not its children');
     const drafts = targetFolders(aggregateTargets(roleToken('drafts'), ALL, FOLDERS), FOLDERS);
     const badge = combinedBadge(drafts, { kind: 'total' });
     assert.equal(badge.text, '~3');

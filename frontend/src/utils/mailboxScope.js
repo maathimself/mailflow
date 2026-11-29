@@ -208,15 +208,6 @@ export function mergedLabelTree(accounts, folders, { isHidden = () => false, ran
   return prune(roots);
 }
 
-// The unread folders under a merged node, itself included, skipping hidden labels below it.
-export function mergedSubtreeFolders(node, { includeChildren = false } = {}) {
-  const out = node.members.filter(m => !m.folder.no_select).map(m => m.folder);
-  if (includeChildren) {
-    for (const child of node.children) if (!child.hidden) out.push(...mergedSubtreeFolders(child, { includeChildren: true }));
-  }
-  return out;
-}
-
 // What the list header calls a token's view: the sidebar's name for it.
 export function scopeTokenLabel(token, t) {
   if (!token) return '';
