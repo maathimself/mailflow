@@ -80,11 +80,22 @@ describe('GET /api/mail/unread-counts unified total', () => {
       { targets: JSON.stringify([[account, 'Sent'], [account, 'Other']]) },
       { targets: JSON.stringify([['bad', 'Sent']]) }, { starred: 'yes' },
       { targets: '[]', starred: 'true' },
+      { targets: '[]', accountId: 'bad' }, { starred: 'true', accountId: 'bad' },
     ]) {
       const response = await fetch(`${base}/api/mail/messages?${new URLSearchParams(params)}`);
       expect(response.status).toBe(400);
     }
     expect(query).not.toHaveBeenCalled();
+  });
+
+  it('keeps the legacy fallback for an invalid accountId', async () => {
+    query.mockResolvedValueOnce({ rows: [{ id: 'included' }] })
+      .mockResolvedValueOnce({ rows: [{ n: 1 }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'message', folder: 'INBOX' }] });
+    const response = await fetch(`${base}/api/mail/messages?accountId=bad`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ total: 1, messages: [{ id: 'message' }] });
+    expect(query.mock.calls[1][1][0]).toEqual(['included']);
   });
 
   it('keeps per-account counts but omits opted-out accounts from the unified total', async () => {

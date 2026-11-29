@@ -75,7 +75,9 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('aggregate targets Post
     expect(first.threaded).toBeUndefined();
     expect([...first.messages, ...second.messages].map(m => [m.account_id, m.folder])).toEqual([[plain, 'Sent'], [prefixed, 'INBOX.Sent']]);
     expect(await listMessages({ userId: 'owner', targets: [] })).toEqual({ messages: [], total: 0 });
-    expect(await listMessages({ userId: 'owner', accountId: foreign, targets })).toEqual({ messages: [], total: 0 });
+    for (const accountId of [foreign, disabled]) {
+      expect(await listMessages({ userId: 'owner', accountId, targets })).toEqual({ messages: [], total: 0 });
+    }
   });
 
   it('deduplicates eligible starred copies before paging and respects mapped and detected roles', async () => {
@@ -108,6 +110,9 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('aggregate targets Post
     await fanOutStarToSiblings(plain, '<copy@x>', true);
     expect((await listMessages(opts)).total).toBe(5);
     expect((await listMessages({ ...opts, accountId: excluded })).messages.map(m => m.message_id)).toEqual(['<excluded@x>']);
+    for (const accountId of [foreign, disabled]) {
+      expect(await listMessages({ ...opts, accountId })).toEqual({ messages: [], total: 0 });
+    }
   });
 
   it('falls back to detected roles when mappings are not selectable', async () => {

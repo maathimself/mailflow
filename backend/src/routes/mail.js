@@ -199,7 +199,8 @@ router.get('/messages', async (req, res) => {
   if ((starred !== undefined && starred !== 'true' && starred !== 'false') || (targets !== undefined && starred === 'true')) {
     return res.status(400).json({ error: 'Invalid aggregate scope' });
   }
-  if (accountId !== undefined && (typeof accountId !== 'string' || !UUID_RE.test(accountId))) return res.status(400).json({ error: 'Invalid account id' });
+  if ((targets !== undefined || starred === 'true') && accountId !== undefined
+    && (typeof accountId !== 'string' || !UUID_RE.test(accountId))) return res.status(400).json({ error: 'Invalid account id' });
 
   if (!isValidFolderName(folder)) return res.status(400).json({ error: 'Invalid folder name' });
   if (sort !== undefined && !LIST_SORTS.includes(sort)) return res.status(400).json({ error: 'Invalid sort' });

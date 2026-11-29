@@ -62,7 +62,7 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
   const isSnoozedView = !isAggregate && folder === SNOOZED_FOLDER;
   const scope = resolveAccountScope(accountsResult.rows, accountId);
   const resolvedAccountId = scope.resolvedAccountId;
-  if (accountId !== undefined && resolvedAccountId === null) return { messages: [], total: 0 };
+  if (isAggregate && accountId !== undefined && resolvedAccountId === null) return { messages: [], total: 0 };
   const scopedAccountIds = isSnoozedView && resolvedAccountId === null
     ? accountsResult.rows.map(r => r.id)
     : scope.accountIds;
