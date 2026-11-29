@@ -90,7 +90,6 @@ const { shortcutBus } = await import('../utils/shortcutBus.js');
 const { resolveConversationSelection } = await import('../utils/conversation.js');
 const { openAdjacentRow } = await import('../utils/listSelection.js');
 const MessageList = (await import('./MessageList.jsx')).default;
-const { LAYOUTS } = await import('../layouts.js');
 
 const ACCOUNT = { id: 'acct-1', email_address: 'a@example.com', name: 'A', color: '#6366f1', include_in_unified_inbox: true };
 const MESSAGE = {
@@ -380,11 +379,11 @@ describe('MessageList — reopening a saved draft keeps its Bcc', () => {
     to_addresses: [{ name: '', email: 'alice@example.com' }], cc_addresses: [],
     in_reply_to: '<parent@example.com>', thread_references: '<root@example.com> <parent@example.com>' };
 
-  const openDraft = async ({ bcc, body = { html: '<p>hello</p>', text: 'hello' }, draft = DRAFT }) => {
+  const openDraft = async ({ bcc, body = { html: '<p>hello</p>', text: 'hello' }, draft = DRAFT, view = {} }) => {
     ROUTES = { '/mail/messages/draft-1/body?remoteImages=1': [200, body], '/mail/messages/draft-1/bcc': bcc };
     const opened = [];
     await React.act(async () => { useStore.setState({ openCompose: d => opened.push(d), notifications: [], selectedMessageId: null }); });
-    await mount({ rows: [draft], threadedView: false, folder: 'Drafts' });
+    await mount({ rows: [draft], threadedView: false, folder: 'Drafts', ...view });
     const row = container.querySelector('[data-msgid="draft-1"]');
     assert.ok(row, 'expected a row for the draft');
     await React.act(async () => {
@@ -427,6 +426,29 @@ describe('MessageList — reopening a saved draft keeps its Bcc', () => {
     assert.deepEqual(opened[0].externalAttachments, []);
     assert.deepEqual(opened[0].forwardedAttachments, []);
     assert.equal(opened[0].unresolvedExternalAttachments, false);
+  });
+
+  // The same open, from the rows Gmail's views list: the draft opens for its own account and folder.
+  const B = { id: 'acct-2', email_address: 'b@example.com', name: 'B', color: '#10b981', include_in_unified_inbox: true };
+  const INBOX = { path: 'INBOX' };
+
+  test('Drafts across accounts opens a row in Compose for its own account and folder', async () => {
+    const opened = await openDraft({ bcc: [200, { bcc: [] }],
+      draft: { ...DRAFT, account_id: 'acct-2', folder: '[Gmail]/Drafts', uid: 77 },
+      view: { threadedView: true, accountId: null, folder: '\u0000role:drafts', accounts: [ACCOUNT, B], folders: {
+        'acct-1': [INBOX, { path: 'Drafts', special_use: '\\Drafts' }],
+        'acct-2': [INBOX, { path: '[Gmail]/Drafts', special_use: '\\Drafts' }],
+      } } });
+    assert.equal(opened.length, 1, 'the draft opens in Compose');
+    assert.deepEqual({ accountId: opened[0].accountId, draftFolder: opened[0].draftFolder, draftUid: opened[0].draftUid },
+      { accountId: 'acct-2', draftFolder: '[Gmail]/Drafts', draftUid: 77 });
+  });
+
+  test('a fallback Drafts folder opens Compose in a single account', async () => {
+    const opened = await openDraft({ bcc: [200, { bcc: [] }],
+      draft: { ...DRAFT, account_id: 'acct-2', folder: 'Drafts', uid: 77 },
+      view: { accountId: 'acct-2', accounts: [ACCOUNT, B], folders: { 'acct-1': [INBOX], 'acct-2': [{ path: 'Drafts', drafts_rule: true }] } } });
+    assert.equal(opened[0]?.draftFolder, 'Drafts');
   });
 
   test('a draft whose Bcc cannot be read opens read-only, with an error, never in compose', async () => {
@@ -1873,12 +1895,11 @@ describe('MessageList — opening a conversation reads all of it', () => {
     assert.equal(useStore.getState().messages[0].unread_count, 0);
     await React.act(async () => { useStore.getState().setSelectedMessage(null); });
   });
-test('inline rows opt in only on desktop and retain native row interactions', async () => {
-  LAYOUTS.testInline = { ...LAYOUTS.list, inlineRows: true };
+test('the Gmail layout\'s inline rows opt in only on desktop and retain native row interactions', async () => {
   const originalWidth = window.innerWidth;
   try {
     for (const [row, threadedView] of [[MESSAGE, false], [THREAD, true]]) {
-      useStore.setState({ layout: 'testInline' });
+      useStore.setState({ layout: 'gmail' });
       await mount({ rows: [row], threadedView });
       const draggable = draggableIn(row.id);
       assert.ok(draggable.closest('.mail-inline-rows'));
@@ -1892,7 +1913,7 @@ test('inline rows opt in only on desktop and retain native row interactions', as
       assert.ok(container.querySelector('[title="messageList.markReadSelected"]'), 'modifier click opens the selection toolbar');
     }
     window.innerWidth = 500;
-    useStore.setState({ layout: 'testInline' });
+    useStore.setState({ layout: 'gmail' });
     await mount({ rows: [MESSAGE], threadedView: false });
     assert.equal(container.querySelector('.mail-inline-rows'), null);
     assert.equal(draggableIn(MESSAGE.id).draggable, false);
@@ -1901,7 +1922,6 @@ test('inline rows opt in only on desktop and retain native row interactions', as
     if (root) await React.act(async () => root.unmount());
     root = null;
     useStore.setState({ layout: 'comfortable' });
-    delete LAYOUTS.testInline;
   }
 });
 
@@ -2107,33 +2127,6 @@ describe('Gmail mailbox views across accounts', () => {
       [call] = listCalls();
       assert.deepEqual({ accountId: call.accountId, starred: call.starred, folder: call.folder }, { accountId: 'acct-2', starred: 'true', folder: undefined });
       assert.ok(!CALLS.some(c => c.path.includes('/mail/sync-folder')), 'a flag view syncs no folder');
-    } finally { await after(); }
-  });
-
-  test('Drafts across accounts opens a row in Compose for its own account and folder', async () => {
-    const opened = [];
-    try {
-      ROUTES = { '/mail/messages/draft-b/bcc': [200, { bcc: [] }] };
-      const draft = { ...MESSAGE, id: 'draft-b', account_id: 'acct-2', folder: '[Gmail]/Drafts', uid: 77, is_read: true };
-      await mount({ rows: [draft], threadedView: true, accountId: null, folder: '\u0000role:drafts', accounts: [A, B], folders: FOLDERS });
-      await React.act(async () => useStore.setState({ openCompose: (opts) => opened.push(opts) }));
-      const row = container.querySelector('[data-msgid="draft-b"] [draggable]');
-      await React.act(async () => { row.click(); await new Promise(r => setTimeout(r, 20)); });
-      assert.equal(opened.length, 1, 'the draft opens in Compose');
-      assert.deepEqual({ accountId: opened[0].accountId, draftFolder: opened[0].draftFolder, draftUid: opened[0].draftUid }, { accountId: 'acct-2', draftFolder: '[Gmail]/Drafts', draftUid: 77 });
-    } finally { await after(); }
-  });
-
-  test('a fallback Drafts folder opens Compose in a single account', async () => {
-    const opened = [];
-    try {
-      ROUTES = { '/mail/messages/draft-b/bcc': [200, { bcc: [] }] };
-      const draft = { ...MESSAGE, id: 'draft-b', account_id: 'acct-2', folder: 'Drafts', uid: 77, is_read: true };
-      await mount({ rows: [draft], threadedView: false, accountId: 'acct-2', folder: 'Drafts', accounts: [A, B],
-        folders: { ...FOLDERS, 'acct-2': [{ path: 'Drafts', drafts_rule: true }] } });
-      await React.act(async () => useStore.setState({ openCompose: opts => opened.push(opts) }));
-      await React.act(async () => { container.querySelector('[data-msgid="draft-b"] [draggable]').click(); await new Promise(r => setTimeout(r, 20)); });
-      assert.equal(opened[0]?.draftFolder, 'Drafts');
     } finally { await after(); }
   });
 });

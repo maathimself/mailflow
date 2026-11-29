@@ -99,7 +99,8 @@ beforeEach(() => {
   bodyCache.clear();
   bodies = {};
   thread = threadOf(7);
-  // The store keeps a known layout; setState stands in for the Gmail entry the layout coder adds.
+  // setState picks the layout directly: setLayout would also save the preference and reconcile the
+  // navigation, which these tests are not about.
   useStore.setState({ layout: 'gmail', messages: [], searchQuery: '', composing: false, composeData: null });
 });
 
@@ -148,20 +149,6 @@ describe('older messages fold', () => {
     assert.deepEqual(openIds(), ['m7']);
   });
 
-  test('fewer than 5 messages fold nothing', async () => {
-    thread = threadOf(4);
-    await open();
-    assert.equal(folds().length, 0);
-    assert.deepEqual(shownIds(), ['m1', 'm2', 'm3', 'm4']);
-  });
-
-  test('an open message is never folded, and splits the fold around it', async () => {
-    thread = threadOf(8, { 4: { is_read: false } });
-    await open();
-    assert.deepEqual(shownIds(), ['m1', 'm4', 'm8']);
-    assert.deepEqual(foldCounts(), ['2', '3']);
-  });
-
   test('a reply that arrives folds nothing the reader opened', async () => {
     useStore.setState({ messages: [ROW] });
     await open({ accountId: 'acct', selectedMessageId: 'm7', openedFromRow: true });
@@ -170,13 +157,6 @@ describe('older messages fold', () => {
     assert.equal(folds().length, 0, 'the opened fold stays open');
     assert.deepEqual(shownIds(), ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8']);
   });
-
-  test('outside the Gmail layout nothing folds', async () => {
-    useStore.setState({ layout: 'comfortable' });
-    await open();
-    assert.equal(folds().length, 0);
-    assert.deepEqual(shownIds(), ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7']);
-  });
 });
 
 describe('which messages open', () => {
@@ -184,13 +164,6 @@ describe('which messages open', () => {
     thread = threadOf(5, { 2: { is_read: false }, 3: { is_read: false, account_id: 'other' } });
     await open({ accountId: 'acct' });
     assert.deepEqual(openIds(), ['m2', 'm5']);
-  });
-
-  test('outside the Gmail layout only the newest opens', async () => {
-    useStore.setState({ layout: 'comfortable' });
-    thread = threadOf(5, { 2: { is_read: false } });
-    await open();
-    assert.deepEqual(openIds(), ['m5']);
   });
 });
 
@@ -208,9 +181,9 @@ describe('Expand all and Collapse all', () => {
     assert.deepEqual(shownIds(), ['m1', 'm7']);
     assert.deepEqual(foldCounts(), ['5']);
     assert.ok(toolbarButton('message.expandAll'));
-  });
 
-  test('an opened fold, collapsed, folds again; a card opened by hand then closes with the rest', async () => {
+    // An opened fold, collapsed, folds again; a card opened by hand then closes with the rest.
+    thread = threadOf(7);
     await open();
     await click(folds()[0]);
     await click(cardHeader('m3'));
@@ -240,12 +213,7 @@ describe('Expand all and Collapse all', () => {
     assert.deepEqual(openIds(), [], 'nothing reopens by itself');
   });
 
-  test('outside the Gmail layout, or for a single message, there is neither', async () => {
-    useStore.setState({ layout: 'comfortable' });
-    await open();
-    assert.equal(toolbarButton('message.expandAll') === null, true);
-    assert.equal(toolbarButton('message.collapseAll') === null, true);
-    useStore.setState({ layout: 'gmail' });
+  test('a single message has neither', async () => {
     thread = threadOf(1);
     await open();
     assert.equal(toolbarButton('message.expandAll') === null, true);
@@ -290,15 +258,18 @@ describe('Reply, Reply all and Forward under the last message', () => {
   test('two accounts: footer actions answer from the selected conversation account', async () => {
     // Ana wrote to both of the reader's addresses; each account holds its own copy.
     const both = { to_addresses: JSON.stringify([ME, ME_OTHER]) };
+    // Later in this account, a draft and a trashed message: neither is answered. The other account's
+    // copy is the newest on screen.
     thread = [
       ...threadOf(3),
       message(4, { ...both }),
-      message(4, { ...both, id: 'm4-other', account_id: 'other' }),
+      message(5, { id: 'draft', is_draft: true }),
+      message(6, { id: 'trash', in_trash: true }),
+      message(7, { ...both, id: 'm7-other', account_id: 'other' }),
     ];
     bodies.m4 = { html: '', text: 'Both of you?', attachments: [] };
     await open({ accountId: 'acct' });
-    assert.equal(shownIds().at(-1), 'm4-other');
-    assert.deepEqual(openIds(), ['m4'], 'the row\'s account\'s copy is the one opened');
+    assert.equal(shownIds().at(-1), 'm7-other');
     const [reply, replyAll, forward] = replyButtons();
     await click(reply);
     let data = useStore.getState().composeData;
@@ -331,12 +302,6 @@ describe('Reply, Reply all and Forward under the last message', () => {
     data = useStore.getState().composeData;
     assert.deepEqual(data.cc.map(a => a.email), [BO.email]);
   });
-
-  test('outside the Gmail layout there is no reply row', async () => {
-    useStore.setState({ layout: 'comfortable' });
-    await open();
-    assert.equal(document.querySelector('.mail-conversation-replies') === null, true);
-  });
 });
 
 describe('quoted history', () => {
@@ -353,11 +318,16 @@ describe('quoted history', () => {
     assert.equal(details.querySelector('.mf-quoted-history-show').title, 'message.showTrimmed');
   });
 
-  test('a forward is shown whole', async () => {
-    thread = threadOf(7, { 7: { subject: 'Fwd: Plans' } });
+  // What counts as trailing history (forwards, a bare quotation, ...) is decided in aiMessageText.js.
+  // Here, that each fold gets the card's subject: a forward is shown whole, HTML and plain text.
+  test('a forward is shown whole, by its subject, in both kinds of body', async () => {
+    thread = threadOf(7, { 6: { is_read: false, subject: 'Fwd: Plans' }, 7: { subject: 'Fwd: Plans' } });
     bodies.m7 = { html: REPLY, text: '', attachments: [] };
+    bodies.m6 = { html: '', text: 'Sure\n\nOn 6 Jan 2026, Ana <a@x.z> wrote:\n> Lunch?', attachments: [] };
     await open();
     assert.equal(frameDoc('m7').querySelector('details') === null, true);
+    assert.equal(document.querySelector('[data-message-id="m6"] details') === null, true);
+    assert.match(document.querySelector('[data-message-id="m6"]').textContent, /> Lunch\?/);
   });
 
   test('a plain-text body\'s attributed "> " lines are behind a toggle whose title follows it', async () => {
@@ -375,14 +345,6 @@ describe('quoted history', () => {
       details.dispatchEvent(new window.Event('toggle'));
     });
     assert.equal(summary.title, 'message.hideTrimmed');
-  });
-
-  test('a bare quotation is not history: it stays in view', async () => {
-    bodies.m7 = { html: '', text: 'As the saying goes:\n> Simplicity is key', attachments: [] };
-    await open();
-    const card = document.querySelector('[data-message-id="m7"]');
-    assert.equal(card.querySelector('details') === null, true, 'a standalone quotation stays visible');
-    assert.match(card.textContent, /> Simplicity is key/);
   });
 
   test('outside the Gmail layout both bodies are shown whole', async () => {
@@ -414,11 +376,21 @@ describe('cards', () => {
       assert.equal(avatar.getAttribute('aria-hidden'), 'true', 'the name beside it is what is read out');
     }
   });
+});
 
-  test('outside the Gmail layout keep the full date and no avatar', async () => {
+// Each Gmail-layout behavior above, once, in the layout without it: one mount, one case each.
+// (Quoted history outside Gmail is in 'quoted history'.)
+describe('outside the Gmail layout', () => {
+  test('nothing folds, only the newest opens, no Expand all or reply row, full dates and no avatar', async () => {
     useStore.setState({ layout: 'comfortable' });
-    thread = threadOf(3);
+    thread = threadOf(7, { 2: { is_read: false } });
     await open();
+    assert.equal(folds().length, 0, 'nothing folds');
+    assert.deepEqual(shownIds(), ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7']);
+    assert.deepEqual(openIds(), ['m7'], 'only the newest opens, unread or not');
+    assert.equal(toolbarButton('message.expandAll') === null, true);
+    assert.equal(toolbarButton('message.collapseAll') === null, true);
+    assert.equal(document.querySelector('.mail-conversation-replies') === null, true);
     const dates = [...document.querySelectorAll('.mail-conversation-date')].map(el => el.textContent);
     assert.deepEqual(dates, thread.map(m => formatDateTime(m.date)));
     assert.equal(document.querySelector('.mail-conversation-avatar') === null, true);

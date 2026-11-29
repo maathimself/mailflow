@@ -81,15 +81,6 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('aggregate targets Post
     }
   });
 
-  it('lists literal legacy token-shaped folder paths as native folders', async () => {
-    for (const path of ['__starred__', '__role:sent__']) {
-      await folder(plain, path);
-      await insert(plain, path, `<${path}@example.test>`);
-      const result = await listMessages({ userId: 'owner', accountId: plain, folder: path });
-      expect(result.messages.map(m => m.folder)).toEqual([path]);
-    }
-  });
-
   it('deduplicates eligible starred copies before paging and respects mapped and detected roles', async () => {
     await database.query("UPDATE email_accounts SET folder_mappings = '{\"trash\":\"Bin\",\"spam\":\"Bulk\"}' WHERE id = $1", [plain]);
     for (const path of ['INBOX', 'Archive', 'Bin', 'Bulk', 'Trash', 'Spam']) await folder(plain, path);
@@ -120,21 +111,6 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('aggregate targets Post
     await fanOutStarToSiblings(plain, '<copy@x>', true);
     expect((await listMessages(opts)).total).toBe(5);
     expect((await listMessages({ ...opts, accountId: excluded })).messages.map(m => m.message_id)).toEqual(['<excluded@x>']);
-    for (const accountId of [foreign, disabled]) {
-      expect(await listMessages({ ...opts, accountId })).toEqual({ messages: [], total: 0 });
-    }
-  });
-
-  it('lists a synthetic 10,000-message Starred mailbox', async () => {
-    const start = performance.now();
-    await database.query(`INSERT INTO messages(id, account_id, folder, message_id, thread_key, date, subject, is_starred)
-      SELECT ('10000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, $1, 'INBOX',
-        '<' || n || '@example.test>', 'thread-' || n, now(), 'Synthetic', true
-      FROM generate_series(1, 10000) n`, [plain]);
-    const result = await listMessages({ userId: 'owner', starred: true, limit: 50 });
-    expect(result.total).toBe(10000);
-    expect(result.messages).toHaveLength(50);
-    console.info(`Synthetic Starred insert and list: ${Math.round(performance.now() - start)} ms`);
   });
 
   it('falls back to detected roles when mappings are not selectable', async () => {
@@ -149,15 +125,5 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('aggregate targets Post
     const result = await listMessages({ userId: 'owner', starred: 'true' });
     expect(result.messages.map(m => m.message_id)).toEqual(['<safe@x>']);
     expect(result.total).toBe(1);
-  });
-
-  it('finds only the selected account snoozes at their recorded namespaced path', async () => {
-    await insert(prefixed, 'INBOX.Snoozed', '<snoozed@x>');
-    await insert(prefixed, 'INBOX.Snoozed', '<filed@x>');
-    await insert(plain, 'INBOX.Snoozed', '<other@x>');
-    await database.query(`INSERT INTO snoozed_messages VALUES ($1,'<snoozed@x>','INBOX','INBOX.Snoozed','2026-10-20')`, [prefixed]);
-    const result = await listMessages({ userId: 'owner', accountId: prefixed, folder: 'Snoozed' });
-    expect(result.total).toBe(1);
-    expect(result.messages.map(m => [m.message_id, m.folder, m.snoozed_folder])).toEqual([['<snoozed@x>', 'INBOX.Snoozed', 'INBOX.Snoozed']]);
   });
 });

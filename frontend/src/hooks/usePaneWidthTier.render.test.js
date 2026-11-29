@@ -70,13 +70,6 @@ test('the pane carries the tier the stylesheets select on, and follows a resize'
   assert.equal(pane.hasAttribute('data-pane-width'), false);
 });
 
-test('outside the Gmail layout the pane is left alone', async () => {
-  width = 383;
-  const root = await mount(false);
-  assert.equal(document.getElementById('pane').hasAttribute('data-pane-width'), false);
-  await act(async () => { root.unmount(); });
-});
-
 test('leaving the Gmail layout takes the tier off and stops watching the pane', async () => {
   width = 383;
   const root = await mount(true);

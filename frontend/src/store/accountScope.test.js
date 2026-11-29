@@ -12,6 +12,7 @@ globalThis.localStorage = {
   removeItem: k => store_.delete(k),
 };
 const { useStore } = await import('./index.js');
+const { labelToken } = await import('../utils/mailboxScope.js');
 globalThis.window = new EventTarget();
 
 const LIVE = { id: 'live', enabled: true };
@@ -78,6 +79,26 @@ test('Gmail selects its sole enabled account outside All Inboxes regardless of l
         assert.equal(localStorage.getItem('mailflow_selected_account'), 'live');
       }
     }
+  } finally {
+    delete globalThis.document;
+    useStore.setState({ layout: 'comfortable' });
+  }
+});
+
+test('leaving Gmail, or disabling the picked account, goes back to All Inboxes', () => {
+  globalThis.document = { documentElement: { setAttribute() {}, style: { setProperty() {} } } };
+  const A = { id: 'gm-a', enabled: true, include_in_unified_inbox: true };
+  const B = { id: 'gm-b', enabled: true, include_in_unified_inbox: true };
+  const get = useStore.getState;
+  const gmail = (extra) => useStore.setState({ layout: 'gmail', accounts: [A, B], selectedAccountId: null, selectedFolder: 'INBOX', ...extra });
+  try {
+    gmail({ selectedFolder: labelToken('Focus') });
+    get().setLayout('comfortable');
+    assert.deepEqual([get().selectedAccountId, get().selectedFolder], [null, 'INBOX']);
+
+    gmail({ selectedAccountId: 'gm-b', selectedFolder: 'Sent Items' });
+    get().setAccounts([A, { ...B, enabled: false }]);
+    assert.deepEqual([get().selectedAccountId, get().selectedFolder], [null, 'INBOX']);
   } finally {
     delete globalThis.document;
     useStore.setState({ layout: 'comfortable' });

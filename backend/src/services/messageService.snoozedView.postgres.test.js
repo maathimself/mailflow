@@ -102,4 +102,15 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('all-accounts Snoozed v
     expect(messages.map(m => m.message_id)).toEqual(['<s1@x>', '<p1@x>']);
     expect(total).toBe(2);
   });
+
+  it('lists only the selected account\'s snoozes at their recorded namespaced path', async () => {
+    const { messages, total } = await listMessages({ userId: 'owner', accountId: prefixed, folder: 'Snoozed' });
+
+    // Not the other account's snoozes, nor the mail filed in INBOX.Snoozed by hand (<filed@x>).
+    expect(messages.map(m => [m.message_id, m.folder, m.snoozed_folder])).toEqual([
+      ['<s1@x>', 'INBOX.Snoozed', 'INBOX.Snoozed'],
+      ['<s2@x>', 'INBOX.Snoozed', 'INBOX.Snoozed'],
+    ]);
+    expect(total).toBe(2);
+  });
 });

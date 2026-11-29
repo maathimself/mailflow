@@ -48,6 +48,9 @@ describe('scope tokens', () => {
     for (const folder of ['INBOX', 'Snoozed', '__scheduled__', '__starred__', '__role:sent__', '__label:Work__', null]) {
       assert.equal(isScopeToken(folder), false, String(folder));
     }
+    for (const token of ['\u0000label:%ZZ', '\u0000label:a//b', '\u0000label:a%2fb', '\u0000label:%']) {
+      assert.equal(parseScopeToken(token), null, JSON.stringify(token));
+    }
   });
 
   it('names a view as the sidebar does', () => {
@@ -77,11 +80,19 @@ describe('roles and targets', () => {
     assert.equal(scopeTokenLabel(parseScopeToken(labelToken(literal)), key => key), 'Focus/Blocked');
   });
 
-  it('prefers a usable mapping over the flagged folder, and falls back when the mapping is gone', () => {
-    assert.equal(roleFolder(B, FOLDERS.b, 'sent').path, 'Sent Items');
+  it('resolves a role by usable mapping, then flag, then the server\'s rule, and never All Mail as Archive', () => {
+    assert.equal(roleFolder(B, FOLDERS.b, 'sent').path, 'Sent Items', 'a usable mapping beats the flagged folder');
     assert.equal(roleFolder(A, FOLDERS.a, 'sent').path, 'Sent');
     assert.equal(roleFolder(B, FOLDERS.b, 'archive').path, 'Archive', 'a mapping to a missing folder is ignored');
     assert.equal(roleFolder(A, FOLDERS.a, 'spam'), null);
+    const ruled = [{ path: 'Junk', spam_rule: true }, { path: 'INBOX.Drafts', drafts_rule: true }, { path: 'Archive', archive_rule: true }];
+    for (const [role, path] of [['spam', 'Junk'], ['drafts', 'INBOX.Drafts'], ['archive', 'Archive']]) {
+      assert.equal(roleFolder(A, ruled, role).path, path, `${role} falls back to the server's rule`);
+    }
+    // The server sets archive_rule on names containing "archive", so an All Mail folder can carry it.
+    const allMail = [{ path: 'All Mail Archive', special_use: '\\All', archive_rule: true }];
+    assert.equal(roleFolder(A, allMail, 'archive'), null);
+    assert.equal(roleFolder({ folder_mappings: { archive: 'All Mail Archive' } }, allMail, 'archive'), null);
   });
 
   it('pairs each All Inboxes account with its own folder, once, leaving out opted-out and disabled accounts', () => {
@@ -95,17 +106,25 @@ describe('roles and targets', () => {
     assert.deepEqual(aggregateTargets(roleToken('sent'), [C], FOLDERS, { includeAll: true }), [['c', 'Sent']]);
     assert.deepEqual(aggregateTargets(roleToken('sent'), [C], FOLDERS), []);
   });
-
-  it('waits for every covered account\'s folders', () => {
-  });
 });
 
 describe('labels', () => {
-  it('excludes INBOX, role folders, special-use folders and MailFlow\'s Snoozed', () => {
+  it('keeps INBOX, role winners, special-use folders and MailFlow\'s Snoozed out of labels', () => {
     const labels = FOLDERS.b.filter(f => isLabelFolder(f, accountRoles(B, FOLDERS.b))).map(f => f.path);
     assert.deepEqual(labels, ['Sent', 'Work', 'Work.Clients']);
     assert.equal(isLabelFolder(FOLDERS.a.find(f => f.path === '[Gmail]/Starred'), accountRoles(A, FOLDERS.a)), false);
     assert.equal(labelKey(FOLDERS.b.find(f => f.path === 'Work.Clients')), 'Work/Clients');
+
+    const ruled = [{ path: 'Junk', spam_rule: true }, { path: 'INBOX.Drafts', drafts_rule: true }, { path: 'Archive', archive_rule: true }];
+    const ruledRoles = accountRoles(A, ruled);
+    assert.deepEqual(ruled.filter(f => isLabelFolder(f, ruledRoles)), [], 'folders that win a role by rule are not labels');
+
+    // The special-use folder wins Trash; the competing rule-flagged one and nested Snoozed stay labels.
+    const competing = [{ path: 'Deleted', special_use: '\\Trash' }, { path: 'Trash', trash_rule: true },
+      { path: 'Projects/Snoozed' }, { path: 'Snoozed' }, { path: 'INBOX.Snoozed', delimiter: '.' }];
+    const roles = accountRoles(A, competing);
+    assert.equal(roles.trash, competing[0]);
+    assert.deepEqual(competing.filter(f => isLabelFolder(f, roles)).map(f => f.path), ['Trash', 'Projects/Snoozed']);
   });
 
   it('merges nested labels across delimiters and drops a container left empty', () => {
@@ -149,34 +168,12 @@ describe('combined counts', () => {
   });
 });
 
+test('an INBOX-prefixed label merges with its plain name, and a real root and INBOX label both stay selectable', () => {
+  const namespaced = { a: [{ path: 'inbox.Work.Clients', delimiter: '.' }], b: [{ path: 'Work/Clients', delimiter: '/' }] };
+  assert.equal(labelKey(namespaced.a[0]), 'Work/Clients');
+  assert.deepEqual(aggregateTargets(labelToken('Work/Clients'), [A, B], namespaced), [['a', 'inbox.Work.Clients'], ['b', 'Work/Clients']]);
+  assert.deepEqual(mergedLabelTree([A, B], namespaced).map(node => node.key), ['Work']);
 
-test('namespaced labels merge and malformed tokens are rejected', () => {
-  const folders = { a: [{ path: 'inbox.Work.Clients', delimiter: '.' }], b: [{ path: 'Work/Clients', delimiter: '/' }] };
-  assert.equal(labelKey(folders.a[0]), 'Work/Clients');
-  assert.deepEqual(aggregateTargets(labelToken('Work/Clients'), [A, B], folders), [['a', 'inbox.Work.Clients'], ['b', 'Work/Clients']]);
-  assert.deepEqual(mergedLabelTree([A, B], folders).map(node => node.key), ['Work']);
-  for (const token of ['\u0000label:%ZZ', '\u0000label:a//b', '\u0000label:a%2fb', '\u0000label:%']) assert.equal(parseScopeToken(token), null);
-});
-
-test('server role rules supply fallback and keep those folders out of labels', () => {
-  const folders = [{ path: 'Junk', spam_rule: true }, { path: 'INBOX.Drafts', drafts_rule: true }, { path: 'Archive', archive_rule: true }, { path: 'All Mail', special_use: '\\All', archive_rule: true }];
-  for (const [role, path] of [['spam', 'Junk'], ['drafts', 'INBOX.Drafts'], ['archive', 'Archive']]) {
-    assert.equal(roleFolder(A, folders, role).path, path);
-    assert.equal(isLabelFolder(folders.find(f => f.path === path), accountRoles(A, folders)), false);
-  }
-  assert.equal(roleFolder(A, [folders[3]], 'archive'), null);
-  assert.equal(roleFolder({ folder_mappings: { archive: 'All Mail' } }, [folders[3]], 'archive'), null);
-});
-
- test('role winners leave competing folders and nested Snoozed accessible', () => {
-  const folders = [{ path: 'Deleted', special_use: '\\Trash' }, { path: 'Trash', trash_rule: true },
-    { path: 'Projects/Snoozed' }, { path: 'Snoozed' }, { path: 'INBOX.Snoozed', delimiter: '.' }];
-  const roles = accountRoles(A, folders);
-  assert.equal(roles.trash, folders[0]);
-  assert.deepEqual(folders.filter(f => isLabelFolder(f, roles)).map(f => f.path), ['Trash', 'Projects/Snoozed']);
-});
-
-test('a real root and INBOX label both remain selectable across accounts', () => {
   const folders = {
     a: [{ path: 'Work', delimiter: '.' }, { path: 'INBOX.Work', delimiter: '.' }],
     b: [{ path: 'Work', delimiter: '/' }],

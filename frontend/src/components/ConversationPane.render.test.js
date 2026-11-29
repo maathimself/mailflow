@@ -1028,24 +1028,8 @@ describe('a conversation another account also received', () => {
     }
   });
 
-  test('Gmail footer replies to the last eligible message of the action account', async () => {
-    const draft = { ...THREAD[2], id: 'draft', message_id: '<draft@x>', date: '2026-01-06', is_draft: true };
-    const trash = { ...THREAD[2], id: 'trash', message_id: '<trash@x>', date: '2026-01-05', in_trash: true };
-    const other = { ...B3, id: 'other', message_id: '<other@x>', date: '2026-01-07' };
-    served['<1@x>'] = [...THREAD, trash, draft, other];
-    try {
-      await React.act(async () => useStore.setState({ layout: 'gmail' }));
-      await open();
-      const reply = document.querySelector('.mail-conversation-replies button');
-      assert.ok(reply);
-      await click(reply);
-      assert.equal(useStore.getState().composeData.inReplyTo, THREAD[2].message_id);
-      assert.equal(useStore.getState().composeData.accountId, 'acct');
-    } finally {
-      delete served['<1@x>'];
-      await React.act(async () => useStore.setState({ layout: 'comfortable', composeData: null }));
-    }
-  });
+  // The Gmail footer's Reply / Reply all / Forward, with the last eligible message (not a draft, not
+  // trashed) of the action account, are in ConversationPane.gmail.render.test.js.
 
   // A conversation row stands for its newest message: a reply that arrives gives the row a new id,
   // and the conversation the reader had open used to close under them.

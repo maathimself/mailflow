@@ -782,14 +782,12 @@ describe('quoted history in the Gmail layout', () => {
     { ...MSG_A, id: 'q1', uid: 21, subject: 'Re: Lunch' },
     { ...MSG_A, id: 'q2', uid: 22, subject: 'Re: Lunch' },
     { ...MSG_A, id: 'q3', uid: 23, subject: 'Fwd: Lunch' },
-    { ...MSG_A, id: 'q4', uid: 24, subject: 'Re: Lunch' },
     { ...MSG_A, id: 'q5', uid: 25, subject: 'WG: Mittag' },
   ];
   const BODIES = {
     q1: { html: REPLY, text: '', attachments: [] },
     q2: { html: '', text: TEXT, attachments: [] },
     q3: { html: REPLY, text: '', attachments: [] },
-    q4: { html: '<div class="gmail_quote"><blockquote>Lunch?</blockquote></div>', text: '', attachments: [] },
     q5: { html: '', text: TEXT, attachments: [] },
   };
   let originalFetch;
@@ -809,7 +807,8 @@ describe('quoted history in the Gmail layout', () => {
     useStore.setState({ layout: 'comfortable' });
   });
 
-  // The store only holds known layouts; setState stands in for the Gmail entry the layout adds.
+  // setState picks the layout directly: setLayout would also save the preference and reconcile the
+  // navigation, which these tests are not about.
   const open = async (id, layout) => {
     await React.act(async () => {
       useStore.setState({ layout });
@@ -822,18 +821,33 @@ describe('quoted history in the Gmail layout', () => {
     .parseFromString(document.querySelector('iframe')?.getAttribute('srcdoc') ?? '', 'text/html');
   const bodyCard = () => [...document.querySelectorAll('.mail-reader-body-card')].find(el => /noon works/.test(el.textContent));
 
-  test('Gmail folds HTML reply history when the experimental div renderer is enabled', async () => {
+  // Gmail shows the sandboxed frame even with the experimental div renderer on (MessagePane's
+  // `divRender = USE_DIV_RENDER && !gmail`): the history is folded in the frame, and no div body
+  // is in the pane's own document. Booleans, not nodes: a failed assertion on a DOM node would make
+  // assert serialize the whole document.
+  test('Gmail keeps the sandboxed frame, and folds in it, when the experimental div renderer is enabled', async () => {
     globalThis.__VITE_ENV__.VITE_EMAIL_DIV_RENDER = 'true';
     try {
       const { default: DivEnabledPane } = await import('./MessagePane.jsx?divRender');
-      await React.act(async () => {
-        useStore.setState({ layout: 'gmail' });
-        useStore.getState().setSelectedMessage('q1');
-        root.render(React.createElement(DivEnabledPane));
-      });
-      await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
-      const details = document.querySelector('details.mf-quoted-history') || frameDoc().querySelector('details.mf-quoted-history');
-      assert.match(details?.textContent ?? '', /Lunch\?[\s\S]*Hungry/);
+      const show = async layout => {
+        await React.act(async () => {
+          useStore.setState({ layout });
+          useStore.getState().setSelectedMessage('q1');
+          root.render(React.createElement(DivEnabledPane, { key: `div-${layout}` }));
+        });
+        await React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
+      };
+      // The flag is in effect: outside Gmail the body is a div in this document, with no frame.
+      await show('comfortable');
+      assert.equal(document.querySelector('[data-mailflow-email]') !== null, true, 'the flag turns the div renderer on');
+      assert.equal(document.querySelector('iframe') === null, true);
+      await show('gmail');
+      assert.equal(document.querySelector('iframe') !== null, true, 'Gmail renders the frame');
+      assert.equal(document.querySelector('[data-mailflow-email]') === null, true, 'no div body');
+      assert.equal(document.querySelector('details.mf-quoted-history') === null, true, 'no fold outside the frame');
+      const details = frameDoc().querySelector('#mf-scale-wrapper details.mf-quoted-history');
+      assert.equal(details !== null, true, 'the history is folded in the frame');
+      assert.equal(/Lunch\?[\s\S]*Hungry/.test(details?.textContent ?? ''), true);
     } finally {
       delete globalThis.__VITE_ENV__.VITE_EMAIL_DIV_RENDER;
     }
@@ -870,13 +884,13 @@ describe('quoted history in the Gmail layout', () => {
     for (const part of card.querySelectorAll(':scope > div')) assert.equal(part.getAttribute('translate'), 'yes');
   });
 
-  test('forwards, also localized, and a body that is only the quote are shown whole', async () => {
+  // What counts as trailing history (forwards, localized ones, a body that is only the quote, ...) is
+  // decided in aiMessageText.js. Here, that each fold gets the message's subject: a forward is shown whole.
+  test('a forward is shown whole, by its subject, in both kinds of body', async () => {
     await open('q3', 'gmail');
-    assert.equal(frameDoc().querySelector('details'), null, 'a forward');
-    await open('q4', 'gmail');
-    assert.equal(frameDoc().querySelector('details'), null, 'nothing but the quote');
+    assert.equal(frameDoc().querySelector('details') === null, true, 'a forward');
     await open('q5', 'gmail');
-    assert.equal(bodyCard().querySelector('details'), null, 'a German forward');
+    assert.equal(bodyCard().querySelector('details') === null, true, 'a German forward');
     assert.match(bodyCard().textContent, /> Lunch\?/);
   });
 
@@ -1361,8 +1375,11 @@ describe('the star button', () => {
       assert.equal(refreshes, 0);
       await serverSays(true);
       assert.equal(refreshes, 1);
+      // Starring it again, which also puts the star back for the next test, refreshes once more.
       await clickStar();
       await serverSays(true);
+      assert.equal(refreshes, 2);
+      assert.equal(starred(), true);
     } finally {
       window.removeEventListener('mailflow:refresh', onRefresh);
       await React.act(async () => useStore.setState({ selectedFolder: 'INBOX' }));

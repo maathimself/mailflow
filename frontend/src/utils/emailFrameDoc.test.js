@@ -80,20 +80,13 @@ describe('foldQuotedHistory', () => {
     assert.equal(unfolded(out), apple);
   });
 
-  test('anything not certainly trailing history is left exactly as sent', () => {
-    for (const [html, subject] of [
-      [REPLY, 'Fwd: Lunch'],
-      [REPLY, 'WG: Mittagessen'],
-      ['<p>FYI</p><div class="gmail_quote">---------- Forwarded message ---------<br>From: Ana<br><blockquote>x</blockquote></div>', 'Lunch'],
-      ['<p>FYI</p><div class="gmail_quote">-------- Пересланное сообщение --------<br>От: Ana<blockquote>x</blockquote></div>', 'Обед'],
-      ['<p>As the saying goes:</p><blockquote>Simplicity is key</blockquote>', 'Re: Lunch'],
-      ['<p>Inline.</p><div class="gmail_quote"><blockquote>Q1?</blockquote></div><p>A1.</p>', 'Re: Lunch'],
-      ['<div class="gmail_quote"><blockquote>Lunch?</blockquote></div>', 'Re: Lunch'],
-      [OUTLOOK, 'FW: Lunch'],
-      [OUTLOOK, 'Lunch plans'],
-      [`<div>${OUTLOOK}</div><p>And one more thing below.</p>`, 'Re: Lunch'],
-      ['<p>Thanks</p><p>From: Ana<br>Sent: Monday<br>Subject: Invoice 42</p><p>Pay by Friday.</p>', 'Re: Lunch'],
-    ]) assert.equal(fold(html, subject), html, `${subject}: ${html}`);
+  // Which histories count as trailing (forwards, localized forwards, a bare quotation, a mid-message
+  // quote, Outlook FW or another mail's header) is trailingQuoteNodes' decision, owned by
+  // aiMessageText.test.js. One case each for what this wrapper hands the finder: the subject and the HTML.
+  test('what the finder leaves alone is left exactly as sent: by its subject, and by its HTML', () => {
+    assert.equal(fold(REPLY, 'Fwd: Lunch'), REPLY);
+    const forwarded = '<p>FYI</p><div class="gmail_quote">---------- Forwarded message ---------<br>From: Ana<br><blockquote>x</blockquote></div>';
+    assert.equal(fold(forwarded, 'Lunch'), forwarded);
   });
 
   test('an unwrapped Outlook reply folds its rule, header and old body in one toggle, and opens to all of it', () => {

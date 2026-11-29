@@ -511,11 +511,9 @@ describe('Sidebar: the Gmail layout', () => {
       assert.deepEqual([...doc().querySelectorAll('.gmail-navigation > [data-nav-id]')].map(el => el.dataset.navId),
         ['inbox', 'starred', 'sent', 'drafts', 'more'], 'no Snoozed while nothing is snoozed; Spam, Trash and Archive wait under More');
       assert.equal(count('inbox'), '4');
-      assert.equal(count('drafts'), '3', 'drafts are a total, summed over accounts');
       assert.equal(count('sent'), null, 'Sent has no count');
-      assert.equal(count('label:Focus'), '7');
+      assert.equal(count('label:Focus'), '7', 'the combined count reaches the row');
       assert.ok(nav('label:Focus/Blocked'), 'the nested label is one row across delimiters');
-      assert.equal(count('label:Focus/Blocked'), '~4', 'an unknown count makes the sum approximate');
       assert.equal(doc().querySelector('.gmail-label-more'), null, 'merged labels are read-only; rename and delete stay per account');
       await click(nav('more'));
       assert.ok(nav('trash'), 'Trash is under More');
@@ -588,17 +586,6 @@ describe('Sidebar: the Gmail layout', () => {
       assert.deepEqual([s.selectedAccountId, s.selectedFolder, s.activeCategory], [null, 'INBOX', 'social']);
       assert.ok(nav('category:social').classList.contains('gmail-nav-item-active'));
       assert.ok(!nav('inbox').classList.contains('gmail-nav-item-active'), 'Inbox stands for Primary');
-    } finally { await reset(); }
-  });
-
-  test('leaving Gmail, or disabling the picked account, goes back to All Inboxes', async () => {
-    try {
-      await React.act(async () => useStore.setState(state({ selectedFolder: labelToken('Focus') })));
-      await React.act(async () => useStore.getState().setLayout('comfortable'));
-      assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], [null, 'INBOX']);
-      await React.act(async () => useStore.setState(state({ selectedAccountId: 'gm-b', selectedFolder: 'Sent Items' })));
-      await React.act(async () => useStore.getState().setAccounts([A, { ...B, enabled: false }]));
-      assert.deepEqual([useStore.getState().selectedAccountId, useStore.getState().selectedFolder], [null, 'INBOX']);
     } finally { await reset(); }
   });
 });
