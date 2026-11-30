@@ -1834,7 +1834,7 @@ export default function ComposeModal() {
     }
   }, [editor, plaintextEmail]);
 
-  const doSaveDraft = async ({ closeAfter = false, silent = false } = {}) => {
+  const doSaveDraft = async ({ closeAfter = false, silent = false, once = false } = {}) => {
     if (scheduledEdit) return false;
     if (unsupportedSenderRef.current) { if (!silent) setError(t('compose.unsupportedDraftFrom', { defaultValue: 'Choose a configured sender before saving or sending this draft.' })); return false; }
     if (composeData?.unresolvedExternalAttachments
@@ -1842,7 +1842,7 @@ export default function ComposeModal() {
       if (!silent) setError(t('compose.draftHasAttachments'));
       return false;
     }
-    const ok = await composeSwitchRef.current.save({ force: !silent, allowUnsupported: true });
+    const ok = await composeSwitchRef.current.save({ force: !silent, allowUnsupported: true, once });
     if (!ok) {
       if (!silent && unsupportedRef.current()) setError(t('compose.draftHasAttachments'));
       return false;
@@ -1906,7 +1906,9 @@ export default function ComposeModal() {
         // Deliberately doSaveDraft rather than handleSaveDraft: the latter raises the
         // attachment dialog, which must never appear unprompted. Attachments are not carried
         // by drafts either way, and preserving the text still beats losing everything.
-        if (await s.doSaveDraft({ silent: true })) lastSaveAtRef.current = Date.now();
+        // One write: what is typed meanwhile waits for the next tick that isAutosaveDue allows,
+        // rather than being saved the moment this save finishes (#810).
+        if (await s.doSaveDraft({ silent: true, once: true })) lastSaveAtRef.current = Date.now();
       } finally {
         autosaveInFlightRef.current = false;
       }
