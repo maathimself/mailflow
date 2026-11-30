@@ -127,10 +127,17 @@ const removedFromView = new Map();
 const listViewOf = state => JSON.stringify([state.selectedAccountId ?? null, state.selectedFolder ?? null,
   String(state.searchQuery || '').trim(), Boolean(state.searchAllFolders), state.activeGtdTab ?? null, Boolean(state.threadedView),
   listOrderFor(state.listSort, state.selectedAccountId, state.selectedFolder), state.listFilter ?? null]);
+// The rows the list showed, as it showed them, by id, until they are put back. A conversation
+// acted on as a whole is put back message by message from the pane's copies, which carry no
+// conversation counts and include the reader's own replies; a list of conversations takes back the
+// row it showed (restoreMessages).
+const removedListedRows = new Map();
 function noteRemoved(state, ids) {
   if (removedFromView.size > 5000) removedFromView.clear();
+  if (removedListedRows.size > 5000) removedListedRows.clear();
   const view = listViewOf(state);
   for (const id of ids) removedFromView.set(id, view);
+  for (const m of state.messages) if (ids.has(m.id)) removedListedRows.set(m.id, m);
 }
 
 export const useStore = create((set, get) => ({
@@ -426,12 +433,25 @@ export const useStore = create((set, get) => ({
   }),
   restoreMessages: (msgs) => set(state => {
     const view = listViewOf(state);
+    const listedRows = new Map();
     const list = (Array.isArray(msgs) ? msgs : [msgs]).filter(m => {
       const from = removedFromView.get(m?.id);
       removedFromView.delete(m?.id);
+      const row = removedListedRows.get(m?.id);
+      removedListedRows.delete(m?.id);
+      if (row && from === view) listedRows.set(m.id, row);
       return from === undefined || from === view;
     });
     if (!list.length) return {};
+    // In a list of conversations, a conversation whose row this list showed takes that row back,
+    // not the newest of its messages: that can be the reader's own reply from Sent, drawn as a
+    // single message in the Inbox while the message the row stood for stayed missing.
+    const threadedList = isThreadedList(state);
+    const listedKeys = new Set([...listedRows.values()].map(row => listRowKey(row, true)));
+    const forList = threadedList && listedRows.size
+      ? list.flatMap(m => (listedRows.has(m.id) ? [listedRows.get(m.id)]
+        : listedKeys.has(listRowKey(m, true)) ? [] : [m]))
+      : list;
     // Back where the server would list it: the folder's order (#528), newest first for search.
     const sort = arr => [...arr].sort((a, b) => new Date(b.date) - new Date(a.date));
     const sortList = arr => [...arr].sort(compareListOrder(listOrderFor(state.listSort, state.selectedAccountId, state.selectedFolder)));
@@ -442,13 +462,13 @@ export const useStore = create((set, get) => ({
     // A list of conversations takes back one row per conversation, and none for a conversation it
     // lists already: a conversation acted on as a whole is put back message by message, and a
     // refresh can have listed it again meanwhile (utils/listRows.js).
-    const missingRows = (held, threaded) => {
+    const missingRows = (held, threaded, from) => {
       const listed = new Set(held.map(m => listRowKey(m, threaded)));
-      return uniqueListRows(missingByIdentity(held, list).filter(m => !listed.has(listRowKey(m, threaded))), threaded);
+      return uniqueListRows(missingByIdentity(held, from).filter(m => !listed.has(listRowKey(m, threaded))), threaded);
     };
-    const missing = missingRows(state.messages, isThreadedList(state));
+    const missing = missingRows(state.messages, threadedList, forList);
     if (missing.length === 0 && !state.searchQuery.trim()) return {};
-    const missingFromSearch = missingRows(state.searchResults, isThreadedList(state, { search: true }));
+    const missingFromSearch = missingRows(state.searchResults, isThreadedList(state, { search: true }), list);
     return {
       messages: missing.length ? sortList([...state.messages, ...missing]) : state.messages,
       searchResults: state.searchQuery.trim() && missingFromSearch.length

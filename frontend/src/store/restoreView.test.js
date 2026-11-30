@@ -138,6 +138,21 @@ test('a list of conversations takes back one row per conversation', () => {
   assert.deepEqual(ids(), ['tb-2', 'o'], 'nothing added beside the row the refresh listed');
 });
 
+test('a list of conversations takes back the row it showed, not the reader\'s newer reply', () => {
+  // Deleted from the pane with every message of the conversation, the reader's reply in Sent
+  // included, then undone: the Inbox showed the reply as a single message and lost the row.
+  const received = { id: 'r-1', account_id: 'a', folder: 'INBOX', thread_id: 'r', date: '2026-11-28T09:00:00Z', is_read: false };
+  const reply = { id: 'r-2', account_id: 'a', folder: 'Sent', thread_id: 'r', date: '2026-11-28T10:00:00Z', is_read: true };
+  const other = { id: 'o', account_id: 'a', folder: 'INBOX', thread_id: 'u', date: '2026-11-22T00:00:00Z' };
+  useStore.setState({ threadedView: true });
+  open('a', 'INBOX', [{ ...received, message_count: 2, unread_count: 1 }, other]);
+  useStore.getState().removeMessage('r-1');
+  useStore.getState().removeMessage('r-2');
+  useStore.getState().restoreMessages([received, reply]);
+  assert.deepEqual(ids(), ['r-1', 'o']);
+  assert.equal(useStore.getState().messages[0].message_count, 2, 'the row as the list showed it');
+});
+
 test('a list of messages takes back every message of a conversation', () => {
   const older = { id: 'f-1', account_id: 'a', folder: 'INBOX', thread_id: 'f', date: '2026-11-20T00:00:00Z' };
   const newer = { id: 'f-2', account_id: 'a', folder: 'INBOX', thread_id: 'f', date: '2026-11-25T00:00:00Z' };
