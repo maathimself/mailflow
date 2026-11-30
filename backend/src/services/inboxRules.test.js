@@ -816,6 +816,11 @@ describe('applyInboxRules — asks the server for the counts of the folders it c
     expect(mockImap.scheduleCountRefresh).not.toHaveBeenCalled();
   });
 
+  it('nothing for mark_read on mail already read, as in a run of the rules over the inbox', async () => {
+    await run([{ type: 'mark_read', value: '' }], [mkMsg({ isRead: true, is_read: true })]);
+    expect(mockImap.scheduleCountRefresh).not.toHaveBeenCalled();
+  });
+
   it('a failed move asks for nothing', async () => {
     query
       .mockResolvedValueOnce({ rows: [mkRule([{ type: 'move', value: 'INBOX/Receipts' }])] })

@@ -308,6 +308,7 @@ export async function applyInboxRules(messages, account, imapManager) {
 
     const executeNonForwardAction = async (action, ruleId, isDest) => {
       try {
+        const wasUnread = !(msg.isRead ?? msg.is_read);
         const acted = await applyAction(
           action,
           msg,
@@ -316,8 +317,10 @@ export async function applyInboxRules(messages, account, imapManager) {
           ruleId,
           resolverCache
         );
-        // Moved, archived, deleted or marked read: the folder it left and the one it is in.
-        if (action.type !== 'star' && action.type !== 'set_category') {
+        // Moved, archived or deleted, or unread mail marked read: the folder it left and the one
+        // it is in. Only a real change, so a run over mail the rules already handled (mail already
+        // read, already moved) asks for no count check; a label's folder is added in apply_label.
+        if (acted === true || (action.type === 'mark_read' && wasUnread)) {
           if (startFolder) countFolders.add(startFolder);
           if (msg.folder) countFolders.add(msg.folder);
         }
