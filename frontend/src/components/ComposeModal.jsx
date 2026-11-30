@@ -1297,11 +1297,15 @@ export default function ComposeModal() {
           });
         }
         if (replyThreadId) {
+          // The open conversation (ConversationPane) refetches on this and shows the reply open.
+          const refreshPane = detail => window.dispatchEvent(new CustomEvent('mailflow:thread_refresh', { detail }));
+          refreshPane({ accountId, sentMessageId: result?.messageId });
           const refreshThread = async () => {
             try {
               const data = await api.getThread(replyThreadId);
               if (data.messages?.length) setThreadMessages(replyThreadId, data.messages);
             } catch { /* best-effort refresh */ }
+            refreshPane({ accountId });
           };
           setTimeout(refreshThread, 3000);
           setTimeout(refreshThread, 10000);

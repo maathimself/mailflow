@@ -88,6 +88,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
   const quickReplyTokenRef = useRef(0);
   // The conversation the cards on screen belong to, set when its fetch lands (the stack's key).
   const [loadedConversation, setLoadedConversation] = useState(null);
+  const [revealId, setRevealId] = useState(null);
   const [aiStatus, setAiStatus] = useState(null);
 
   useEffect(() => {
@@ -161,16 +162,29 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
   useEffect(() => {
     if (!threadId) return undefined;
     let active = true;
+    // A reply just sent to this conversation. Its Sent copy lands some 15 s after Send (undo hold,
+    // delivery), and as a closed card at the bottom of a long conversation it looked like nothing
+    // happened, so it opens and scrolls into view on whichever refresh brings it in.
+    let sent = null;
     const onThreadRefresh = (e) => {
       const evAccountId = e?.detail?.accountId;
       if (accountId && evAccountId && evAccountId !== accountId) return;
+      if (e?.detail?.sentMessageId) sent = { messageId: e.detail.sentMessageId, accountId: evAccountId };
       api.getThread(threadId, folder, unified)
         .then(data => {
           if (!active) return;
+          const fetched = applyDeleteGuard(data?.messages || []);
+          const landed = sent && fetched.find(m => !m.is_draft && m.message_id === sent.messageId
+            && (!sent.accountId || m.account_id === sent.accountId));
           setMessages(prev => {
             if (!prev.length) return prev;
-            return normalizeConversation(applyReadGuard(applyDeleteGuard(data?.messages || []), prev));
+            return normalizeConversation(applyReadGuard(fetched, prev));
           });
+          if (landed) {
+            sent = null;
+            setExpanded(prev => new Set(prev).add(landed.id));
+            setRevealId(landed.id);
+          }
         })
         .catch(() => {});
     };
@@ -260,6 +274,9 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
     const card = stackRef.current?.querySelector(`[data-message-id="${focusedId}"]`);
     card?.scrollIntoView?.({ block: 'nearest' });
   }, [selectedHere, focusedId, messages]);
+  useEffect(() => {
+    if (revealId) stackRef.current?.querySelector(`[data-message-id="${revealId}"]`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [revealId]);
 
   // Swiping on a phone (#229), as in the single-message pane: from the left edge back to the list,
   // and left and right for the next and previous row of the list, which may be a conversation or a

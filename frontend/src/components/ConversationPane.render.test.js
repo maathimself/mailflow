@@ -995,6 +995,32 @@ describe('a conversation another account also received', () => {
     }
   });
 
+  test('a reply sent from here opens and scrolls into view once its Sent copy lands', async () => {
+    await open();
+    const SENT = { ...THREAD[1], id: 'm6', message_id: '<6@x>', thread_id: '<1@x>', date: '2026-01-06T10:00:00Z', snippet: 'sent just now' };
+    const scrolled = [];
+    const realScroll = dom.window.HTMLElement.prototype.scrollIntoView;
+    dom.window.HTMLElement.prototype.scrollIntoView = function () { scrolled.push(this.dataset.messageId); };
+    try {
+      // Delivered, but its Sent copy is not in yet: it opens on whichever later refresh brings it.
+      await React.act(async () => {
+        window.dispatchEvent(new dom.window.CustomEvent('mailflow:thread_refresh', { detail: { accountId: 'acct', sentMessageId: '<6@x>' } }));
+      });
+      await wait(50);
+      assert.ok(!cardIds().includes('m6'));
+      served['<1@x>'] = [...THREAD, B3, SENT];
+      await React.act(async () => {
+        window.dispatchEvent(new dom.window.CustomEvent('mailflow:thread_refresh', { detail: { accountId: 'acct' } }));
+      });
+      await wait(50);
+      assert.deepEqual(openIds(), ['m3', 'm6'], 'the sent reply opens beside the card that was open');
+      assert.ok(scrolled.includes('m6'), 'and is scrolled into view');
+    } finally {
+      dom.window.HTMLElement.prototype.scrollIntoView = realScroll;
+      delete served['<1@x>'];
+    }
+  });
+
   test('opening it marks the row account\'s copy read, not the other account\'s', async () => {
     await open();
     const read = requests.filter(r => r.url.includes('/bulk-read')).flatMap(r => r.body.ids);
@@ -1802,7 +1828,8 @@ describe('inline quick reply', () => {
     let sendPlan = async () => ({ ok: true, status: 200, json: async () => ({ ok: true, messageId: '<sent@x>' }) });
     const calls = [];
     let threadRefreshEvents = 0;
-    const onRefresh = () => { threadRefreshEvents += 1; };
+    let lastRefreshDetail = null;
+    const onRefresh = (e) => { threadRefreshEvents += 1; lastRefreshDetail = e.detail; };
     window.addEventListener('mailflow:thread_refresh', onRefresh);
 
     globalThis.fetch = async (url, opts = {}) => {
@@ -1901,6 +1928,7 @@ describe('inline quick reply', () => {
     assert.ok(sent.headers?.['X-Idempotency-Key'], 'sends idempotency header');
     assert.equal(textarea().value, '', 'successful send clears inline draft');
     assert.ok(threadRefreshEvents >= 1, 'triggers immediate mailflow:thread_refresh');
+    assert.equal(lastRefreshDetail?.sentMessageId, '<sent-2@x>', 'naming the reply, so the pane opens it when it lands');
 
     // Held send shows undo notification and clicking Undo reopens ComposeModal with draft text
     sendPlan = async () => ({
