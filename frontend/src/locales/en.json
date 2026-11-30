@@ -1333,6 +1333,8 @@
     },
     "messageList": {
       "autoOpenReplyDrafts": "Automatically open saved replies when selecting inbox messages",
+      "autosaveDrafts": "Save drafts automatically",
+      "autosaveDraftsDesc": "Save the message to Drafts while writing, at each pause and when switching away. When off, a message is saved only with \"Save draft\" or when another message is started. A browser asks before closing a page with unsaved text, but on a phone or in the MailFlow app, an unsaved message can be lost.",
       "title": "Message List",
       "senderFavicons": "Sender favicons",
       "senderFaviconsDesc": "Show website icons for senders without a contact photo. Only the sender's domain, never their full email address, is sent to Twenty Icons.",

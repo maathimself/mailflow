@@ -1333,6 +1333,8 @@
     },
     "messageList": {
       "autoOpenReplyDrafts": "Ouvrir automatiquement les réponses enregistrées à la sélection d’un message reçu",
+      "autosaveDrafts": "Enregistrer automatiquement les brouillons",
+      "autosaveDraftsDesc": "Enregistrer le message dans les Brouillons pendant la rédaction, à chaque pause et en passant à autre chose. Désactivé, un message n’est enregistré qu’avec « Enregistrer le brouillon » ou au début d’un autre message. Un navigateur demande confirmation avant de fermer une page contenant du texte non enregistré, mais sur un téléphone ou dans l’app MailFlow, un message non enregistré peut être perdu.",
       "title": "Liste des messages",
       "senderFavicons": "Favicons des expéditeurs",
       "senderFaviconsDesc": "Afficher les icônes de site web pour les expéditeurs sans photo de contact. Seul le domaine de l'expéditeur, jamais son adresse e-mail complète, est envoyé à Twenty Icons.",

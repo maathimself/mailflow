@@ -1333,6 +1333,8 @@
     },
     "messageList": {
       "autoOpenReplyDrafts": "选择收件箱邮件时自动打开已保存的回复",
+      "autosaveDrafts": "自动保存草稿",
+      "autosaveDraftsDesc": "撰写时，在每次停顿和切换到其他内容时将邮件保存到草稿。关闭后，只有点击“保存草稿”或开始撰写另一封邮件时才会保存。浏览器会在关闭含有未保存文字的页面前询问，但在手机或 MailFlow 应用中，未保存的邮件可能会丢失。",
       "title": "邮件列表",
       "senderFavicons": "发件人网站图标",
       "senderFaviconsDesc": "为没有联系人照片的发件人显示网站图标。只会将发件人的域名发送到 Twenty Icons，绝不会发送完整的电子邮件地址。",

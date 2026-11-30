@@ -1349,6 +1349,8 @@
     },
     "messageList": {
       "autoOpenReplyDrafts": "Automatycznie otwieraj zapisane odpowiedzi po wybraniu wiadomości w skrzynce odbiorczej",
+      "autosaveDrafts": "Automatycznie zapisuj wersje robocze",
+      "autosaveDraftsDesc": "Podczas pisania zapisuj wiadomość w wersjach roboczych przy każdej przerwie i po przełączeniu się gdzie indziej. Po wyłączeniu wiadomość jest zapisywana tylko przyciskiem „Zapisz wersję roboczą” lub po rozpoczęciu innej wiadomości. Przeglądarka pyta przed zamknięciem strony z niezapisanym tekstem, ale na telefonie lub w aplikacji MailFlow niezapisana wiadomość może zostać utracona.",
       "title": "Lista wiadomości",
       "senderFavicons": "Ikony witryn nadawców",
       "senderFaviconsDesc": "Pokazuj ikony witryn nadawców bez zdjęcia kontaktu. Do pobrania ikony wysyłana jest tylko domena nadawcy, nigdy jego pełny adres e-mail.",

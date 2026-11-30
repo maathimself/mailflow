@@ -1333,6 +1333,8 @@
     },
     "messageList": {
       "autoOpenReplyDrafts": "Abrir automáticamente las respuestas guardadas al seleccionar mensajes de la bandeja de entrada",
+      "autosaveDrafts": "Guardar borradores automáticamente",
+      "autosaveDraftsDesc": "Guarda el mensaje en Borradores mientras se escribe, en cada pausa y al cambiar a otra cosa. Si está desactivado, un mensaje solo se guarda con «Guardar borrador» o al empezar otro mensaje. Un navegador pregunta antes de cerrar una página con texto sin guardar, pero en un teléfono o en la app de MailFlow un mensaje sin guardar puede perderse.",
       "title": "Lista de mensajes",
       "senderFavicons": "Favicons de remitentes",
       "senderFaviconsDesc": "Mostrar iconos de sitios web para los remitentes sin foto de contacto. Solo se envía a Twenty Icons el dominio del remitente, nunca su dirección de correo completa.",

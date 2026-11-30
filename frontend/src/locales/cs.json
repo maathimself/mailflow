@@ -1669,6 +1669,8 @@
     },
     "messageList": {
       "autoOpenReplyDrafts": "Automaticky otevírat uložené odpovědi při výběru zpráv v doručené poště",
+      "autosaveDrafts": "Automaticky ukládat koncepty",
+      "autosaveDraftsDesc": "Při psaní ukládat zprávu do konceptů při každé pauze a při přepnutí jinam. Když je vypnuto, zpráva se uloží jen tlačítkem „Uložit koncept“ nebo při zahájení jiné zprávy. Prohlížeč se před zavřením stránky s neuloženým textem zeptá, ale v telefonu nebo v aplikaci MailFlow se neuložená zpráva může ztratit.",
       "title": "Seznam zpráv",
       "senderFavicons": "Ikony webů odesílatelů",
       "senderFaviconsDesc": "Zobrazovat ikony webů u odesílatelů bez fotografie kontaktu. Službě Twenty Icons se odesílá pouze doména odesílatele, nikdy celá e-mailová adresa.",

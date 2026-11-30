@@ -1333,6 +1333,8 @@
     },
     "messageList": {
       "autoOpenReplyDrafts": "Abrir automaticamente as respostas salvas ao selecionar mensagens na caixa de entrada",
+      "autosaveDrafts": "Salvar rascunhos automaticamente",
+      "autosaveDraftsDesc": "Salva a mensagem em Rascunhos durante a escrita, a cada pausa e ao mudar para outra coisa. Desativado, uma mensagem só é salva com “Salvar rascunho” ou ao começar outra mensagem. Um navegador pergunta antes de fechar uma página com texto não salvo, mas em um celular ou no app MailFlow uma mensagem não salva pode ser perdida.",
       "title": "Lista de mensagens",
       "senderFavicons": "Favicons dos remetentes",
       "senderFaviconsDesc": "Mostrar ícones de sites para remetentes sem foto de contato. Apenas o domínio do remetente, nunca o endereço de e-mail completo, é enviado ao Twenty Icons.",

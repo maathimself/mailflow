@@ -1333,6 +1333,8 @@
     },
     "messageList": {
       "autoOpenReplyDrafts": "Apri automaticamente le risposte salvate quando selezioni i messaggi in arrivo",
+      "autosaveDrafts": "Salva automaticamente le bozze",
+      "autosaveDraftsDesc": "Salva il messaggio nelle Bozze durante la scrittura, a ogni pausa e quando si passa ad altro. Se disattivato, un messaggio viene salvato solo con «Salva bozza» o quando si inizia un altro messaggio. Un browser chiede conferma prima di chiudere una pagina con testo non salvato, ma su un telefono o nell'app MailFlow un messaggio non salvato può andare perso.",
       "title": "Elenco messaggi",
       "senderFavicons": "Favicon dei mittenti",
       "senderFaviconsDesc": "Mostra le icone dei siti web per i mittenti senza foto del contatto. A Twenty Icons viene inviato solo il dominio del mittente, mai l'indirizzo email completo.",

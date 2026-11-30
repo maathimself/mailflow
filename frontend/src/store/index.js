@@ -187,7 +187,7 @@ export const useStore = create((set, get) => ({
         enabledPlugins: [], autoLockMinutes: 0, sessionDays: 0, blockRemoteImages: true,
         imageWhitelist: { addresses: [], domains: [] }, shortcuts: {}, aiActions: null,
         hiddenFolders: {}, categorizationEnabled: false, gtdPetSlug: null,
-        autoOpenReplyDrafts: false, afterRemove: 'next', darkEmailBodies: true,
+        autoOpenReplyDrafts: false, afterRemove: 'next', darkEmailBodies: true, autosaveDrafts: true,
         // Folder shortcuts name the previous user's accounts and folders. Left in place, the
         // next user's first favorite saved them into that user's own preferences.
         favoriteFolders: [], recentFolders: [], defaultSender: '', listSort: {},
@@ -970,6 +970,16 @@ export const useStore = create((set, get) => ({
     schedulePrefSave({ darkEmailBodies: Boolean(value) });
   },
 
+  // Save drafts while writing: on a pause, about every 30s of steady typing, and when the tab is hidden
+  // (ComposeModal). On by default. Off, a draft is saved only when the user asks: Save draft,
+  // saving on close, or starting another message while this one is open (#810).
+  autosaveDrafts: localStorage.getItem('mailflow_autosave_drafts') !== 'false',
+  setAutosaveDrafts: (value) => {
+    localStorage.setItem('mailflow_autosave_drafts', String(Boolean(value)));
+    set({ autosaveDrafts: Boolean(value) });
+    schedulePrefSave({ autosaveDrafts: Boolean(value) });
+  },
+
   markReadBehavior: localStorage.getItem('mailflow_mark_read_behavior') || 'immediate',
   setMarkReadBehavior: (val) => {
     localStorage.setItem('mailflow_mark_read_behavior', val);
@@ -1569,6 +1579,10 @@ export const useStore = create((set, get) => ({
       if (typeof prefs.darkEmailBodies === 'boolean') {
         localStorage.setItem('mailflow_dark_email_bodies', String(prefs.darkEmailBodies));
         set({ darkEmailBodies: prefs.darkEmailBodies });
+      }
+      if (typeof prefs.autosaveDrafts === 'boolean') {
+        localStorage.setItem('mailflow_autosave_drafts', String(prefs.autosaveDrafts));
+        set({ autosaveDrafts: prefs.autosaveDrafts });
       }
       if (['next', 'previous', 'list'].includes(prefs.afterRemove)) {
         localStorage.setItem('mailflow_after_remove', prefs.afterRemove);

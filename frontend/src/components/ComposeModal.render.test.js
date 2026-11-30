@@ -136,6 +136,45 @@ describe('reopening a draft saved by another client', () => {
   });
 });
 
+// #810: autosave can be turned off. The timer and the tab-hidden save share one path, so the tab
+// asks for both. Save draft still saves, and turning it back on applies to the open message.
+describe('with autosave turned off', () => {
+  let close;
+  before(async () => {
+    useStore.setState({ autosaveDrafts: false });
+    close = await openDraft({ plaintextEmail: false, body: GMAIL_DRAFT });
+  });
+  after(async () => { await close(); useStore.setState({ autosaveDrafts: true }); });
+
+  test('an edit is not saved when the tab is hidden', async () => {
+    const editor = document.querySelector('.ProseMirror').editor;
+    await React.act(async () => { editor.commands.insertContent(' Not yet.'); });
+    await hideTab();
+    assert.equal(saved.length, 0);
+  });
+
+  test('Save draft still saves', async () => {
+    const button = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'compose.saveDraft');
+    assert.ok(button, 'the Save draft button is shown');
+    await React.act(async () => { button.click(); });
+    await React.act(async () => {});
+    assert.equal(saved.length, 1);
+    assert.match(saved[0].body, /Not yet\./);
+  });
+
+  test('turned back on, the open message saves its next edit', async () => {
+    saved.length = 0;
+    const editor = document.querySelector('.ProseMirror').editor;
+    await React.act(async () => { editor.commands.insertContent(' Now.'); });
+    await hideTab();
+    assert.equal(saved.length, 0, 'precondition: still off');
+    await React.act(async () => { useStore.setState({ autosaveDrafts: true }); });
+    await hideTab();
+    assert.equal(saved.length, 1);
+    assert.match(saved[0].body, /Now\./);
+  });
+});
+
 describe('reopening a draft in plain-text mode', () => {
   // The editor still mounts in plain-text mode, but the dirty check compares the textarea, so
   // its baseline has to stay the raw body.

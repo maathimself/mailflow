@@ -1890,6 +1890,9 @@ export default function ComposeModal() {
   // drift apart between the two triggers.
   const runAutosave = useCallback(async () => {
     try {
+      // Turned off in Settings (#810): read at each trigger, so the change reaches a message
+      // already open. Save draft, saving on close and a switch to another message still save.
+      if (!useStore.getState().autosaveDrafts) return;
       const s = autosaveRef.current;
       if (!s) return;
       const ok = shouldAutosave({
