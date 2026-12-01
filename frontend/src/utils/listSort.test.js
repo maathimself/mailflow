@@ -87,3 +87,10 @@ test('unread first applies only to Gmail Inbox and sorts conversations before st
   assert.equal(unreadOf(rows[1]), true);
   assert.deepEqual(rows.sort(compareListOrder({ ...order, starredFirst: true })).map(r => r.id), ['thread', 'read']);
 });
+
+test('unread first follows PostgreSQL null date ordering', () => {
+  const items = [{ id: 'dated', date: '2026-01-01', from_name: 'a' }, { id: 'null', date: null, from_name: 'a' }];
+  for (const [sort, dir, expected] of [['date', 'desc', ['null', 'dated']], ['date', 'asc', ['dated', 'null']], ['from', 'asc', ['null', 'dated']]]) {
+    assert.deepEqual([...items].sort(compareListOrder({ sort, dir, unreadFirst: true })).map(m => m.id), expected);
+  }
+});

@@ -80,6 +80,10 @@ const starredOf = m => Boolean(m.is_starred || m.others_starred);
 // Rows with nothing to sort on go last; ties fall back to newest first.
 export function compareListOrder(order = DEFAULT_LIST_ORDER, openUnreadId = null) {
   const sign = order.dir === 'asc' ? 1 : -1;
+  const compareDate = (a, b, direction) => {
+    if (order.unreadFirst && (a.date == null) !== (b.date == null)) return a.date == null ? direction : -direction;
+    return direction * (time(a) - time(b));
+  };
   const keyOf = order.sort === 'from' ? senderKey : order.sort === 'subject' ? m => subjectKey(m.subject) : null;
   return (a, b) => {
     if (order.unreadFirst) {
@@ -94,8 +98,8 @@ export function compareListOrder(order = DEFAULT_LIST_ORDER, openUnreadId = null
         if (!kb) return -1;
         return sign * (ka < kb ? -1 : 1);
       }
-      return time(b) - time(a);
+      return compareDate(a, b, -1);
     }
-    return sign * (time(a) - time(b));
+    return compareDate(a, b, sign);
   };
 }

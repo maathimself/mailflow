@@ -205,6 +205,7 @@ router.get('/messages', async (req, res) => {
   if (!isValidFolderName(folder)) return res.status(400).json({ error: 'Invalid folder name' });
   if (sort !== undefined && !LIST_SORTS.includes(sort)) return res.status(400).json({ error: 'Invalid sort' });
   if (dir !== undefined && !LIST_SORT_DIRS.includes(dir)) return res.status(400).json({ error: 'Invalid sort direction' });
+  if (unreadFirst !== undefined && unreadFirst !== 'true' && unreadFirst !== 'false') return res.status(400).json({ error: 'Invalid unreadFirst' });
 
   // Validate category param — only allow known values to prevent SQL injection via the
   // WHERE clause in listMessages (even though it uses parameterised queries, belt-and-suspenders).
