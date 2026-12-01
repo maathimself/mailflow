@@ -1364,7 +1364,7 @@
       "autosaveDraftsDesc": "Salva a mensagem em Rascunhos durante a escrita, a cada pausa e ao mudar para outra coisa. Desativado, uma mensagem só é salva com “Salvar rascunho” ou ao começar outra mensagem. Um navegador pergunta antes de fechar uma página com texto não salvo, mas em um celular ou no app MailFlow uma mensagem não salva pode ser perdida.",
       "title": "Lista de mensagens",
       "senderFavicons": "Favicons dos remetentes",
-      "senderFaviconsDesc": "Mostrar ícones de sites para remetentes sem foto de contato. Apenas o domínio do remetente, nunca o endereço de e-mail completo, é enviado ao Twenty Icons.",
+      "senderFaviconsDesc": "Mostrar ícones de sites para remetentes sem foto de contato. Apenas o domínio do remetente, nunca o endereço de e-mail completo, é enviado ao Twenty Icons. Para e-mails cujo domínio do remetente passa no DMARC, o servidor do MailFlow também consulta em segundo plano o registro BIMI do domínio e baixa o logotipo da URL que ele publica.",
       "senderFaviconsSaveError": "Não foi possível salvar a configuração de favicons dos remetentes.",
       "scrollingMode": "Modo de rolagem",
       "infiniteScroll": "Rolagem infinita",
