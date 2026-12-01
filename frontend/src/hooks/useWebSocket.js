@@ -4,7 +4,7 @@ import { useStore } from '../store/index.js';
 import { api } from '../utils/api.js';
 import { installCapacitorNativeBridge } from '../utils/capacitorNativeBridge.js';
 import { playNotificationSound } from '../utils/notificationSounds.js';
-import { accountAffectsUnifiedInbox } from '../utils/unifiedInbox.js';
+import { accountAffectsUnifiedInbox, readChangeAffectsInbox } from '../utils/unifiedInbox.js';
 import { dispatchPluginWsMessage, dispatchPluginReconnect } from '../plugins/events.js';
 import { recordDiagEvent } from '../utils/diagEvents.js';
 import { scheduledFeed } from '../utils/scheduledFeed.js';
@@ -388,18 +388,8 @@ export function useWebSocket() {
           const unreadFirst = effectiveListOrder(state.listSort, state.selectedAccountId, state.selectedFolder, state.layout).unreadFirst;
           // Older events may lack scope; refresh conservatively when it is unknown. Current
           // bulk events include every changed sibling, including off-page Inbox rows.
-          const affectsInbox = c => {
-            if (typeof c?.is_read !== 'boolean') return false;
-            const accountId = c.accountId ?? data.accountId;
-            const folder = c.folder ?? data.folder;
-            if (folder != null && folder !== 'INBOX') return false;
-            if (accountId == null) return true;
-            if (state.selectedAccountId != null) return accountId === state.selectedAccountId;
-            const known = state.accounts.some(account => account.id === accountId);
-            return !known || accountAffectsUnifiedInbox(state.accounts, accountId);
-          };
           if ((state.selectedFolder === STARRED_VIEW && changes.some(c => typeof c?.is_starred === 'boolean'))
-            || (unreadFirst && changes.some(affectsInbox))) {
+            || (unreadFirst && changes.some(c => readChangeAffectsInbox(c, state, data)))) {
             window.dispatchEvent(new CustomEvent('mailflow:refresh'));
           }
           clearTimeout(flagCountRefreshTimer);

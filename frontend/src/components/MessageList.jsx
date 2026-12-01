@@ -9,7 +9,7 @@ import { api } from '../utils/api.js';
 import { LAYOUTS, normalizeLayout } from '../layouts.js';
 import { senderColor } from '../themes.js';
 import { useMobile } from '../hooks/useMobile.js';
-import { isAccountInUnifiedInbox } from '../utils/unifiedInbox.js';
+import { isAccountInUnifiedInbox, readChangeAffectsInbox } from '../utils/unifiedInbox.js';
 import { shouldSyncFolder, folderSyncKey } from '../utils/folderSync.js';
 import { resolveThreadMessages } from '../utils/threadActions.js';
 import { keepDraftsApart } from '../utils/conversationActions.js';
@@ -720,7 +720,16 @@ function MailboxList({ searchTarget }) {
         }
       }
     };
-    const onReadCommitted = () => { if (listOrder.unreadFirst) handler(); };
+    const onReadCommitted = (event) => {
+      if (!listOrder.unreadFirst) return;
+      const { changes, updated } = event.detail || {};
+      // Missing or incomplete scope from an older server must not skip a needed refill.
+      const scoped = Array.isArray(changes) && changes.length > 0
+        && changes.every(c => c && c.id && typeof c.is_read === 'boolean')
+        && Array.isArray(updated) && updated.length > 0
+        && updated.every(id => changes.some(c => c.id === id));
+      if (!scoped || changes.some(c => readChangeAffectsInbox(c, useStore.getState()))) handler();
+    };
     window.addEventListener('mailflow:refresh', handler);
     window.addEventListener('mailflow:read-committed', onReadCommitted);
     return () => {

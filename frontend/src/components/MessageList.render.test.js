@@ -88,6 +88,7 @@ const { createRoot } = await import('react-dom/client');
 const { useStore } = await import('../store/index.js');
 const { shortcutBus } = await import('../utils/shortcutBus.js');
 const { applyMarkRead } = await import('../utils/markRead.js');
+const { api } = await import('../utils/api.js');
 const { resolveConversationSelection } = await import('../utils/conversation.js');
 const { openAdjacentRow } = await import('../utils/listSelection.js');
 const MessageList = (await import('./MessageList.jsx')).default;
@@ -2131,6 +2132,37 @@ describe('Gmail mailbox views across accounts', () => {
   });
 });
 
+test('bulk read refreshes unread Inbox only when changed scope can affect it', async () => {
+  const plain = globalThis.fetch;
+  const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort };
+  let changes;
+  const listCalls = () => CALLS.filter(c => c.method === 'GET' && c.path.includes('/mail/messages?'));
+  globalThis.fetch = async (url, opts = {}) => {
+    if (String(url).includes('/bulk-read')) return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ updated: ['outside'], changes }), text: async () => '' };
+    return plain(url, opts);
+  };
+  try {
+    useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } } });
+    await mount({ rows: [MESSAGE], threadedView: false });
+    CALLS = [];
+    changes = [{ id: 'outside', accountId: 'acct-2', folder: 'INBOX', is_read: true }, { id: 'other', accountId: 'acct-1', folder: 'Sent', is_read: true }];
+    await React.act(async () => { await api.bulkRead(['outside'], true); });
+    assert.equal(listCalls().length, 0, 'unrelated account and folder do not reload');
+    changes = [{ id: 'outside', accountId: 'acct-1', folder: 'Watch', is_read: true }, { id: 'sibling', accountId: 'acct-1', folder: 'INBOX', is_read: true }];
+    await React.act(async () => { await api.bulkRead(['outside'], true); });
+    assert.equal(listCalls().length, 1, 'a changed Inbox sibling reloads');
+    changes = undefined;
+    await React.act(async () => { await api.bulkRead(['outside'], true); });
+    assert.equal(listCalls().length, 2, 'missing scope reloads conservatively');
+    changes = [{ id: 'outside', is_read: true }];
+    await React.act(async () => { await api.bulkRead(['outside'], true); });
+    assert.equal(listCalls().length, 3, 'missing row metadata reloads conservatively');
+  } finally {
+    globalThis.fetch = plain;
+    await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });
+  }
+});
+
 test('unread first refills the window before loading more after marking a row read', async () => {
   const plain = globalThis.fetch;
   const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, pageSize: useStore.getState().pageSize, scrollMode: useStore.getState().scrollMode, hoverQuickActions: useStore.getState().hoverQuickActions, hoverActionSet: useStore.getState().hoverActionSet };
@@ -2146,7 +2178,7 @@ test('unread first refills the window before loading more after marking a row re
     if (path.includes('/bulk-read')) {
       const { ids, read } = JSON.parse(opts.body);
       rows = rows.map(row => ids.includes(row.id) ? { ...row, is_read: read } : row);
-      return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, updated: ids }), text: async () => '' };
+      return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, updated: ids, changes: ids.map(id => ({ id, accountId: 'acct-1', folder: 'INBOX', is_read: read })) }), text: async () => '' };
     }
     return plain(url, opts);
   };

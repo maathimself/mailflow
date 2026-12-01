@@ -432,7 +432,7 @@ export const api = {
     const result = await request('POST', '/mail/messages/bulk-read', { ids: list, read });
     // Old servers may omit updated; only a known empty result proves no row changed.
     if (!Array.isArray(result?.updated) || result.updated.length) {
-      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('mailflow:read-committed'));
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('mailflow:read-committed', { detail: result }));
     }
     return result;
   }, { since }),
