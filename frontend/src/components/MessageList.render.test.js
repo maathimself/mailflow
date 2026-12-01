@@ -9,7 +9,7 @@
 // hook transforms .jsx with sucrase, and react-i18next is stubbed because the component only
 // needs t() to return something.
 
-import { test, describe } from 'node:test';
+import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -90,7 +90,7 @@ const { shortcutBus } = await import('../utils/shortcutBus.js');
 const { applyMarkRead } = await import('../utils/markRead.js');
 const { api } = await import('../utils/api.js');
 const { resolveConversationSelection } = await import('../utils/conversation.js');
-const { openAdjacentRow } = await import('../utils/listSelection.js');
+const { openAdjacentRow, adjacentRow, advanceSelectionAfterRemoval } = await import('../utils/listSelection.js');
 const MessageList = (await import('./MessageList.jsx')).default;
 
 const ACCOUNT = { id: 'acct-1', email_address: 'a@example.com', name: 'A', color: '#6366f1', include_in_unified_inbox: true };
@@ -2432,6 +2432,91 @@ test('a queued unread refill carries refresh claims across search', async () => 
     await React.act(async () => { await new Promise(r => setTimeout(r, 150)); });
     assert.equal(done, true);
     assert.equal(listCalls, 2);
+  } finally {
+    globalThis.fetch = plain;
+    await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });
+  }
+});
+
+describe('MessageList — the shared selection owner follows the rendered Unread first order', () => {
+  const rowOf = (id, date, is_read) => ({ ...MESSAGE, id, message_id: `<${id}@example.com>`, subject: id, date, is_read });
+  const shown = () => [...container.querySelectorAll('[data-msgid]')].map(el => el.dataset.msgid);
+  async function mountReadMoved(selected) {
+    useStore.setState({ layout: 'gmail', selectedMessageId: null, markReadBehavior: 'manual', pageSize: 50, scrollMode: 'infinite', afterRemove: 'next', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } } });
+    await mount({ rows: [rowOf('ord-a', '2026-01-03', false), rowOf('ord-b', '2026-01-02', false), rowOf('ord-c', '2026-01-01', true)], threadedView: false });
+    await React.act(async () => { useStore.setState({ markReadBehavior: 'manual', selectedMessageId: selected }); });
+    await React.act(async () => useStore.getState().updateMessage('ord-a', { is_read: true }));
+    // The store keeps a, b, c; the list shows b, then a at the top of Everything else, then c.
+    assert.deepEqual(shown(), ['ord-b', 'ord-a', 'ord-c']);
+  }
+  const old = () => { const st = useStore.getState(); return { layout: st.layout, listSort: st.listSort, selectedMessageId: st.selectedMessageId, markReadBehavior: st.markReadBehavior, pageSize: st.pageSize, scrollMode: st.scrollMode, afterRemove: st.afterRemove }; };
+  let saved;
+  beforeEach(() => { saved = old(); });
+  const cleanup = async () => { await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(saved); }); };
+
+  test('removing the open row opens the next row as shown, not as stored', async () => {
+    try {
+      await mountReadMoved('ord-b');
+      await React.act(async () => { advanceSelectionAfterRemoval('ord-b'); });
+      assert.equal(useStore.getState().selectedMessageId, 'ord-a');
+    } finally { await cleanup(); }
+  });
+
+  test('a phone swipe from the open row goes to the row shown after it', async () => {
+    try {
+      await mountReadMoved('ord-b');
+      assert.equal(adjacentRow('next')?.id, 'ord-a');
+      assert.equal(adjacentRow('prev'), null);
+    } finally { await cleanup(); }
+  });
+
+  test('j still continues through the open row\'s old neighbors', async () => {
+    try {
+      await mountReadMoved('ord-a');
+      await React.act(async () => { shortcutBus.emit('nextMessage'); });
+      assert.equal(useStore.getState().selectedMessageId, 'ord-b');
+    } finally { await cleanup(); }
+  });
+});
+
+test('a failed paginated read refresh warns, then retries the current page and succeeds', async () => {
+  const plain = globalThis.fetch;
+  const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, pageSize: useStore.getState().pageSize, scrollMode: useStore.getState().scrollMode };
+  let fail = false;
+  const offsets = [];
+  const rows = ['pg-x', 'pg-y', 'pg-z', 'pg-u', 'pg-v'].map(id => ({ ...MESSAGE, id, message_id: `<${id}@example.com>`, subject: id }));
+  globalThis.fetch = async (url, opts = {}) => {
+    const path = String(url);
+    if (!path.includes('/mail/messages?')) return plain(url, opts);
+    const p = new URL(path, 'https://mail.example.invalid').searchParams;
+    const offset = Number(p.get('offset'));
+    offsets.push(offset);
+    if (fail) throw new Error('offline');
+    const body = { messages: rows.slice(offset, offset + Number(p.get('limit'))), total: rows.length };
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => body, text: async () => '' };
+  };
+  const readCommitted = () => window.dispatchEvent(new CustomEvent('mailflow:read-committed', { detail: { updated: ['pg-x'], changes: [{ id: 'pg-x', accountId: 'acct-1', folder: 'INBOX', is_read: true }] } }));
+  try {
+    useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } }, pageSize: 2, scrollMode: 'paginated', selectedMessageId: null });
+    await mount({ rows, threadedView: false });
+    const next = [...container.querySelectorAll('button')].find(b => b.textContent.includes('messageList.nextPage'));
+    await React.act(async () => { next.click(); await new Promise(r => setTimeout(r, 50)); });
+    assert.equal(offsets.at(-1), 2, 'page 2 is on screen');
+    fail = true;
+    await React.act(async () => { readCommitted(); await new Promise(r => setTimeout(r, 100)); });
+    assert.ok(container.querySelector('[role="alert"]'), 'the failed reload says so');
+    const pager = () => [...container.querySelectorAll('button')].filter(b => /messageList\.(prev|next)Page/.test(b.textContent));
+    assert.deepEqual(pager().map(b => b.disabled), [true, true], 'Prev and Next wait for the retry');
+    assert.ok(container.textContent.includes('messageList.pageOf'), 'the page number stays');
+    fail = false;
+    const retry = [...container.querySelectorAll('button')].find(b => b.textContent === 'common.retry');
+    assert.ok(retry, 'and offers a retry');
+    await React.act(async () => { retry.click(); await new Promise(r => setTimeout(r, 100)); });
+    assert.equal(offsets.at(-1), 2, 'the retry asks for the same numbered page');
+    assert.equal(container.querySelector('[role="alert"]'), null, 'and the warning clears once it lands');
+    assert.deepEqual(pager().map(b => b.disabled), [false, false], 'Prev and Next work again');
+    await React.act(async () => { pager()[0].click(); await new Promise(r => setTimeout(r, 50)); });
+    assert.equal(offsets.at(-1), 0, 'Prev goes to page 1');
   } finally {
     globalThis.fetch = plain;
     await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });

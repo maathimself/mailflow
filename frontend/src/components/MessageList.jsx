@@ -680,10 +680,8 @@ function MailboxList({ searchTarget }) {
             : fetchListWindow(fetchPage, win)),
           (data) => {
             if (disposed || (readRefill && version !== readVersion)) return;
-            if (readRefill || orderedRefillRef.current) {
-              orderedRefillRef.current = false;
-              setRefillFailed(false);
-            }
+            if (readRefill || orderedRefillRef.current) orderedRefillRef.current = false;
+            setRefillFailed(false);
             setMessagesTotal(data.total);
             // If the unread filter is on and the currently open message was just marked
             // read, the server won't return it — preserve it so the user can keep reading.
@@ -729,7 +727,7 @@ function MailboxList({ searchTarget }) {
     const scheduleReadRefill = () => {
       if (listHeld) return;
       if (useStore.getState().scrollMode === 'paginated') {
-        if (searchQuery.trim()) trailingRefreshRef.current.request(true); else run();
+        if (searchQuery.trim()) trailingRefreshRef.current.request(true); else { readVersion += 1; run(true); }
         return;
       }
       readVersion += 1;
@@ -1714,6 +1712,7 @@ function MailboxList({ searchTarget }) {
   })();
   // Keep scRef in sync so scheduleDelete can read displayMessages without a stale closure
   scRef.current.displayMessages = displayMessages;
+  scRef.current.sectionsEnabled = sectionsEnabled;
   scRef.current.navigationMessages = navigationMessages;
   // Same reason for the drag source: dragstart is synchronous and handleRowDragStart is
   // registered once ([] deps), so it reads the thread predicate and the fetch context from
@@ -2905,7 +2904,7 @@ function MailboxList({ searchTarget }) {
     if (isDraftsFolder) { selectListedMessage(useStore, row.id); return; }
     handleSelect(row);
   };
-  useEffect(() => registerRowOpener(row => rowOpenerRef.current?.(row)), []);
+  useEffect(() => registerRowOpener(row => rowOpenerRef.current?.(row), () => (scRef.current.sectionsEnabled ? scRef.current.displayMessages : null)), []);
 
   // Mark a message read when it is opened, honoring the manual/delay/instant setting.
   // Shared by the main-pane selection (handleSelect) and the detached-window open
@@ -4597,7 +4596,7 @@ function MailboxList({ searchTarget }) {
         {/* List footer. Search results have no page numbers, so they load more in either scroll
             mode; paginated search used to stop at its first page with no way on. The folder
             list's Load more is infinite scroll only. */}
-        {(scrollMode === 'infinite' || !!searchQuery.trim()) && (<>
+        {(scrollMode === 'infinite' || !!searchQuery.trim() || refillFailed) && (<>
           {/* Search mode: load more search results */}
           {searchQuery.trim() ? (!isSearching && <>
             {searchLoadingMore && (
@@ -4678,6 +4677,7 @@ function MailboxList({ searchTarget }) {
         {/* Pagination footer */}
         {scrollMode === 'paginated' && !searchQuery.trim() && !loadingMessages && messagesTotal > 0 && (() => {
           const totalPages = Math.ceil(messagesTotal / pageSize) || 1;
+          const prevOff = currentPage <= 1 || refillFailed, nextOff = currentPage >= totalPages || refillFailed;
           const btnStyle = (disabled) => ({
             padding: '5px 14px', fontSize: 12, borderRadius: 6, cursor: disabled ? 'default' : 'pointer',
             background: disabled ? 'transparent' : 'var(--bg-tertiary)',
@@ -4693,20 +4693,20 @@ function MailboxList({ searchTarget }) {
             }}>
               <button
                 onClick={() => loadPage(currentPage - 1)}
-                disabled={currentPage <= 1}
-                style={btnStyle(currentPage <= 1)}
-                onMouseEnter={e => { if (currentPage > 1) { e.target.style.borderColor = 'var(--accent)'; e.target.style.color = 'var(--accent)'; }}}
-                onMouseLeave={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.color = currentPage <= 1 ? 'var(--text-tertiary)' : 'var(--text-secondary)'; }}
+                disabled={prevOff}
+                style={btnStyle(prevOff)}
+                onMouseEnter={e => { if (!prevOff) { e.target.style.borderColor = 'var(--accent)'; e.target.style.color = 'var(--accent)'; }}}
+                onMouseLeave={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.color = prevOff ? 'var(--text-tertiary)' : 'var(--text-secondary)'; }}
               >← {t('messageList.prevPage')}</button>
               <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                 {t('messageList.pageOf', { current: currentPage, total: totalPages })}
               </span>
               <button
                 onClick={() => loadPage(currentPage + 1)}
-                disabled={currentPage >= totalPages}
-                style={btnStyle(currentPage >= totalPages)}
-                onMouseEnter={e => { if (currentPage < totalPages) { e.target.style.borderColor = 'var(--accent)'; e.target.style.color = 'var(--accent)'; }}}
-                onMouseLeave={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.color = currentPage >= totalPages ? 'var(--text-tertiary)' : 'var(--text-secondary)'; }}
+                disabled={nextOff}
+                style={btnStyle(nextOff)}
+                onMouseEnter={e => { if (!nextOff) { e.target.style.borderColor = 'var(--accent)'; e.target.style.color = 'var(--accent)'; }}}
+                onMouseLeave={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.color = nextOff ? 'var(--text-tertiary)' : 'var(--text-secondary)'; }}
               >{t('messageList.nextPage')} →</button>
             </div>
           );
