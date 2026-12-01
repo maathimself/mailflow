@@ -224,6 +224,8 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
                  m.thread_key,
                  m.message_id,
                  CASE WHEN m.folder = 'INBOX' THEN 0 ELSE 1 END,
+                 -- Match the raw-row bool_or used to order unread-first threads.
+                 ${order.unreadFirst ? 'm.is_read ASC,' : ''}
                  m.date ASC
       ),
       thread_totals AS (

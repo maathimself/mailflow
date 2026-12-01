@@ -35,7 +35,8 @@ export default function ListSortMenu({ accountId, folder, compact = false, iconO
   const orderKey = useStore(s => JSON.stringify(listOrderFor(s.listSort, accountId, folder)));
   const order = useMemo(() => JSON.parse(orderKey), [orderKey]);
   const layout = useStore(s => s.layout);
-  const effectiveOrder = effectiveListOrder({ [`${accountId || 'all'}:${folder}`]: order }, accountId, folder, layout);
+  const effectiveOrderKey = useStore(s => JSON.stringify(effectiveListOrder(s.listSort, accountId, folder, layout)));
+  const effectiveOrder = useMemo(() => JSON.parse(effectiveOrderKey), [effectiveOrderKey]);
   const inboxTypeAvailable = layout === 'gmail' && folder === 'INBOX';
   const setListOrder = useStore(s => s.setListOrder);
   const [pos, setPos] = useState(null);

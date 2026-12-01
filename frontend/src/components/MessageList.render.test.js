@@ -2200,10 +2200,40 @@ test('unread first refills the window before loading more after marking a row re
     const moreAgain = [...container.querySelectorAll('button')].find(b => b.textContent === 'messageList.loadMore');
     await React.act(async () => { moreAgain.click(); await new Promise(r => setTimeout(r, 30)); });
     assert.deepEqual(useStore.getState().messages.map(m => m.id), ['c', 'a', 'b'], 'paging can load it once in its server position');
+
+    rows = rows.map(row => ({ ...row, is_read: false }));
+    await React.act(async () => { useStore.setState({ selectedMessageId: null }); });
+    await mount({ rows, threadedView: false });
+    await React.act(async () => { useStore.setState({ selectedMessageId: 'a' }); });
+    await React.act(async () => { applyMarkRead(useStore.getState().messages[0]); await new Promise(r => setTimeout(r, 80)); });
+    assert.equal(useStore.getState().messagesOffset, 1, 'the retained row does not advance the server offset');
+    for (let i = 0; i < 2; i++) {
+      const nextPage = [...container.querySelectorAll('button')].find(b => b.textContent === 'messageList.loadMore');
+      await React.act(async () => { nextPage.click(); await new Promise(r => setTimeout(r, 30)); });
+    }
+    assert.equal(useStore.getState().messagesOffset, 3);
+    assert.equal(useStore.getState().messages.filter(m => m.id === 'a').length, 1, 'the server copy is not duplicated');
+    await React.act(async () => { useStore.setState({ selectedMessageId: null }); });
+    assert.equal(useStore.getState().messages.filter(m => m.id === 'a').length, 1, 'the now-loaded row remains after deselection');
   } finally {
     globalThis.fetch = plain;
     await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });
   }
+});
+
+test('a selected unread row moves to the read section while j continues to the next unread', async () => {
+  const old = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, selectedMessageId: useStore.getState().selectedMessageId, markReadBehavior: useStore.getState().markReadBehavior, pageSize: useStore.getState().pageSize, scrollMode: useStore.getState().scrollMode };
+  const row = (id, date, is_read) => ({ ...MESSAGE, id, message_id: `<${id}@example.invalid>`, subject: id, date, is_read });
+  try {
+    useStore.setState({ layout: 'gmail', selectedMessageId: null, markReadBehavior: 'manual', pageSize: 50, scrollMode: 'infinite', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } } });
+    await mount({ rows: [row('selected', '2026-01-03', false), row('next', '2026-01-02', false), row('read', '2026-01-01', true)], threadedView: false });
+    await React.act(async () => { useStore.setState({ selectedMessageId: 'selected' }); });
+    await React.act(async () => { useStore.getState().updateMessage('selected', { is_read: true }); });
+    const order = [...container.querySelectorAll('.gmail-list-section, [data-msgid]')].map(el => el.dataset.msgid || el.textContent);
+    assert.deepEqual(order, ['messageList.sectionUnread', 'next', 'messageList.sectionEverythingElse', 'selected', 'read']);
+    await React.act(async () => { shortcutBus.emit('nextMessage'); });
+    assert.equal(useStore.getState().selectedMessageId, 'next');
+  } finally { await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(old); }); }
 });
 
 test('Gmail Inbox type sections follow read state and stay hidden in other layouts', async () => {

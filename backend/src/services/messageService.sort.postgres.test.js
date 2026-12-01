@@ -90,6 +90,21 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('list sort PostgreSQL',
     expect(archive).toEqual([]);
   });
 
+  it('classifies a thread unread when duplicate Inbox copies have mixed flags', async () => {
+    await insert({ subject: 'older read copy', date: '2025-01-01T00:00Z', thread: 'mixed-duplicate' });
+    await insert({ subject: 'newer unread copy', date: '2025-01-02T00:00Z', thread: 'mixed-duplicate' });
+    await database.query("UPDATE messages SET message_id = '<duplicate@example.invalid>', is_read = (subject = 'older read copy') WHERE thread_key = 'mixed-duplicate'");
+    await insert({ subject: 'newer read thread', date: '2026-01-01T00:00Z' });
+    await database.query("UPDATE messages SET is_read = true WHERE subject = 'newer read thread'");
+    for (const accountId of [account, undefined]) {
+      const options = { userId: 'owner', accountId, folder: 'INBOX', threaded: true, unreadFirst: true, limit: 1 };
+      const first = (await listMessages(options)).messages;
+      const second = (await listMessages({ ...options, offset: 1 })).messages;
+      expect(first.map(m => [m.thread_id, m.unread_count])).toEqual([['mixed-duplicate', 1]]);
+      expect(second.map(m => [m.subject, m.unread_count])).toEqual([['newer read thread', 0]]);
+    }
+  });
+
   it('orders All Inboxes across included accounts while excluding opted-out accounts', async () => {
     const second = '33333333-3333-4333-8333-333333333333';
     const excluded = '44444444-4444-4444-8444-444444444444';

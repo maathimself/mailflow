@@ -1627,17 +1627,18 @@ function MailboxList({ searchTarget }) {
       setMessages(useStore.getState().messages.filter(m => m.id !== retained));
     }
   }, [selectedMessageId, setMessages]);
-  const sectionUnread = m => m.id === openUnreadId || unreadOf(m);
+  const sectionUnread = unreadOf;
   const sectionMessages = searchQuery.trim() ? searchResults : sectionsEnabled
-    ? [...messages].sort(compareListOrder(listOrder, openUnreadId)) : messages;
+    ? [...messages].sort(compareListOrder(listOrder)) : messages;
   const displayMessages = useMemo(
     () => uniqueListRows(sectionMessages, listThreaded),
     [sectionMessages, listThreaded],
   );
-  const displayMessages = useMemo(
-    () => uniqueListRows(sectionMessages, listThreaded),
-    [sectionMessages, listThreaded],
-  );
+  // The open row may have just moved to the read section. Keep its former unread
+  // position only for reader navigation so j/k continue through its old neighbors.
+  const navigationMessages = useMemo(() => sectionsEnabled && openUnreadId
+    ? uniqueListRows([...messages].sort(compareListOrder(listOrder, openUnreadId)), listThreaded) : displayMessages,
+    [sectionsEnabled, openUnreadId, messages, listOrder, listThreaded, displayMessages]);
   const sectionHeading = (message, index) => sectionsEnabled && (index === 0 || sectionUnread(message) !== sectionUnread(displayMessages[index - 1]))
     ? <div className="gmail-list-section">{t(sectionUnread(message) ? 'messageList.sectionUnread' : 'messageList.sectionEverythingElse')}</div> : null;
 
@@ -1663,6 +1664,7 @@ function MailboxList({ searchTarget }) {
   })();
   // Keep scRef in sync so scheduleDelete can read displayMessages without a stale closure
   scRef.current.displayMessages = displayMessages;
+  scRef.current.navigationMessages = navigationMessages;
   // Same reason for the drag source: dragstart is synchronous and handleRowDragStart is
   // registered once ([] deps), so it reads the thread predicate and the fetch context from
   // here rather than closing over values that would be stale the moment the folder changes.
@@ -2229,7 +2231,7 @@ function MailboxList({ searchTarget }) {
 
     const onNext = () => {
       const { messages, searchResults, searchQuery, selectedMessageId } = getState();
-      const pool = scRef.current.displayMessages || (searchQuery.trim() ? searchResults : messages);
+      const pool = scRef.current.navigationMessages || (searchQuery.trim() ? searchResults : messages);
       if (!pool.length) return;
       const idx = pool.findIndex(m => m.id === selectedMessageId);
       const next = pool[idx + 1] ?? pool[0];
@@ -2240,7 +2242,7 @@ function MailboxList({ searchTarget }) {
 
     const onPrev = () => {
       const { messages, searchResults, searchQuery, selectedMessageId } = getState();
-      const pool = scRef.current.displayMessages || (searchQuery.trim() ? searchResults : messages);
+      const pool = scRef.current.navigationMessages || (searchQuery.trim() ? searchResults : messages);
       if (!pool.length) return;
       const idx = pool.findIndex(m => m.id === selectedMessageId);
       const prev = idx <= 0 ? pool[pool.length - 1] : pool[idx - 1];
