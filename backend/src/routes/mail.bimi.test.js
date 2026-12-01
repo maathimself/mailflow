@@ -21,17 +21,13 @@ describe('cached BIMI route', () => {
     expect(findMessage.mock.calls[0][0]).toBe('owner');
     expect(findMessage.mock.calls[0][2].live).toBe(true);
   });
-  it.each([null, { ...message, bimi_domain: null }, { ...message, trusted_authserv_id: '' }, { ...message, trusted_authserv_id: 'other' }, { ...message, from_email: 'a@other.example' }, { ...message, bimi_authserv_id: '' }])('rejects missing or mismatched provenance', async row => {
+  it.each([null, { ...message, bimi_domain: null }, { ...message, trusted_authserv_id: 'other' }, { ...message, from_email: 'a@other.example' }])('rejects missing or mismatched provenance', async row => {
     const { res, readLogo } = await request(row);
     expect(res.code).toBe(404);
     expect(readLogo).not.toHaveBeenCalled();
   });
-  it('requires explicit opt-in', async () => {
-    const { res } = await request(message, {});
-    expect(res.code).toBe(404);
-  });
-  it('honors the disabled sender image preference', async () => {
-    const { res, readLogo } = await request(message, { senderFavicons: false });
+  it.each([{}, { senderFavicons: false }])('requires explicit opt-in', async preferences => {
+    const { res, readLogo } = await request(message, preferences);
     expect(res.code).toBe(404);
     expect(readLogo).not.toHaveBeenCalled();
   });

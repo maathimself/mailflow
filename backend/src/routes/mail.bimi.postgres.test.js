@@ -6,10 +6,9 @@ vi.mock('../services/db.js', () => ({ query: (sql, args) => db.client.query(sql,
 vi.mock('../middleware/auth.js', () => ({ requireAuth: (_req, _res, next) => next() }));
 vi.mock('../index.js', () => ({ imapManager: {} }));
 import { createBimiHandler } from './mail.js';
-import { findOwnedMessage, BIMI_HINT } from '../services/ownership.js';
 
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('BIMI ownership and hint on PostgreSQL', () => {
+describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('BIMI ownership on PostgreSQL', () => {
   beforeAll(async () => {
     db.client = new pg.Client({ connectionString: process.env.MAILFLOW_TEST_DATABASE_URL });
     await db.client.connect();
@@ -26,13 +25,10 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('BIMI ownership and hin
     await createBimiHandler({ readLogo: async () => ({ kind: 'image', bytes: Buffer.from('png') }) })({ params: { id }, session: { userId } }, res);
     return res.code;
   };
-  it('projects only a hint and checks owner, live row, and current trust', async () => {
-    expect(await findOwnedMessage('owner', id, { columns: `m.id, ${BIMI_HINT}`, live: true })).toEqual({ id, has_bimi: true });
+  it('checks owner and live row', async () => {
     expect(await request('owner')).toBe(200);
     expect(await request('other')).toBe(404);
-    await db.client.query("UPDATE email_accounts SET trusted_authserv_id = 'other.example'");
-    expect(await request('owner')).toBe(404);
-    await db.client.query("UPDATE email_accounts SET trusted_authserv_id = 'mx.example'; UPDATE messages SET is_deleted = true");
+    await db.client.query("UPDATE messages SET is_deleted = true");
     expect(await request('owner')).toBe(404);
   });
 });

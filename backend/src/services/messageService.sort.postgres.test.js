@@ -73,18 +73,27 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('list sort PostgreSQL',
     await insert({ subject: 'Cherry', fromName: 'alice', date: '2026-10-02T10:00Z' });
   };
 
-  it('carries the represented message BIMI hint into list and deep-link readers', async () => {
-    const mid = id();
+  it('carries each represented message BIMI hint into list and deep-link readers', async () => {
+    const first = id(), mid = id(), plain = id();
     await database.query(`INSERT INTO messages(id,account_id,folder,uid,message_id,thread_id,thread_key,date,subject,from_email,bimi_domain,bimi_authserv_id)
-      VALUES ($1,$2,'INBOX',1,'<bimi@example.com>','<bimi@example.com>','<bimi@example.com>',now(),'Synthetic','x@brand.example','brand.example','mx.example')`, [mid, account]);
+      VALUES ($1,$4,'INBOX',1,'<first@example.com>','<bimi@example.com>','<bimi@example.com>','2026-01-01','Synthetic','first@example.com',NULL,NULL),
+             ($2,$4,'INBOX',2,'<bimi@example.com>','<bimi@example.com>','<bimi@example.com>','2026-01-02','Synthetic','x@brand.example','brand.example','mx.example'),
+             ($3,$4,'INBOX',3,'<plain@example.com>','<plain@example.com>','<plain@example.com>','2026-01-03','Plain','plain@example.com',NULL,NULL)`, [first, mid, plain, account]);
     const flat = await listMessages({ userId: 'owner', accountId: account, folder: 'INBOX' });
     expect(flat.messages.find(row => row.id === mid)?.has_bimi).toBe(true);
+    expect(flat.messages.find(row => row.id === first)?.has_bimi).toBe(false);
+    expect(flat.messages.find(row => row.id === plain)?.has_bimi).toBe(false);
     const grouped = await listMessages({ userId: 'owner', accountId: account, folder: 'INBOX', threaded: 'true' });
     expect(grouped.messages.find(row => row.id === mid)?.has_bimi).toBe(true);
-    const deep = await fetch(`${base}/api/mail/resolve-message?ref=${encodeURIComponent('<bimi@example.com>')}`);
-    expect((await deep.json()).has_bimi).toBe(true);
+    expect(grouped.messages.find(row => row.id === plain)?.has_bimi).toBe(false);
+    for (const [ref, expected] of [['<bimi@example.com>', true], ['<plain@example.com>', false]]) {
+      const deep = await fetch(`${base}/api/mail/resolve-message?ref=${encodeURIComponent(ref)}`);
+      expect((await deep.json()).has_bimi).toBe(expected);
+    }
     const thread = await fetch(`${base}/api/mail/thread?id=${encodeURIComponent('<bimi@example.com>')}`);
-    expect((await thread.json()).messages[0].has_bimi).toBe(true);
+    const messages = (await thread.json()).messages;
+    expect(messages.find(row => row.id === first)?.has_bimi).toBe(false);
+    expect(messages.find(row => row.id === mid)?.has_bimi).toBe(true);
   });
 
   it('keeps newest first when no order is given', async () => {
