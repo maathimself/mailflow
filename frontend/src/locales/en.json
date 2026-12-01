@@ -1281,7 +1281,7 @@
       "antispamEnabledDesc": "Incoming messages are classified automatically; high-confidence spam is moved to the Junk folder.",
       "trustedAuthservLabel": "Trusted Authentication-Results ID",
       "trustedAuthservPlaceholder": "mx.example.com",
-      "trustedAuthservDesc": "Only Authentication-Results headers written by this ID are trusted. Leave empty to ignore them all — an untrusted header can claim any result, including a pass.",
+      "trustedAuthservDesc": "Only Authentication-Results headers written by this ID are trusted. Leave empty to ignore them all — an untrusted header can claim any result, including a pass. Set it only if that server removes or replaces Authentication-Results headers already present on incoming mail. Sender logos (BIMI) reflect this server's DMARC result for the sender domain and the logo that domain publishes; mark certificates are not verified.",
       "trustedAuthservDetected": "Seen on your recent mail (click to use):",
       "trustedAuthservDetectedNone": "No data yet — messages are inspected once antispam is enabled for this account.",
       "trustedAuthservWarn": "Only trust an ID you recognize as your mail provider's receiving server.",

@@ -1299,7 +1299,7 @@
       "antispamEnabledDesc": "Przychodzące wiadomości są klasyfikowane automatycznie; spam o wysokiej pewności jest przenoszony do folderu Junk.",
       "trustedAuthservLabel": "Zaufany identyfikator Authentication-Results",
       "trustedAuthservPlaceholder": "mx.example.com",
-      "trustedAuthservDesc": "Uwzględniane są tylko nagłówki Authentication-Results zapisane przez ten identyfikator. Pozostaw puste, aby ignorować wszystkie — niezaufany nagłówek może twierdzić dowolny wynik, także pass.",
+      "trustedAuthservDesc": "Uwzględniane są tylko nagłówki Authentication-Results zapisane przez ten identyfikator. Pozostaw puste, aby ignorować wszystkie — niezaufany nagłówek może twierdzić dowolny wynik, także pass. Ustaw go tylko wtedy, gdy ten serwer usuwa lub zastępuje nagłówki Authentication-Results obecne już w poczcie przychodzącej. Logo nadawców (BIMI) odzwierciedla wynik DMARC tego serwera dla domeny nadawcy i logo publikowane przez tę domenę; certyfikaty znaków nie są weryfikowane.",
       "trustedAuthservDetected": "Widziane w ostatnich wiadomościach (kliknij, aby użyć):",
       "trustedAuthservDetectedNone": "Brak danych — wiadomości są analizowane, gdy antyspam jest włączony dla tego konta.",
       "trustedAuthservWarn": "Ufaj tylko identyfikatorowi, który rozpoznajesz jako serwer odbierający Twojego dostawcy.",

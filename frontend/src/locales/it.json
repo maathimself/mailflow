@@ -1281,7 +1281,7 @@
       "antispamEnabledDesc": "I nuovi messaggi vengono classificati automaticamente; lo spam ad alta confidenza viene spostato nella cartella Junk.",
       "trustedAuthservLabel": "ID Authentication-Results attendibile",
       "trustedAuthservPlaceholder": "mx.example.com",
-      "trustedAuthservDesc": "Sono considerati attendibili solo gli header Authentication-Results scritti da questo ID. Lascia vuoto per ignorarli tutti: un header non attendibile può dichiarare qualsiasi risultato, anche un pass.",
+      "trustedAuthservDesc": "Sono considerati attendibili solo gli header Authentication-Results scritti da questo ID. Lascia vuoto per ignorarli tutti: un header non attendibile può dichiarare qualsiasi risultato, anche un pass. Impostalo solo se quel server rimuove o sostituisce gli header Authentication-Results già presenti nella posta in arrivo. I loghi dei mittenti (BIMI) riflettono il risultato DMARC di questo server per il dominio del mittente e il logo pubblicato da quel dominio; i certificati di marchio non vengono verificati.",
       "trustedAuthservDetected": "Visti sui messaggi recenti (clicca per usare):",
       "trustedAuthservDetectedNone": "Nessun dato ancora: i messaggi vengono esaminati quando l'antispam è attivo per questo account.",
       "trustedAuthservWarn": "Considera attendibile solo un ID che riconosci come il server di ricezione del tuo provider.",

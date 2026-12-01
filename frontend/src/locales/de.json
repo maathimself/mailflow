@@ -1199,7 +1199,7 @@
       "antispamEnabledDesc": "Eingehende Nachrichten werden automatisch klassifiziert; Spam mit hoher Konfidenz wird in den Junk-Ordner verschoben.",
       "trustedAuthservLabel": "Vertrauenswürdige Authentication-Results-ID",
       "trustedAuthservPlaceholder": "mx.example.com",
-      "trustedAuthservDesc": "Nur Authentication-Results-Header, die von dieser ID geschrieben wurden, werden berücksichtigt. Leer lassen, um alle zu ignorieren — ein nicht vertrauenswürdiger Header kann jedes Ergebnis behaupten, auch ein Pass.",
+      "trustedAuthservDesc": "Nur Authentication-Results-Header, die von dieser ID geschrieben wurden, werden berücksichtigt. Leer lassen, um alle zu ignorieren — ein nicht vertrauenswürdiger Header kann jedes Ergebnis behaupten, auch ein Pass. Nur setzen, wenn dieser Server bereits vorhandene Authentication-Results-Header eingehender Mail entfernt oder ersetzt. Absenderlogos (BIMI) beruhen auf dem DMARC-Ergebnis dieses Servers für die Absenderdomain und dem von ihr veröffentlichten Logo; Markenzertifikate werden nicht geprüft.",
       "trustedAuthservDetected": "In Ihren letzten Nachrichten gesehen (zum Übernehmen klicken):",
       "trustedAuthservDetectedNone": "Noch keine Daten — Nachrichten werden geprüft, sobald Antispam für dieses Konto aktiv ist.",
       "trustedAuthservWarn": "Vertrauen Sie nur einer ID, die Sie als empfangenden Server Ihres Anbieters erkennen.",

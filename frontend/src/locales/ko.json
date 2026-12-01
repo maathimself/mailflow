@@ -1277,7 +1277,7 @@
       "antispamSection": "스팸방지",
       "unifiedInboxEnabledDesc": "모든 받은편지함, 통합 검색, 카테고리 개수에 이 계정의 메시지를 표시합니다.",
       "trustedAuthservDetectedNone": "아직 데이터가 없습니다. 이 계정에 스팸 방지가 활성화되면 메시지가 검사됩니다.",
-      "trustedAuthservDesc": "이 ID로 작성된 인증-결과 헤더만 신뢰할 수 있습니다. 모두 무시하려면 비워 두십시오. 신뢰할 수 없는 헤더는 패스를 포함한 모든 결과를 요구할 수 있습니다.",
+      "trustedAuthservDesc": "이 ID로 작성된 인증-결과 헤더만 신뢰할 수 있습니다. 모두 무시하려면 비워 두십시오. 신뢰할 수 없는 헤더는 패스를 포함한 모든 결과를 요구할 수 있습니다. 해당 서버가 수신 메일에 이미 있는 Authentication-Results 헤더를 제거하거나 교체하는 경우에만 설정하십시오. 발신자 로고(BIMI)는 발신자 도메인에 대한 이 서버의 DMARC 결과와 해당 도메인이 게시한 로고를 반영하며, 마크 인증서는 검증하지 않습니다.",
       "antispamEnabledDesc": "수신 메시지는 자동으로 분류됩니다. 신뢰도가 높은 스팸은 정크 폴더로 이동됩니다.",
       "trustedAuthservLabel": "신뢰할 수 있는 인증-결과 ID",
       "trustedAuthservDetected": "최근 메일에 표시됨(사용하려면 클릭):",

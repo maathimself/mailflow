@@ -1477,7 +1477,7 @@
       "antispamEnabledDesc": "Příchozí zprávy se klasifikují automaticky; spam s vysokou jistotou se přesune do složky Junk.",
       "trustedAuthservLabel": "Důvěryhodné ID Authentication-Results",
       "trustedAuthservPlaceholder": "mx.example.com",
-      "trustedAuthservDesc": "Důvěryhodné jsou pouze hlavičky Authentication-Results zapsané tímto ID. Ponechte prázdné pro ignorování všech — nedůvěryhodná hlavička může tvrdit jakýkoli výsledek, včetně pass.",
+      "trustedAuthservDesc": "Důvěryhodné jsou pouze hlavičky Authentication-Results zapsané tímto ID. Ponechte prázdné pro ignorování všech — nedůvěryhodná hlavička může tvrdit jakýkoli výsledek, včetně pass. Nastavte jej jen tehdy, pokud tento server odstraňuje nebo nahrazuje hlavičky Authentication-Results, které příchozí pošta už obsahuje. Loga odesílatelů (BIMI) vycházejí z výsledku DMARC tohoto serveru pro doménu odesílatele a z loga, které doména zveřejňuje; certifikáty značek se neověřují.",
       "trustedAuthservDetected": "Viděno ve vašich nedávných zprávách (kliknutím použijete):",
       "trustedAuthservDetectedNone": "Zatím žádná data — zprávy se kontrolují, jakmile je pro tento účet zapnutý antispam.",
       "trustedAuthservWarn": "Důvěřujte pouze ID, které znáte jako přijímající server vašeho poskytovatele.",

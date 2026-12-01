@@ -1281,7 +1281,7 @@
       "antispamEnabledDesc": "Les messages entrants sont classés automatiquement ; le spam à haute confiance est déplacé vers le dossier Junk.",
       "trustedAuthservLabel": "ID Authentication-Results de confiance",
       "trustedAuthservPlaceholder": "mx.example.com",
-      "trustedAuthservDesc": "Seuls les en-têtes Authentication-Results écrits par cet ID sont pris en compte. Laissez vide pour les ignorer tous : un en-tête non fiable peut annoncer n'importe quel résultat, même un pass.",
+      "trustedAuthservDesc": "Seuls les en-têtes Authentication-Results écrits par cet ID sont pris en compte. Laissez vide pour les ignorer tous : un en-tête non fiable peut annoncer n'importe quel résultat, même un pass. Ne le définissez que si ce serveur supprime ou remplace les en-têtes Authentication-Results déjà présents dans le courrier entrant. Les logos d'expéditeur (BIMI) reflètent le résultat DMARC de ce serveur pour le domaine de l'expéditeur et le logo publié par ce domaine ; les certificats de marque ne sont pas vérifiés.",
       "trustedAuthservDetected": "Vus dans vos messages récents (cliquez pour utiliser) :",
       "trustedAuthservDetectedNone": "Pas encore de données : les messages sont analysés lorsque l'antispam est actif pour ce compte.",
       "trustedAuthservWarn": "Ne faites confiance qu'à un ID que vous reconnaissez comme le serveur de réception de votre fournisseur.",

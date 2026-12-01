@@ -1281,7 +1281,7 @@
       "antispamEnabledDesc": "Los mensajes entrantes se clasifican automáticamente; el spam de alta confianza se mueve a la carpeta Junk.",
       "trustedAuthservLabel": "ID Authentication-Results de confianza",
       "trustedAuthservPlaceholder": "mx.example.com",
-      "trustedAuthservDesc": "Solo se consideran fiables las cabeceras Authentication-Results escritas por este ID. Déjalo vacío para ignorarlas todas: una cabecera no fiable puede declarar cualquier resultado, incluso un pass.",
+      "trustedAuthservDesc": "Solo se consideran fiables las cabeceras Authentication-Results escritas por este ID. Déjalo vacío para ignorarlas todas: una cabecera no fiable puede declarar cualquier resultado, incluso un pass. Configúralo solo si ese servidor elimina o reemplaza las cabeceras Authentication-Results que ya traiga el correo entrante. Los logotipos de remitente (BIMI) reflejan el resultado DMARC de este servidor para el dominio del remitente y el logotipo que publica ese dominio; no se verifican certificados de marca.",
       "trustedAuthservDetected": "Vistos en tus mensajes recientes (clic para usar):",
       "trustedAuthservDetectedNone": "Aún no hay datos: los mensajes se analizan cuando el antispam está activo en esta cuenta.",
       "trustedAuthservWarn": "Confía solo en un ID que reconozcas como servidor receptor de tu proveedor.",

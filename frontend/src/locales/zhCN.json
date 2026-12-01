@@ -1281,7 +1281,7 @@
       "antispamEnabledDesc": "自动分类新邮件；高置信度的垃圾邮件将移至 Junk 文件夹。",
       "trustedAuthservLabel": "受信任的 Authentication-Results ID",
       "trustedAuthservPlaceholder": "mx.example.com",
-      "trustedAuthservDesc": "仅信任由该 ID 写入的 Authentication-Results 头。留空表示全部忽略——不可信的头可以声称任何结果，包括 pass。",
+      "trustedAuthservDesc": "仅信任由该 ID 写入的 Authentication-Results 头。留空表示全部忽略——不可信的头可以声称任何结果，包括 pass。仅当该服务器会删除或替换入站邮件中已有的 Authentication-Results 头时才设置。发件人徽标（BIMI）反映该服务器对发件人域的 DMARC 结果以及该域发布的徽标；不验证商标证书。",
       "trustedAuthservDetected": "在您最近的邮件中出现过（点击使用）：",
       "trustedAuthservDetectedNone": "暂无数据——为该账户启用反垃圾邮件后才会分析邮件。",
       "trustedAuthservWarn": "只信任您确认为邮件服务商接收服务器的 ID。",
