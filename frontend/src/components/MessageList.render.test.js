@@ -2346,30 +2346,69 @@ test('unread refill discards an earlier append and bounds a burst of reads', asy
   }
 });
 
-test('opening an unread-first conversation keeps a failed sibling unread', async () => {
-  const plain = globalThis.fetch;
-  const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, markReadBehavior: useStore.getState().markReadBehavior };
-  const row = { ...MESSAGE, id: 'partial-row', thread_id: 'partial-thread', message_count: 2, unread_count: 2 };
-  const sibling = { ...MESSAGE, id: 'partial-sibling', thread_id: row.thread_id };
-  ROUTES['/mail/thread?id=partial-thread&folder=INBOX'] = [200, { messages: [row, sibling] }];
-  globalThis.fetch = async (url, opts = {}) => {
-    if (String(url).includes('/bulk-read') && JSON.parse(opts.body).ids.includes(sibling.id)) {
-      return { ok: false, status: 500, headers: { get: () => 'application/json' }, json: async () => ({ error: 'offline' }), text: async () => '' };
-    }
-    return plain(url, opts);
-  };
+test('unread-first click and expand preserves the full multi-account conversation', async () => {
+  const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, markReadBehavior: useStore.getState().markReadBehavior, threadMessages: useStore.getState().threadMessages };
+  const row = { ...MESSAGE, id: 'cache-row', thread_id: 'cache-thread', message_count: 2, unread_count: 2 };
+  const sibling = { ...MESSAGE, id: 'cache-sibling', thread_id: row.thread_id };
+  const copy = { ...MESSAGE, id: 'cache-copy', account_id: 'acct-2', thread_id: row.thread_id };
+  ROUTES['/mail/thread?id=cache-thread&folder=INBOX'] = [200, { messages: [row, sibling, copy] }];
   try {
-    useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } }, markReadBehavior: 'instant', selectedMessageId: null });
-    await mount({ rows: [row], threadedView: true });
-    const header = container.querySelector(`[data-msgid="${row.id}"] [draggable]`);
-    await React.act(async () => { header.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); await new Promise(r => setTimeout(r, 100)); });
-    assert.equal(useStore.getState().messages.find(m => m.id === row.id)?.unread_count, 1);
+    useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } }, markReadBehavior: 'instant', selectedMessageId: null, threadMessages: {} });
+    await mount({ rows: [row], threadedView: true, accounts: [ACCOUNT, { ...ACCOUNT, id: 'acct-2' }] });
+    CALLS = [];
+    await React.act(async () => { container.querySelector(`[data-msgid="${row.id}"] [draggable]`).click(); });
+    assert.deepEqual(CALLS.filter(c => c.path.includes('/bulk-read')).flatMap(c => c.body.ids), [row.id]);
+    assert.equal(CALLS.filter(c => c.path.includes('/mail/thread?')).length, 0, 'opening does not fetch siblings');
+    await React.act(async () => { container.querySelector(`[data-msgid="${row.id}"] button[aria-expanded]`).click(); });
+    assert.deepEqual(useStore.getState().threadMessages[row.thread_id].map(m => m.id), [row.id, sibling.id, copy.id]);
   } finally {
-    globalThis.fetch = plain;
-    delete ROUTES['/mail/thread?id=partial-thread&folder=INBOX'];
+    delete ROUTES['/mail/thread?id=cache-thread&folder=INBOX'];
     await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });
   }
 });
+
+for (const action of ['click', 'keyboard', 'detached']) {
+  test(`unread-first ${action} reads one representative and rolls its count back on failure`, async () => {
+    const plain = globalThis.fetch;
+    const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, markReadBehavior: useStore.getState().markReadBehavior, threadMessages: useStore.getState().threadMessages, messageWindows: useStore.getState().messageWindows };
+    const row = { ...MESSAGE, id: `count-${action}`, thread_id: `thread-${action}`, message_count: 2, unread_count: 2 };
+    const threadRoute = `/mail/thread?id=${row.thread_id}&folder=INBOX`;
+    ROUTES[threadRoute] = [200, { messages: [row, { ...MESSAGE, id: `sibling-${action}`, thread_id: row.thread_id }] }];
+    let rejectRead;
+    const readIds = [];
+    globalThis.fetch = async (url, opts = {}) => {
+      if (String(url).includes('/bulk-read')) {
+        readIds.push(...JSON.parse(opts.body).ids);
+        return new Promise((resolve, reject) => { rejectRead = reject; });
+      }
+      return plain(url, opts);
+    };
+    try {
+      useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } }, markReadBehavior: 'instant', selectedMessageId: null, threadMessages: {} });
+      await mount({ rows: [row], threadedView: true });
+      await React.act(async () => {
+        if (action === 'click') container.querySelector(`[data-msgid="${row.id}"] [draggable]`).click();
+        else if (action === 'keyboard') shortcutBus.emit('nextMessage');
+        else container.querySelector(`[data-msgid="${row.id}"] [draggable]`).dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      });
+      if (action === 'detached') {
+        const item = [...document.querySelectorAll('div, button')].filter(el => el.textContent === 'contextMenu.openInNewWindow').pop();
+        assert.ok(item);
+        await React.act(async () => { item.click(); });
+      }
+      assert.equal(useStore.getState().messages.find(m => m.id === row.id)?.unread_count, 1);
+      assert.ok(rejectRead);
+      assert.deepEqual(readIds, [row.id]);
+      await React.act(async () => { rejectRead(new Error('offline')); await new Promise(r => setTimeout(r, 10)); });
+      if (action !== 'keyboard') await React.act(async () => { rejectRead(new Error('offline')); await new Promise(r => setTimeout(r, 10)); });
+      assert.equal(useStore.getState().messages.find(m => m.id === row.id)?.unread_count, 2);
+    } finally {
+      globalThis.fetch = plain;
+      delete ROUTES[threadRoute];
+      await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });
+    }
+  });
+}
 
 test('a queued unread refill carries refresh claims across search', async () => {
   const plain = globalThis.fetch;

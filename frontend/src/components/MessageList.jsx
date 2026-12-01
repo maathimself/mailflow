@@ -43,7 +43,7 @@ import { listRowKey, uniqueListRows } from '../utils/listRows.js';
 import { advanceSelectionAfterRemoval, registerRowOpener } from '../utils/listSelection.js';
 import { pickMessageReplyAlias, resolveReplyRecipients, openReplyFromMessage, openForwardFromMessage, openForwardAsAttachmentFromMessage } from '../utils/composeFromMessage.js';
 import { selectedMessage, markMessageUnread } from '../utils/messageHotkeys.js';
-import { applyMarkRead, cancelScheduledMarkRead, cancelScheduledMarkReadFor, scheduleMarkReadTimer } from '../utils/markRead.js';
+import { cancelScheduledMarkRead, cancelScheduledMarkReadFor, scheduleMarkReadTimer } from '../utils/markRead.js';
 import { saveSenderCategory } from '../utils/senderCategory.js';
 import SenderAvatarImage from './SenderAvatarImage.jsx';
 import FolderPathLabel from './FolderPathLabel.jsx';
@@ -2934,6 +2934,12 @@ function MailboxList({ searchTarget }) {
           .catch(e => console.error('Failed to load the conversation to mark it read:', e.message));
       }
       if (message.is_read) return;
+=======
+    if (message.is_read) return;
+    const prevUnread = message.unread_count;
+    const doMarkRead = () => {
+      updateMessage(message.id, listOrder.unreadFirst ? { is_read: true } : { is_read: true, unread_count: 0 });
+>>>>>>> 84a8f3a (fix(inbox): preserve conversation cache on open)
       decrementUnread(message.account_id, inboxShare(message));
       adjustCategoryCount(message.category, -inboxShare(message));
       const token = setPending(message.id, message.account_id);
@@ -2943,9 +2949,7 @@ function MailboxList({ searchTarget }) {
         .catch(e => {
           console.error('markRead failed:', e.message);
           if (!failMarkRead(message.id, token)) return;
-          representativeRead = false;
-          const row = useStore.getState().messages.find(item => item.id === message.id);
-          updateMessage(message.id, { is_read: false, unread_count: listOrder.unreadFirst ? (Number(row?.unread_count) || 0) + 1 : prevUnread });
+          updateMessage(message.id, listOrder.unreadFirst ? { is_read: false } : { is_read: false, unread_count: prevUnread });
           incrementUnread(message.account_id, inboxShare(message));
           adjustCategoryCount(message.category, inboxShare(message));
         });
