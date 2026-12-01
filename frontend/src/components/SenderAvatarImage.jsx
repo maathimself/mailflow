@@ -7,25 +7,27 @@ const imageStyle = {
   width: '100%', height: '100%', objectFit: 'cover',
 };
 
-export default function SenderAvatarImage({ email, hasContactPhoto }) {
+export default function SenderAvatarImage({ email, hasContactPhoto, bimiMessageId }) {
+  const layout = useStore(state => state.layout);
   const loaded = useStore(state => state.senderFaviconsLoaded);
   const enabled = useStore(state => state.senderFavicons);
   const gravatarAvatars = useStore(state => state.gravatarAvatars);
   const candidates = useMemo(() => avatarImageCandidates({
     email,
+    bimiMessageId: layout === 'gmail' ? bimiMessageId : null,
     hasContactPhoto,
     gravatarAvatars,
     senderFavicons: loaded && enabled,
-  }), [email, hasContactPhoto, gravatarAvatars, loaded, enabled]);
+  }), [email, hasContactPhoto, gravatarAvatars, loaded, enabled, layout, bimiMessageId]);
   const [failed, setFailed] = useState(() => new Set());
 
-  useEffect(() => { setFailed(new Set()); }, [email, hasContactPhoto, gravatarAvatars, loaded, enabled]);
+  useEffect(() => { setFailed(new Set()); }, [email, hasContactPhoto, gravatarAvatars, loaded, enabled, layout, bimiMessageId]);
 
   const active = candidates.find(candidate => !failed.has(candidate.src));
   if (!active) return null;
   // Favicons are commonly alpha-transparent PNGs; back them with an opaque
   // themed surface so the initial letter and sender colour don't bleed through.
-  const style = active.kind === 'favicon'
+  const style = active.kind === 'favicon' || active.kind === 'bimi'
     ? { ...imageStyle, background: 'var(--bg-elevated)' }
     : imageStyle;
   return (

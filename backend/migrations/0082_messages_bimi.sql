@@ -1,0 +1,2 @@
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS bimi_domain TEXT;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS bimi_authserv_id TEXT;

@@ -15,10 +15,11 @@ export function senderDomainFromEmail(email) {
   return domain;
 }
 
-export function avatarImageCandidates({ email, hasContactPhoto, gravatarAvatars, senderFavicons }) {
+export function avatarImageCandidates({ email, hasContactPhoto, gravatarAvatars, senderFavicons, bimiMessageId }) {
   const trimmed = typeof email === 'string' ? email.trim() : '';
   if (!trimmed) return [];
   const candidates = [];
+  if (bimiMessageId && senderFavicons) candidates.push({ kind: 'bimi', src: `/api/mail/messages/${encodeURIComponent(bimiMessageId)}/bimi` });
   if (hasContactPhoto !== false) {
     candidates.push({ kind: 'contact', src: `/api/contacts/photo?email=${encodeURIComponent(trimmed)}` });
   }

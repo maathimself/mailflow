@@ -1,3 +1,5 @@
+import { readCachedBimiLogo, domainOf } from '../services/senderBimi.js';
+import { normalizeAuthservId } from '../services/spamParser.js';
 import { notifyMessageRowsDeleted } from '../services/messageRowsDeleted.js';
 import { STATUS_STALE_MS } from '../services/folderStatus.js';
 import { Router } from 'express';
@@ -96,7 +98,7 @@ const RELOCATE_COPY_COLS = [
   'spam_analyzed_at', 'spam_details', 'spam_user_override', 'category', 'list_unsubscribe',
   'list_unsubscribe_post', 'unsubscribed_at', 'delivery_addresses', 'plugin_annotations',
   'sender_name', 'sender_email', 'forwarded_from_name', 'forwarded_from_email', 'forwarded_via',
-  'bcc_addresses',
+  'bcc_addresses', 'bimi_domain', 'bimi_authserv_id',
 ];
 // INSERT target list and the matching SELECT projection. account_id + the carried columns come
 // from the deleted row; uid is the UIDPLUS-mapped new uid; folder is the destination ($4).
@@ -1002,6 +1004,28 @@ function imageRefsFor(key, stored) {
   if (imageRefsCache.size > IMAGE_REFS_MAX) imageRefsCache.delete(imageRefsCache.keys().next().value);
   return refs;
 }
+
+export function createBimiHandler({ queryFn = query, findMessage = findOwnedMessage, readLogo = readCachedBimiLogo } = {}) {
+  return async (req, res) => {
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cross-Origin-Resource-Policy': 'same-origin', 'Referrer-Policy': 'no-referrer' });
+    if (!UUID_RE.test(req.params.id)) return res.status(404).end();
+    const userId = req.session.userId;
+    const prefs = await queryFn('SELECT preferences FROM users WHERE id = $1', [userId]);
+    if (prefs.rows[0]?.preferences?.senderFavicons === false) return res.status(404).end();
+    const message = await findMessage(userId, req.params.id, {
+      columns: 'm.from_email, m.bimi_domain, m.bimi_authserv_id, a.trusted_authserv_id', live: true,
+    });
+    const trust = normalizeAuthservId(message?.trusted_authserv_id);
+    if (!trust || trust !== normalizeAuthservId(message?.bimi_authserv_id) ||
+        !message?.bimi_domain || domainOf(message.from_email) !== message.bimi_domain) return res.status(404).end();
+    const logo = await readLogo(message.bimi_domain);
+    if (logo.kind !== 'image') return res.status(404).end();
+    return res.set({ 'Content-Type': 'image/png', 'Content-Length': String(logo.bytes.length) }).send(logo.bytes);
+  };
+}
+router.get('/messages/:id/bimi', createBimiHandler());
 
 router.get('/messages/:id/image', async (req, res) => {
   const { id } = req.params;

@@ -1,0 +1,72 @@
+import { describe, it, expect, vi } from 'vitest';
+import { dmarcPassFor } from './spamParser.js';
+import { sanitizeBimiSvg } from './bimiSvg.js';
+import { warmBimiLogo, readCachedBimiLogo } from './senderBimi.js';
+
+const svg = '<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" viewBox="0 0 100 100"><defs><linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/></svg>';
+describe('BIMI trust and images', () => {
+  it('requires an uncontested trusted domain-specific DMARC pass', () => {
+    const pass = 'mx.example; dmarc=pass (verified) header.from=brand.example';
+    expect(dmarcPassFor({ 'authentication-results': pass }, 'mx.example', 'brand.example')).toBe(true);
+    expect(dmarcPassFor({ 'authentication-results': pass }, '', 'brand.example')).toBe(false);
+    expect(dmarcPassFor({ 'authentication-results': pass }, 'other', 'brand.example')).toBe(false);
+    expect(dmarcPassFor({ 'authentication-results': pass }, 'mx.example', 'other.example')).toBe(false);
+    expect(dmarcPassFor({ 'authentication-results': 'mx.example; spf=pass (note; dmarc=pass header.from=brand.example)' }, 'mx.example', 'brand.example')).toBe(false);
+    expect(dmarcPassFor({ 'authentication-results': `${pass}\nmx.example; dmarc=fail header.from=brand.example` }, 'mx.example', 'brand.example')).toBe(false);
+  });
+  it('rasterizes an allowlisted SVG and rejects active content', async () => {
+    const image = await sanitizeBimiSvg(Buffer.from(svg));
+    expect(image?.readUInt32BE(16)).toBe(128);
+    for (const bad of [svg.replace('</svg>', '<script/></svg>'), svg.replace('<rect ', '<rect onload="x" '), svg.replace('tiny-ps', 'full'), svg.replace('100 100', '100 50'), '<!DOCTYPE svg>' + svg, svg.replace('url(#g)', 'url(https://evil.example/x)')]) {
+      expect(await sanitizeBimiSvg(Buffer.from(bad))).toBeNull();
+    }
+  });
+  it('warms once and reads cold, negative and corrupt cache without network', async () => {
+    const values = new Map();
+    const cache = { get: vi.fn(async k => values.get(k)), set: vi.fn(async (k, v) => values.set(k, v)) };
+    const resolve = vi.fn(async () => [['v=BIMI1; l=https://brand.example/logo.svg']]);
+    const fetchImpl = vi.fn(async () => ({ status: 200, body: [Buffer.from(svg)] }));
+    expect((await readCachedBimiLogo('brand.example', { cache })).kind).toBe('miss');
+    expect((await warmBimiLogo('brand.example', { cache, resolve, fetchImpl })).kind).toBe('image');
+    expect((await readCachedBimiLogo('brand.example', { cache })).kind).toBe('image');
+    await warmBimiLogo('brand.example', { cache, resolve, fetchImpl });
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(cache.set.mock.calls[0][2].EX).toBe(604800);
+    values.set([...values.keys()][0], 'broken');
+    expect((await readCachedBimiLogo('brand.example', { cache })).kind).toBe('miss');
+    expect(resolve).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('BIMI cache miss policy', () => {
+  it.each([
+    ['no record', async () => [], 21600],
+    ['two records', async () => [['v=BIMI1; l=https://a.example/x'], ['v=BIMI1; l=https://b.example/x']], 21600],
+    ['insecure URL', async () => [['v=BIMI1; l=http://a.example/x']], 21600],
+    ['credentials', async () => [['v=BIMI1; l=https://x:y@a.example/x']], 21600],
+    ['timeout', async () => { throw new Error('timeout'); }, 300],
+  ])('%s', async (_name, resolve, ttl) => {
+    const cache = { get: vi.fn(async () => null), set: vi.fn(async () => {}) };
+    const fetchImpl = vi.fn();
+    expect((await warmBimiLogo('brand.example', { cache, resolve, fetchImpl })).kind).toBe('miss');
+    expect(cache.set.mock.calls[0][2].EX).toBe(ttl);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('BIMI queue', () => {
+  it('bounds queued domains and coalesces duplicate requests', async () => {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const resolver = vi.fn(async () => { await gate; return []; });
+    const cache = { get: vi.fn(async () => null), set: vi.fn(async () => {}) };
+    const pending = Array.from({ length: 102 }, (_, i) => warmBimiLogo(`d${i}.example`, { cache, resolve: resolver }));
+    const duplicate = warmBimiLogo('d0.example', { cache, resolve: resolver });
+    const overflow = await warmBimiLogo('overflow.example', { cache, resolve: resolver });
+    expect(overflow.kind).toBe('miss');
+    release();
+    await Promise.all([...pending, duplicate]);
+    expect(resolver).toHaveBeenCalledTimes(102);
+  });
+});

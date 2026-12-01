@@ -1,3 +1,4 @@
+import { noteBimi } from './senderBimi.js';
 import { notifyMessageRowsDeleted } from './messageRowsDeleted.js';
 import { FolderStatusMonitor, checkpointFolderStatus } from './folderStatus.js';
 import { extractImapError } from './imapError.js';
@@ -1525,7 +1526,7 @@ export async function insertCopiedSibling(accountId, uid, fromFolder, toFolder, 
       read_changed_at, star_changed_at, spam_score_sa, spam_score_ml,
       spam_verdict, spam_analyzed_at, spam_details, spam_user_override,
       category, list_unsubscribe, list_unsubscribe_post, unsubscribed_at, delivery_addresses, sender_name, sender_email,
-      forwarded_from_name, forwarded_from_email, forwarded_via, bcc_addresses, plugin_annotations, provider_msgid
+      forwarded_from_name, forwarded_from_email, forwarded_via, bcc_addresses, plugin_annotations, provider_msgid, bimi_domain, bimi_authserv_id
     )
     SELECT
       account_id, $4, $5, message_id, subject,
@@ -1536,7 +1537,7 @@ export async function insertCopiedSibling(accountId, uid, fromFolder, toFolder, 
       read_changed_at, star_changed_at, spam_score_sa, spam_score_ml,
       spam_verdict, spam_analyzed_at, spam_details, spam_user_override,
       category, list_unsubscribe, list_unsubscribe_post, unsubscribed_at, delivery_addresses, sender_name, sender_email,
-      forwarded_from_name, forwarded_from_email, forwarded_via, bcc_addresses, plugin_annotations, provider_msgid
+      forwarded_from_name, forwarded_from_email, forwarded_via, bcc_addresses, plugin_annotations, provider_msgid, bimi_domain, bimi_authserv_id
     FROM messages
     WHERE account_id = $1 AND folder = $2 AND uid = $3
     ON CONFLICT (account_id, uid, folder) DO NOTHING
@@ -4851,6 +4852,7 @@ export class ImapManager {
    *   @param {boolean} [opts.deferAutoMove=false] — tag only, never move (backfill)
    */
   maybeClassifyNewMessage(account, messageId, parsed, { deferAutoMove = false } = {}) {
+    noteBimi(account, messageId, parsed).catch(err => console.warn(`BIMI ingest failed (msg ${messageId}):`, err.message));
     if (!account?.antispam_enabled) return;
     classifyAndTagMessage(messageId, {
       headers: parsed?.parsedHeaders || [],

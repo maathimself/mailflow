@@ -1,3 +1,5 @@
+import { normalizeSenderDomain } from './senderFavicon.js';
+
 // Authentication-Results header parser (v0.2).
 //
 // Parses the `Authentication-Results:` header per RFC 7601 (updated by
@@ -224,4 +226,41 @@ function splitResultSegments(payload) {
     segments.push(stripped);
   }
   return segments;
+}
+
+// Require a domain-specific pass and reject conflicting trusted results.
+export function dmarcPassFor(headers, trustedIds, domain) {
+  const trusted = trustedSet(trustedIds);
+  const target = normalizeSenderDomain(domain);
+  if (!target || !trusted.size) return false;
+  let pass = false;
+  for (const payload of extractAuthResultHeaders(headers)) {
+    if (!trusted.has(extractAuthservId(payload))) continue;
+    const clean = stripBimiComments(payload);
+    if (clean === null) return false;
+    for (const segment of splitResultSegments(clean)) {
+      const result = /^dmarc\s*=\s*([a-z0-9_]+)(?=\s|$)/i.exec(segment);
+      if (!result) continue;
+      const domains = [...segment.matchAll(/(?:^|\s)header\.from\s*=\s*([^\s;]+)/gi)];
+      if (!domains.some(match => normalizeSenderDomain(match[1]) === target)) continue;
+      if (domains.length !== 1) return false;
+      if (result[1].toLowerCase() !== 'pass') return false;
+      pass = true;
+    }
+  }
+  return pass;
+}
+
+// Comments can contain semicolons and forged properties. Discard them before
+// splitting; quoted or malformed input is ambiguous and does not establish trust.
+function stripBimiComments(payload) {
+  let depth = 0;
+  let clean = '';
+  for (const char of payload) {
+    if (char === '"' || char === "\\") return null;
+    if (char === '(') { depth++; clean += ' '; }
+    else if (char === ')') { if (!depth) return null; depth--; clean += ' '; }
+    else clean += depth ? ' ' : char;
+  }
+  return depth ? null : clean;
 }

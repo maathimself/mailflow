@@ -1,0 +1,35 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { JSDOM } from 'jsdom';
+import { transform } from 'sucrase';
+
+registerHooks({ load(url, context, nextLoad) {
+  if (url.endsWith('/store/index.js')) return { format: 'module', shortCircuit: true, source: 'export const useStore = selector => selector(globalThis.avatarState);' };
+  if (url.endsWith('.jsx')) return { format: 'module', shortCircuit: true, source: transform(readFileSync(new URL(url), 'utf8'), { transforms: ['jsx'], jsxRuntime: 'automatic', filePath: url }).code };
+  return nextLoad(url, context);
+} });
+const dom = new JSDOM('<div id="root"></div>', { url: 'https://mail.example.invalid' });
+Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+const React = await import('react');
+const { createRoot } = await import('react-dom/client');
+const Avatar = (await import('./SenderAvatarImage.jsx')).default;
+
+test('Gmail BIMI falls back on error and is absent for other layouts or disabled images', async () => {
+  const root = createRoot(document.getElementById('root'));
+  const props = { email: 'sender@brand.example', hasContactPhoto: true, bimiMessageId: 'message-1' };
+  globalThis.avatarState = { layout: 'gmail', senderFaviconsLoaded: true, senderFavicons: true };
+  await React.act(async () => root.render(React.createElement(Avatar, props)));
+  assert.equal(Boolean(document.querySelector('img[src="/api/mail/messages/message-1/bimi"]')), true);
+  await React.act(async () => document.querySelector('img').dispatchEvent(new dom.window.Event('error')));
+  assert.equal(Boolean(document.querySelector('img[src^="/api/contacts/photo"]')), true);
+  globalThis.avatarState = { ...globalThis.avatarState, layout: 'classic' };
+  await React.act(async () => root.render(React.createElement(Avatar, props)));
+  assert.equal(Boolean(document.querySelector('img[src*="/bimi"]')), false);
+  globalThis.avatarState = { ...globalThis.avatarState, layout: 'gmail', senderFavicons: false };
+  await React.act(async () => root.render(React.createElement(Avatar, props)));
+  assert.equal(Boolean(document.querySelector('img[src*="/bimi"]')), false);
+  await React.act(async () => root.unmount());
+  dom.window.close();
+});
