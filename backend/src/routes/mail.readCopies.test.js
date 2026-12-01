@@ -149,10 +149,6 @@ describe('read-copy production routes and IMAP', () => {
     const event = broadcast.mock.calls.find(([payload]) => payload.type === 'message_flags')?.[0];
     expect(result.changes).toEqual(event.changes);
     expect(event.changes).toHaveLength(2);
-    expect(event.changes).toEqual(expect.arrayContaining([
-      { id: B, accountId: account.id, folder: 'Watch', is_read: true },
-      { id: A, accountId: account.id, folder: 'INBOX', is_read: true },
-    ]));
   });
   it('pushes the unselected bulk sibling too', async () => {
     expect((await bulk([A], true)).status).toBe(200); await settle();

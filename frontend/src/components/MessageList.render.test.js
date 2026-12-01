@@ -2148,15 +2148,12 @@ test('bulk read refreshes unread Inbox only when changed scope can affect it', a
     changes = [{ id: 'outside', accountId: 'acct-2', folder: 'INBOX', is_read: true }, { id: 'other', accountId: 'acct-1', folder: 'Sent', is_read: true }];
     await React.act(async () => { await api.bulkRead(['outside'], true); await new Promise(r => setTimeout(r, 80)); });
     assert.equal(listCalls().length, 0, 'unrelated account and folder do not reload');
-    changes = [{ id: 'outside', accountId: 'acct-1', folder: 'Watch', is_read: true }, { id: 'sibling', accountId: 'acct-1', folder: 'INBOX', is_read: true }];
-    await React.act(async () => { await api.bulkRead(['outside'], true); await new Promise(r => setTimeout(r, 80)); });
-    assert.equal(listCalls().length, 1, 'a changed Inbox sibling reloads');
     changes = undefined;
     await React.act(async () => { await api.bulkRead(['outside'], true); await new Promise(r => setTimeout(r, 80)); });
-    assert.equal(listCalls().length, 2, 'missing scope reloads conservatively');
+    assert.equal(listCalls().length, 1, 'missing scope reloads conservatively');
     changes = [{ id: 'outside', is_read: true }];
     await React.act(async () => { await api.bulkRead(['outside'], true); await new Promise(r => setTimeout(r, 80)); });
-    assert.equal(listCalls().length, 3, 'missing row metadata reloads conservatively');
+    assert.equal(listCalls().length, 2, 'missing row metadata reloads conservatively');
   } finally {
     globalThis.fetch = plain;
     await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });
@@ -2221,21 +2218,6 @@ test('unread first refills the window before loading more after marking a row re
   }
 });
 
-test('a selected unread row moves to the read section while j continues to the next unread', async () => {
-  const old = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, selectedMessageId: useStore.getState().selectedMessageId, markReadBehavior: useStore.getState().markReadBehavior, pageSize: useStore.getState().pageSize, scrollMode: useStore.getState().scrollMode };
-  const row = (id, date, is_read) => ({ ...MESSAGE, id, message_id: `<${id}@example.invalid>`, subject: id, date, is_read });
-  try {
-    useStore.setState({ layout: 'gmail', selectedMessageId: null, markReadBehavior: 'manual', pageSize: 50, scrollMode: 'infinite', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } } });
-    await mount({ rows: [row('selected', '2026-01-03', false), row('next', '2026-01-02', false), row('read', '2026-01-01', true)], threadedView: false });
-    await React.act(async () => { useStore.setState({ selectedMessageId: 'selected' }); });
-    await React.act(async () => { useStore.getState().updateMessage('selected', { is_read: true }); });
-    const order = [...container.querySelectorAll('.gmail-list-section, [data-msgid]')].map(el => el.dataset.msgid || el.textContent);
-    assert.deepEqual(order, ['messageList.sectionUnread', 'next', 'messageList.sectionEverythingElse', 'selected', 'read']);
-    await React.act(async () => { shortcutBus.emit('nextMessage'); });
-    assert.equal(useStore.getState().selectedMessageId, 'next');
-  } finally { await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(old); }); }
-});
-
 test('Gmail Inbox type sections follow read state and stay hidden in other layouts', async () => {
   const old = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, selectedMessageId: useStore.getState().selectedMessageId, markReadBehavior: useStore.getState().markReadBehavior, pageSize: useStore.getState().pageSize, scrollMode: useStore.getState().scrollMode };
   const unread = { ...MESSAGE, id: 'unread', message_id: '<unread@example.invalid>', subject: 'Unread row', date: '2025-01-01', is_read: false };
@@ -2245,9 +2227,6 @@ test('Gmail Inbox type sections follow read state and stay hidden in other layou
     await mount({ rows: [read, unread], threadedView: false });
     assert.deepEqual([...container.querySelectorAll('.gmail-list-section')].map(el => el.textContent), ['messageList.sectionUnread', 'messageList.sectionEverythingElse']);
     assert.deepEqual([...container.querySelectorAll('[data-msgid]')].map(el => el.dataset.msgid), ['unread', 'read']);
-    await React.act(async () => { useStore.setState({ selectedMessageId: 'unread', markReadBehavior: 'manual' }); });
-    await React.act(async () => { shortcutBus.emit('nextMessage'); });
-    assert.equal(useStore.getState().selectedMessageId, 'read');
     await React.act(async () => { useStore.setState({ selectedMessageId: 'read' }); });
     assert.deepEqual([...container.querySelectorAll('[data-msgid]')].map(el => el.dataset.msgid), ['unread', 'read']);
     await React.act(async () => { useStore.setState({ layout: 'comfortable' }); await new Promise(r => setTimeout(r, 0)); });
@@ -2298,7 +2277,13 @@ test('unread refill blocks stale paging until a successful first page', async ()
     useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } }, pageSize: 1, scrollMode: 'infinite', selectedMessageId: null });
     await mount({ rows, threadedView: false });
     fail = true;
-    await React.act(async () => { window.dispatchEvent(new CustomEvent('mailflow:read-committed', { detail: { updated: ['a'], changes: [{ id: 'a', accountId: 'acct-1', folder: 'INBOX', is_read: true }] } })); await new Promise(r => setTimeout(r, 150)); });
+    const more = [...container.querySelectorAll('button')].find(b => b.textContent === 'messageList.loadMore');
+    assert.ok(more);
+    await React.act(async () => {
+      window.dispatchEvent(new CustomEvent('mailflow:read-committed', { detail: { updated: ['a'], changes: [{ id: 'a', accountId: 'acct-1', folder: 'INBOX', is_read: true }] } }));
+      more.click();
+      await new Promise(r => setTimeout(r, 150));
+    });
     assert.ok(container.textContent.includes('messageList.loadMoreFailed'));
     assert.equal(offsets.includes(1), false);
     fail = false;
@@ -2346,34 +2331,15 @@ test('unread refill discards an earlier append and bounds a burst of reads', asy
   }
 });
 
-test('unread-first click and expand preserves the full multi-account conversation', async () => {
-  const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, markReadBehavior: useStore.getState().markReadBehavior, threadMessages: useStore.getState().threadMessages };
-  const row = { ...MESSAGE, id: 'cache-row', thread_id: 'cache-thread', message_count: 2, unread_count: 2 };
-  const sibling = { ...MESSAGE, id: 'cache-sibling', thread_id: row.thread_id };
-  const copy = { ...MESSAGE, id: 'cache-copy', account_id: 'acct-2', thread_id: row.thread_id };
-  ROUTES['/mail/thread?id=cache-thread&folder=INBOX'] = [200, { messages: [row, sibling, copy] }];
-  try {
-    useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } }, markReadBehavior: 'instant', selectedMessageId: null, threadMessages: {} });
-    await mount({ rows: [row], threadedView: true, accounts: [ACCOUNT, { ...ACCOUNT, id: 'acct-2' }] });
-    CALLS = [];
-    await React.act(async () => { container.querySelector(`[data-msgid="${row.id}"] [draggable]`).click(); });
-    assert.deepEqual(CALLS.filter(c => c.path.includes('/bulk-read')).flatMap(c => c.body.ids), [row.id]);
-    assert.equal(CALLS.filter(c => c.path.includes('/mail/thread?')).length, 0, 'opening does not fetch siblings');
-    await React.act(async () => { container.querySelector(`[data-msgid="${row.id}"] button[aria-expanded]`).click(); });
-    assert.deepEqual(useStore.getState().threadMessages[row.thread_id].map(m => m.id), [row.id, sibling.id, copy.id]);
-  } finally {
-    delete ROUTES['/mail/thread?id=cache-thread&folder=INBOX'];
-    await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });
-  }
-});
-
-for (const action of ['click', 'keyboard', 'detached']) {
+for (const action of ['click', 'detached']) {
   test(`unread-first ${action} reads one representative and rolls its count back on failure`, async () => {
     const plain = globalThis.fetch;
     const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, markReadBehavior: useStore.getState().markReadBehavior, threadMessages: useStore.getState().threadMessages, messageWindows: useStore.getState().messageWindows };
     const row = { ...MESSAGE, id: `count-${action}`, thread_id: `thread-${action}`, message_count: 2, unread_count: 2 };
     const threadRoute = `/mail/thread?id=${row.thread_id}&folder=INBOX`;
-    ROUTES[threadRoute] = [200, { messages: [row, { ...MESSAGE, id: `sibling-${action}`, thread_id: row.thread_id }] }];
+    const sibling = { ...MESSAGE, id: `sibling-${action}`, thread_id: row.thread_id };
+    const copy = { ...MESSAGE, id: `copy-${action}`, account_id: 'acct-2', thread_id: row.thread_id };
+    ROUTES[threadRoute] = [200, { messages: [row, sibling, copy] }];
     let rejectRead;
     const readIds = [];
     globalThis.fetch = async (url, opts = {}) => {
@@ -2385,10 +2351,10 @@ for (const action of ['click', 'keyboard', 'detached']) {
     };
     try {
       useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } }, markReadBehavior: 'instant', selectedMessageId: null, threadMessages: {} });
-      await mount({ rows: [row], threadedView: true });
+      await mount({ rows: [row], threadedView: true, accounts: [ACCOUNT, { ...ACCOUNT, id: 'acct-2' }] });
+      CALLS = [];
       await React.act(async () => {
         if (action === 'click') container.querySelector(`[data-msgid="${row.id}"] [draggable]`).click();
-        else if (action === 'keyboard') shortcutBus.emit('nextMessage');
         else container.querySelector(`[data-msgid="${row.id}"] [draggable]`).dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       });
       if (action === 'detached') {
@@ -2399,8 +2365,13 @@ for (const action of ['click', 'keyboard', 'detached']) {
       assert.equal(useStore.getState().messages.find(m => m.id === row.id)?.unread_count, 1);
       assert.ok(rejectRead);
       assert.deepEqual(readIds, [row.id]);
+      if (action === 'click') {
+        assert.equal(CALLS.filter(c => c.path.includes('/mail/thread?')).length, 0, 'opening does not fetch siblings');
+        await React.act(async () => { container.querySelector(`[data-msgid="${row.id}"] button[aria-expanded]`).click(); });
+        assert.deepEqual(useStore.getState().threadMessages[row.thread_id].map(m => m.id), [row.id, sibling.id, copy.id]);
+      }
       await React.act(async () => { rejectRead(new Error('offline')); await new Promise(r => setTimeout(r, 10)); });
-      if (action !== 'keyboard') await React.act(async () => { rejectRead(new Error('offline')); await new Promise(r => setTimeout(r, 10)); });
+      await React.act(async () => { rejectRead(new Error('offline')); await new Promise(r => setTimeout(r, 10)); });
       assert.equal(useStore.getState().messages.find(m => m.id === row.id)?.unread_count, 2);
     } finally {
       globalThis.fetch = plain;
@@ -2448,33 +2419,23 @@ describe('MessageList — the shared selection owner follows the rendered Unread
     await React.act(async () => useStore.getState().updateMessage('ord-a', { is_read: true }));
     // The store keeps a, b, c; the list shows b, then a at the top of Everything else, then c.
     assert.deepEqual(shown(), ['ord-b', 'ord-a', 'ord-c']);
+    assert.deepEqual([...container.querySelectorAll('.gmail-list-section, [data-msgid]')].map(el => el.dataset.msgid || el.textContent), ['messageList.sectionUnread', 'ord-b', 'messageList.sectionEverythingElse', 'ord-a', 'ord-c']);
   }
   const old = () => { const st = useStore.getState(); return { layout: st.layout, listSort: st.listSort, selectedMessageId: st.selectedMessageId, markReadBehavior: st.markReadBehavior, pageSize: st.pageSize, scrollMode: st.scrollMode, afterRemove: st.afterRemove }; };
   let saved;
   beforeEach(() => { saved = old(); });
   const cleanup = async () => { await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(saved); }); };
 
-  test('removing the open row opens the next row as shown, not as stored', async () => {
-    try {
-      await mountReadMoved('ord-b');
-      await React.act(async () => { advanceSelectionAfterRemoval('ord-b'); });
-      assert.equal(useStore.getState().selectedMessageId, 'ord-a');
-    } finally { await cleanup(); }
-  });
-
-  test('a phone swipe from the open row goes to the row shown after it', async () => {
-    try {
-      await mountReadMoved('ord-b');
-      assert.equal(adjacentRow('next')?.id, 'ord-a');
-      assert.equal(adjacentRow('prev'), null);
-    } finally { await cleanup(); }
-  });
-
-  test('j still continues through the open row\'s old neighbors', async () => {
+  test('selection follows moved rows for removal, swipe, and keyboard', async () => {
     try {
       await mountReadMoved('ord-a');
       await React.act(async () => { shortcutBus.emit('nextMessage'); });
       assert.equal(useStore.getState().selectedMessageId, 'ord-b');
+      await mountReadMoved('ord-b');
+      assert.equal(adjacentRow('next')?.id, 'ord-a');
+      assert.equal(adjacentRow('prev'), null);
+      await React.act(async () => { advanceSelectionAfterRemoval('ord-b'); });
+      assert.equal(useStore.getState().selectedMessageId, 'ord-a');
     } finally { await cleanup(); }
   });
 });

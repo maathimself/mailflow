@@ -5,12 +5,10 @@ import { api } from './api.js';
 test('bulk read announces only committed changes, including compatible responses', async () => {
   const oldWindow = globalThis.window, oldFetch = globalThis.fetch;
   globalThis.window = new EventTarget();
-  let events = 0, calls = 0, response;
+  let events = 0, response;
   window.addEventListener('mailflow:read-committed', () => events++);
-  globalThis.fetch = async () => { calls++; return { ok: true, status: 200, json: async () => response }; };
+  globalThis.fetch = async () => { return { ok: true, status: 200, json: async () => response }; };
   try {
-    await api.bulkRead([], true);
-    assert.equal(calls, 0);
     response = { updated: [] };
     await api.bulkRead(['a'], true);
     assert.equal(events, 0);

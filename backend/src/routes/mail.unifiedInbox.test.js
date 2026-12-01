@@ -73,16 +73,12 @@ describe('GET /api/mail/messages validation', () => {
     query.mockReset();
   });
 
-  it('rejects invalid unreadFirst values before querying', async () => {
+  it('validates unreadFirst before querying', async () => {
     query.mockResolvedValue({ rows: [] });
     for (const value of ['tru', '', 'TRUE']) {
       expect((await fetch(`${base}/api/mail/messages?unreadFirst=${value}`)).status).toBe(400);
     }
     expect(query).not.toHaveBeenCalled();
-  });
-
-  it('accepts absent and boolean unreadFirst values', async () => {
-    query.mockResolvedValue({ rows: [] });
     for (const queryString of ['', '?unreadFirst=true', '?unreadFirst=false']) {
       expect((await fetch(`${base}/api/mail/messages${queryString}`)).status).toBe(200);
     }
