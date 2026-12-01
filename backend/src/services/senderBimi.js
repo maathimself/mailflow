@@ -1,16 +1,11 @@
 import crypto from 'node:crypto';
 import { Resolver } from 'node:dns/promises';
-import sharp from 'sharp';
 import { kv } from './kvStore.js';
-import { query } from './db.js';
-import { normalizeSenderDomain, readBodyLimited, validateSquarePng } from './senderFavicon.js';
+import { normalizeSenderDomain, readBodyLimited, parseCached, serialize } from './senderFavicon.js';
 import { safeFetch } from './safeFetch.js';
-import { createUserLimiter } from './imageProxy.js';
 import { sanitizeBimiSvg } from './bimiSvg.js';
 import { dmarcPassFor, normalizeAuthservId } from './spamParser.js';
 
-const inflight = new Map();
-const limit = createUserLimiter(2);
 const keyFor = domain => `sender-bimi:v1:${crypto.createHash('sha256').update(domain).digest('hex')}`;
 const miss = () => ({ kind: 'miss' });
 export function domainOf(email) {
@@ -18,26 +13,10 @@ export function domainOf(email) {
   const parts = email.trim().split('@');
   return parts.length === 2 && parts[0] ? normalizeSenderDomain(parts[1]) : null;
 }
-async function parseCache(value) {
-  try {
-    if (typeof value !== 'string' || value.length > 90000) return null;
-    const entry = JSON.parse(value);
-    if (entry.v !== 1) return null;
-    if (entry.kind === 'miss') return miss();
-    if (entry.kind === 'image' && typeof entry.pngBase64 === 'string' && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(entry.pngBase64)) {
-      const bytes = Buffer.from(entry.pngBase64, 'base64');
-      if (bytes.length <= 65536 && validateSquarePng(bytes, 128) && bytes.readUInt32BE(16) === 128) {
-        await sharp(bytes, { limitInputPixels: 128 * 128, failOn: 'error' }).raw().toBuffer();
-        return { kind: 'image', bytes };
-      }
-    }
-  } catch { /* corrupt cache */ }
-  return null;
-}
 export async function readCachedBimiLogo(domain, { cache = kv } = {}) {
   const normalized = normalizeSenderDomain(domain);
   if (!normalized) return miss();
-  try { return await parseCache(await cache.get(keyFor(normalized))) || miss(); } catch { return miss(); }
+  try { return parseCached(await cache.get(keyFor(normalized)), 128); } catch { return miss(); }
 }
 function logoUrl(records) {
   const matches = records.map(parts => parts.join('')).filter(record => /^\s*v\s*=\s*BIMI1\s*(?:;|$)/i.test(record));
@@ -73,27 +52,18 @@ async function resolveTxt(name) {
 }
 export async function warmBimiLogo(domain, { cache = kv, resolve = resolveTxt, fetchImpl = safeFetch, sanitize = sanitizeBimiSvg } = {}) {
   const normalized = normalizeSenderDomain(domain);
-  if (!normalized) return miss();
-  if (inflight.has(normalized)) return inflight.get(normalized);
-  if (inflight.size >= 102) return miss();
-  const promise = limit('bimi', async () => {
-    const value = await cache.get(keyFor(normalized));
-    // A live slot can contain a format this version cannot understand. Leave it
-    // untouched; NX also protects a future writer racing the lookup below.
-    if (value != null) return await parseCache(value) || miss();
-    const { result, ttl } = await lookup(normalized, { resolve, fetchImpl, sanitize });
-    await cache.set(keyFor(normalized), JSON.stringify(result.kind === 'image' ? { v: 1, kind: 'image', pngBase64: result.bytes.toString('base64') } : { v: 1, kind: 'miss' }), { EX: ttl, NX: true });
-    return result;
-  }).finally(() => inflight.delete(normalized));
-  inflight.set(normalized, promise);
-  return promise;
+  if (!normalized || await cache.get(keyFor(normalized)) != null) return false;
+  const { result, ttl } = await lookup(normalized, { resolve, fetchImpl, sanitize });
+  if (result.kind === 'miss') result.reason = ttl === 300 ? 'transient' : 'not-found';
+  const written = await cache.set(keyFor(normalized), serialize(result), { EX: ttl, NX: true });
+  return written === 'OK' && result.kind === 'image';
 }
-export async function noteBimi(account, messageId, parsed, { warm = warmBimiLogo } = {}) {
+export function bimiProvenance(account, parsed) {
   const domain = domainOf(parsed?.fromEmail);
   const trust = normalizeAuthservId(account?.trusted_authserv_id);
-  if (!domain || !trust || !dmarcPassFor(parsed?.parsedHeaders, trust, domain)) return;
-  const updated = await query('UPDATE messages SET bimi_domain = $1, bimi_authserv_id = $2 WHERE id = $3 AND account_id = $4 RETURNING id', [domain, trust, messageId, account.id]);
-  if (!updated.rowCount) return;
-  const prefs = await query('SELECT preferences FROM users WHERE id = $1', [account.user_id]);
-  if (prefs.rows[0]?.preferences?.senderFavicons === true) await warm(domain);
+  return domain && trust && dmarcPassFor(parsed?.parsedHeaders, trust, domain) ? [domain, trust] : [null, null];
+}
+export function provenanceHolds(row) {
+  const trust = normalizeAuthservId(row?.trusted_authserv_id);
+  return Boolean(trust && trust === normalizeAuthservId(row?.bimi_authserv_id));
 }

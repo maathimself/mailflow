@@ -7,9 +7,9 @@ import { safeFetch } from './safeFetch.js';
 const PROVIDER_ORIGIN = 'https://twenty-icons.com';
 const MAX_BYTES = 65_536;
 const MAX_DIMENSION = 64;
-const POSITIVE_TTL = 7 * 24 * 60 * 60;
-const DEFINITIVE_TTL = 6 * 60 * 60;
-const TRANSIENT_TTL = 5 * 60;
+export const POSITIVE_TTL = 7 * 24 * 60 * 60;
+export const DEFINITIVE_TTL = 6 * 60 * 60;
+export const TRANSIENT_TTL = 5 * 60;
 // No legitimate mail sender exceeds ten labels; the cap bounds the parent-walk
 // recursion at the front door so a crafted 253-char domain is rejected outright.
 const MAX_LABELS = 10;
@@ -94,13 +94,13 @@ function ttlFor(result) {
   return result.reason === 'transient' ? TRANSIENT_TTL : DEFINITIVE_TTL;
 }
 
-function serialize(result) {
+export function serialize(result) {
   return JSON.stringify(result.kind === 'image'
     ? { v: 1, kind: 'image', pngBase64: result.bytes.toString('base64') }
     : { v: 1, kind: 'miss', reason: result.reason });
 }
 
-function parseCached(value) {
+export function parseCached(value, maxDimension = MAX_DIMENSION) {
   const entry = JSON.parse(value);
   if (entry?.v !== 1) throw new Error('Unknown favicon cache version');
   if (entry.kind === 'miss' && ['not-found', 'invalid-image', 'transient'].includes(entry.reason)) {
@@ -108,7 +108,7 @@ function parseCached(value) {
   }
   if (entry.kind === 'image' && typeof entry.pngBase64 === 'string') {
     const bytes = Buffer.from(entry.pngBase64, 'base64');
-    if (bytes.length <= MAX_BYTES && validateSquarePng(bytes, MAX_DIMENSION)) {
+    if (bytes.length <= MAX_BYTES && validateSquarePng(bytes, maxDimension)) {
       return { kind: 'image', bytes, source: 'cache' };
     }
   }

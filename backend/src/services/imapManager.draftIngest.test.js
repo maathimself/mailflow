@@ -27,7 +27,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('draft ingestion SQL id
         to_addresses jsonb, cc_addresses jsonb, bcc_addresses jsonb,
         in_reply_to text, thread_references text, thread_id text,
         date timestamptz, flags jsonb, has_attachments boolean, attachments jsonb,
-        provider_msgid text, is_read boolean, is_deleted boolean DEFAULT false, body_html text, body_text text,
+        provider_msgid text, bimi_domain text, bimi_authserv_id text, is_read boolean, is_deleted boolean DEFAULT false, body_html text, body_text text,
         UNIQUE(account_id, uid, folder)
       )`);
   });
@@ -71,4 +71,19 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('draft ingestion SQL id
     expect(persisted.bcc_addresses).toEqual([{ email: 'bcc@example.test' }]);
     expect((await database.query('SELECT uid_validity FROM folders')).rows[0]?.uid_validity).toBe(stored);
   });
+  it('re-proves or clears a draft in its header-backed upsert', async () => {
+    const manager = Object.create(ImapManager.prototype);
+    const account = { id: 'account-a', email_address: 'me@example.test', trusted_authserv_id: 'mx.example' };
+    const parsed = { messageId: '<draft@example.test>', fromEmail: 'news@brand.example', to: [], cc: [], flags: [], hasAttachments: false,
+      parsedHeaders: { 'authentication-results': 'mx.example; dmarc=pass header.from=brand.example' } };
+    const ingest = async value => { parseMessage.mockResolvedValueOnce(value); await manager._ingestDraftUidWithClient(account, 'Drafts', 1,
+      { mailbox: { uidValidity: 9n } }, { headers: Buffer.from('headers'), bodyStructure: { type: 'text/plain' } }); };
+    await ingest(parsed);
+    let row = (await database.query('SELECT bimi_domain, bimi_authserv_id FROM messages')).rows[0];
+    expect(row).toEqual({ bimi_domain: 'brand.example', bimi_authserv_id: 'mx.example' });
+    await ingest({ ...parsed, parsedHeaders: {} });
+    row = (await database.query('SELECT bimi_domain, bimi_authserv_id FROM messages')).rows[0];
+    expect(row).toEqual({ bimi_domain: null, bimi_authserv_id: null });
+  });
+
 });

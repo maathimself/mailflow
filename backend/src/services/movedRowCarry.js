@@ -16,7 +16,7 @@
 // body) the sync reads from the server.
 export const CARRIED_COLUMNS = [
   'spam_score_sa', 'spam_score_ml', 'spam_verdict', 'spam_analyzed_at', 'spam_details',
-  'bimi_domain', 'bimi_authserv_id', 'spam_user_override', 'category', 'unsubscribed_at', 'plugin_annotations', 'bcc_addresses',
+  'spam_user_override', 'category', 'unsubscribed_at', 'plugin_annotations', 'bcc_addresses',
 ];
 
 export const CARRY_MS = 15 * 60 * 1000;

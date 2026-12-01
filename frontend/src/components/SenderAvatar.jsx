@@ -15,7 +15,6 @@ export default function SenderAvatar({ message, className }) {
       {(message.from_name || message.from_email || '?')[0].toUpperCase()}
       <SenderAvatarImage
         bimiMessageId={message.has_bimi ? message.id : null}
-        refreshKey={message}
         cacheOnly
         email={message.from_email}
         hasContactPhoto={message.has_contact_photo}

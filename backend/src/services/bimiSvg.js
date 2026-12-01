@@ -10,7 +10,7 @@ export async function sanitizeBimiSvg(bytes) {
     if (!Buffer.isBuffer(bytes) || bytes.length > 32768) return null;
     const input = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     // Reject entities and declarations rather than relying on parser or renderer expansion.
-    if (/&|<!|<\?(?!xml\s)/i.test(input) || (input.match(/<\?xml\s/gi) || []).length > 1) return null;
+    if (/&(?!amp;|lt;|gt;|quot;|apos;)|<!|<\?(?!xml\s)/i.test(input) || (input.match(/<\?xml\s/gi) || []).length > 1) return null;
     if (XMLValidator.validate(input) !== true) return null;
     const tree = new XMLParser(options).parse(input.replace(/^\s*<\?xml\s[^?]*\?>/i, ''));
     if (tree.length !== 1 || !tree[0].svg) return null;
@@ -30,7 +30,7 @@ export async function sanitizeBimiSvg(bytes) {
         for (const [key, value] of Object.entries(node[':@'] || {})) {
           const attr = key.slice(2);
           if (!key.startsWith('@_') || !attributes.has(attr) || typeof value !== 'string' ||
-              value.includes('\\') || value.includes('/*') || [...value].some(char => char.charCodeAt(0) < 32)) return false;
+              (/[&"<]/.test(value)) || value.includes('\\') || value.includes('/*') || [...value].some(char => char.charCodeAt(0) < 32)) return false;
           if (attr === 'id') { if (!/^[a-zA-Z_][\w.-]*$/.test(value) || ids.has(value)) return false; ids.add(value); }
           if (/url\s*\(/i.test(value)) {
             const match = /^url\(#([a-zA-Z_][\w.-]*)\)$/.exec(value);

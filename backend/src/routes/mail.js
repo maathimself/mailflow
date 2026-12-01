@@ -1,5 +1,5 @@
+import { provenanceHolds } from '../services/senderBimi.js';
 import { readCachedBimiLogo, domainOf } from '../services/senderBimi.js';
-import { normalizeAuthservId } from '../services/spamParser.js';
 import { notifyMessageRowsDeleted } from '../services/messageRowsDeleted.js';
 import { STATUS_STALE_MS } from '../services/folderStatus.js';
 import { Router } from 'express';
@@ -1018,8 +1018,7 @@ export function createBimiHandler({ queryFn = query, findMessage = findOwnedMess
     const message = await findMessage(userId, req.params.id, {
       columns: 'm.from_email, m.bimi_domain, m.bimi_authserv_id, a.trusted_authserv_id', live: true,
     });
-    const trust = normalizeAuthservId(message?.trusted_authserv_id);
-    if (!trust || trust !== normalizeAuthservId(message?.bimi_authserv_id) ||
+    if (!provenanceHolds(message) ||
         !message?.bimi_domain || domainOf(message.from_email) !== message.bimi_domain) return res.status(404).end();
     const logo = await readLogo(message.bimi_domain);
     if (logo.kind !== 'image') return res.status(404).end();
