@@ -9,10 +9,11 @@ export async function sanitizeBimiSvg(bytes) {
   try {
     if (!Buffer.isBuffer(bytes) || bytes.length > 32768) return null;
     const input = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    // Reject entities and declarations rather than relying on parser or renderer expansion.
-    if (/&(?!amp;|lt;|gt;|quot;|apos;)|<!|<\?(?!xml\s)/i.test(input) || (input.match(/<\?xml\s/gi) || []).length > 1) return null;
     if (XMLValidator.validate(input) !== true) return null;
-    const tree = new XMLParser(options).parse(input.replace(/^\s*<\?xml\s[^?]*\?>/i, ''));
+    // Validate and remove comments before rejecting declarations or parsing.
+    const uncommented = input.replace(/<!--(?:[^-]|-(?!-))*-->/g, '');
+    if (/&(?!amp;|lt;|gt;|quot;|apos;)|<!|<\?(?!xml\s)/i.test(uncommented) || (uncommented.match(/<\?xml\s/gi) || []).length > 1) return null;
+    const tree = new XMLParser(options).parse(uncommented.replace(/^\s*<\?xml\s[^?]*\?>/i, ''));
     if (tree.length !== 1 || !tree[0].svg) return null;
     const root = tree[0][':@'] || {};
     if (root['@_version'] !== '1.2' || root['@_baseProfile'] !== 'tiny-ps' || root['@_xmlns'] !== 'http://www.w3.org/2000/svg') return null;

@@ -5,6 +5,24 @@ import { warmBimiLogo, readCachedBimiLogo } from './senderBimi.js';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" viewBox="0 0 100 100"><defs><linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/></svg>';
 describe('BIMI trust and images', () => {
+  it('ignores opaque quoted values without accepting forged or malformed results', () => {
+    const check = value => dmarcPassFor({ 'authentication-results': value }, 'mx.example', 'brand.example');
+    expect(check('mx.example; spf=pass smtp.mailfrom="sender@example.com"; dmarc=pass header.from=brand.example')).toBe(true);
+    expect(check('mx.example; spf=pass smtp.mailfrom="a\\"; dmarc=fail header.from=brand.example"; dmarc=pass header.from=brand.example')).toBe(true);
+    expect(check('mx.example; spf=pass smtp.mailfrom="; dmarc=pass header.from=brand.example"')).toBe(false);
+    expect(check('mx.example; dmarc=pass header.from="brand.example"')).toBe(false);
+    expect(check('mx.example; dmarc=pass header.from=brand.example"suffix"')).toBe(false);
+    expect(check('mx.example; dmarc=pass header.from="prefix"brand.example')).toBe(false);
+    expect(check('mx.example; dmarc=pass header.from=brand.example; spf=pass smtp.mailfrom="unterminated')).toBe(false);
+    expect(check('mx.example; dmarc=pass header.from=brand.example; dmarc=fail header.from=brand.example reason="x"')).toBe(false);
+  });
+  it('ignores valid XML comments and rejects malformed comments and declarations', async () => {
+    const commented = `<!-- before -->${svg.replace('<defs>', '<!-- logo & fake <!DOCTYPE svg> --><defs>').replace('</svg>', '<!-- after --></svg>')}`;
+    expect(await sanitizeBimiSvg(Buffer.from(commented))).not.toBeNull();
+    for (const bad of [svg.replace('<defs>', '<!-- unclosed <defs>'), svg.replace('<defs>', '<!-- bad -- comment --><defs>'), '<!DOCTYPE svg [<!ENTITY x "x">]>' + svg]) {
+      expect(await sanitizeBimiSvg(Buffer.from(bad))).toBeNull();
+    }
+  });
   it('requires an uncontested trusted domain-specific DMARC pass', () => {
     const pass = 'mx.example; dmarc=pass (verified) header.from=brand.example';
     expect(dmarcPassFor({ 'authentication-results': pass }, 'mx.example', 'brand.example')).toBe(true);

@@ -251,16 +251,34 @@ export function dmarcPassFor(headers, trustedIds, domain) {
   return pass;
 }
 
-// Comments can contain semicolons and forged properties. Discard them before
-// splitting; quoted or malformed input is ambiguous and does not establish trust.
+// Mask comments and quoted values before splitting so their contents cannot
+// introduce methods or properties. Malformed input cannot establish trust.
 function stripBimiComments(payload) {
   let depth = 0;
+  let quoted = false;
+  let escaped = false;
   let clean = '';
-  for (const char of payload) {
-    if (char === '"' || char === "\\") return null;
+  for (let index = 0; index < payload.length; index++) {
+    const char = payload[index];
+    if (quoted) {
+      if (char.charCodeAt(0) < 32 && char !== '\t') return null;
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') {
+        if (payload[index + 1] && !/[\s;(]/.test(payload[index + 1])) return null;
+        quoted = false;
+      }
+      clean += '!';
+      continue;
+    }
+    if (char === "\\") return null;
+    if (char === '"' && !depth) {
+      if (!/=\s*$/.test(clean)) return null;
+      quoted = true; clean += '!'; continue;
+    }
     if (char === '(') { depth++; clean += ' '; }
     else if (char === ')') { if (!depth) return null; depth--; clean += ' '; }
     else clean += depth ? ' ' : char;
   }
-  return depth ? null : clean;
+  return depth || quoted ? null : clean;
 }
