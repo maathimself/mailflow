@@ -73,11 +73,19 @@ describe('avatarImageCandidates', () => {
 });
 
 describe('BIMI avatar', () => {
-  it('precedes existing fallbacks only when enabled and a message id is supplied', () => {
+  it('follows contact photos only when enabled and a message id is supplied', () => {
     const options = { email: 'alice@brand.example', hasContactPhoto: true, gravatarAvatars: true, senderFavicons: true, bimiMessageId: 'message-1' };
-    assert.deepEqual(avatarImageCandidates(options).map(candidate => candidate.kind), ['bimi', 'contact', 'gravatar', 'favicon']);
-    assert.equal(avatarImageCandidates(options)[0].src, '/api/mail/messages/message-1/bimi');
+    assert.deepEqual(avatarImageCandidates(options).map(candidate => candidate.kind), ['contact', 'bimi', 'gravatar', 'favicon']);
+    assert.equal(avatarImageCandidates(options)[1].src, '/api/mail/messages/message-1/bimi');
     assert.equal(avatarImageCandidates({ ...options, senderFavicons: false }).some(candidate => candidate.kind === 'bimi'), false);
     assert.equal(avatarImageCandidates({ ...options, bimiMessageId: null }).some(candidate => candidate.kind === 'bimi'), false);
   });
+});
+
+it('Gmail reader fallbacks use cache-only URLs', () => {
+  const options = { email: 'sender@brand.example', hasContactPhoto: false, gravatarAvatars: true, senderFavicons: true, cacheOnly: true };
+  assert.deepEqual(avatarImageCandidates(options).map(c => c.src), [
+    '/api/contacts/gravatar?email=sender%40brand.example&cacheOnly=1',
+    '/api/sender-favicons/brand.example?cacheOnly=1',
+  ]);
 });

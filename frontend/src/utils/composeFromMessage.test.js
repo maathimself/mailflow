@@ -208,6 +208,13 @@ describe('references chain', () => {
 });
 
 describe('rowOwnMessage', () => {
+  it('uses the represented message photo hint with its own sender', () => {
+    const row = { from_email: 'first@example.com', has_contact_photo: false, reply_from_email: 'last@example.com', reply_from_name: 'Last', reply_has_contact_photo: true, has_bimi: true };
+    const own = compose.rowOwnMessage(row);
+    assert.equal(own.from_email, 'last@example.com');
+    assert.equal(own.has_contact_photo, true);
+    assert.equal(own.has_bimi, true);
+  });
   it('gives a conversation row its own message\'s sender and subject', () => {
     const row = { id: 'm2', thread_id: 't', message_count: 2, subject: 'Question', from_name: 'Oldest', from_email: 'old@example.com',
       reply_subject: 'Re: Question', reply_from_name: 'Latest', reply_from_email: 'latest@example.com' };

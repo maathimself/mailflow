@@ -15,20 +15,20 @@ export function senderDomainFromEmail(email) {
   return domain;
 }
 
-export function avatarImageCandidates({ email, hasContactPhoto, gravatarAvatars, senderFavicons, bimiMessageId }) {
+export function avatarImageCandidates({ email, hasContactPhoto, gravatarAvatars, senderFavicons, bimiMessageId, cacheOnly = false }) {
   const trimmed = typeof email === 'string' ? email.trim() : '';
   if (!trimmed) return [];
   const candidates = [];
-  if (bimiMessageId && senderFavicons) candidates.push({ kind: 'bimi', src: `/api/mail/messages/${encodeURIComponent(bimiMessageId)}/bimi` });
   if (hasContactPhoto !== false) {
     candidates.push({ kind: 'contact', src: `/api/contacts/photo?email=${encodeURIComponent(trimmed)}` });
   }
+  if (bimiMessageId && senderFavicons) candidates.push({ kind: 'bimi', src: `/api/mail/messages/${encodeURIComponent(bimiMessageId)}/bimi` });
   if (gravatarAvatars) {
-    candidates.push({ kind: 'gravatar', src: `/api/contacts/gravatar?email=${encodeURIComponent(trimmed)}` });
+    candidates.push({ kind: 'gravatar', src: `/api/contacts/gravatar?email=${encodeURIComponent(trimmed)}${cacheOnly ? '&cacheOnly=1' : ''}` });
   }
   if (senderFavicons) {
     const domain = senderDomainFromEmail(trimmed);
-    if (domain) candidates.push({ kind: 'favicon', src: `/api/sender-favicons/${encodeURIComponent(domain)}` });
+    if (domain) candidates.push({ kind: 'favicon', src: `/api/sender-favicons/${encodeURIComponent(domain)}${cacheOnly ? '?cacheOnly=1' : ''}` });
   }
   return candidates;
 }

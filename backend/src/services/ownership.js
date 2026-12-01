@@ -23,10 +23,12 @@ export const SIBLING_COUNT = `CASE WHEN m.message_id IS NULL THEN 1
                 ELSE (SELECT COUNT(*) FROM messages s
                        WHERE s.account_id = m.account_id AND s.message_id = m.message_id)
            END AS sibling_count`;
+// A hint only; the image route rechecks ownership and provenance.
+export const BIMI_HINT = '(m.bimi_domain IS NOT NULL AND m.bimi_authserv_id IS NOT NULL) AS has_bimi';
 // Whether a contact comes from a synced CardDAV book, which makes it read-only here.
 export const CONTACT_READ_ONLY = "(ab.source = 'carddav') AS read_only";
 
-const COMPUTED = new Set([SIBLING_COUNT, CONTACT_READ_ONLY]);
+const COMPUTED = new Set([SIBLING_COUNT, CONTACT_READ_ONLY, BIMI_HINT]);
 const KEYWORDS = new Set(['select', 'from', 'where', 'union', 'join', 'on', 'and', 'or', 'not', 'into',
   'insert', 'update', 'delete', 'drop', 'alter', 'create', 'grant', 'with', 'as', 'limit', 'offset',
   'order', 'group', 'having', 'returning', 'case', 'when', 'then', 'else', 'end', 'null', 'true', 'false',

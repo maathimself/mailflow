@@ -206,3 +206,13 @@ export async function getSenderFavicon(domain, {
   if (!normalized) return miss('invalid-image');
   return resolveDomain(normalized, { cache, fetchImpl, timeoutMs, maxBytes });
 }
+
+// Rendering may consult the shared cache without scheduling provider lookups or writes.
+export async function readCachedSenderFavicon(domain, { cache = kv } = {}) {
+  const normalized = normalizeSenderDomain(domain);
+  if (!normalized) return miss('invalid-image');
+  try {
+    const value = await cache.get(cacheKey(normalized));
+    return value == null ? miss('not-found') : parseCached(value);
+  } catch { return miss('cache-unavailable'); }
+}

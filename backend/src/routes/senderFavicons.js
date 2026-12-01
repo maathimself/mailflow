@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
 import { query } from '../services/db.js';
 import { consume } from '../services/rateLimiter.js';
-import { getSenderFavicon, normalizeSenderDomain } from '../services/senderFavicon.js';
+import { getSenderFavicon, readCachedSenderFavicon, normalizeSenderDomain } from '../services/senderFavicon.js';
 
 function setPrivateNoStore(res) {
   res.set('Cache-Control', 'private, no-store');
@@ -13,6 +13,7 @@ export function createSenderFaviconHandler({
   consumeFn = consume,
   getFavicon = getSenderFavicon,
   normalizeDomain = normalizeSenderDomain,
+  readCached = readCachedSenderFavicon,
 } = {}) {
   return async function senderFaviconHandler(req, res) {
     setPrivateNoStore(res);
@@ -30,7 +31,7 @@ export function createSenderFaviconHandler({
       return res.status(429).end();
     }
 
-    const favicon = await getFavicon(domain);
+    const favicon = req.query?.cacheOnly === '1' ? await readCached(domain) : await getFavicon(domain);
     if (favicon.kind !== 'image') return res.status(404).end();
     res.set('Content-Type', 'image/png');
     res.set('Content-Length', String(favicon.bytes.length));

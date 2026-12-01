@@ -279,7 +279,8 @@ router.get('/', searchLimiter, async (req, res) => {
         m.to_addresses, m.cc_addresses, m.reply_to, m.delivery_addresses, m.thread_id,
         m.in_reply_to, m.thread_references,
         m.date, m.snippet, m.is_read, m.is_starred, m.has_attachments, m.account_id,
-        a.name as account_name, a.email_address as account_email, a.color as account_color
+        a.name as account_name, a.email_address as account_email, a.color as account_color,
+        (m.bimi_domain IS NOT NULL AND m.bimi_authserv_id IS NOT NULL) AS has_bimi
       FROM messages m
       JOIN email_accounts a ON m.account_id = a.id
       WHERE m.account_id = ANY($1)

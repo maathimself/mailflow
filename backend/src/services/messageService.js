@@ -210,7 +210,8 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
                a.name  AS account_name,
                a.email_address AS account_email,
                a.color AS account_color,
-               (co.id IS NOT NULL) AS has_contact_photo
+               (co.id IS NOT NULL) AS has_contact_photo,
+               (m.bimi_domain IS NOT NULL AND m.bimi_authserv_id IS NOT NULL) AS has_bimi
         FROM messages m
         JOIN email_accounts a ON m.account_id = a.id
         LEFT JOIN contacts co ON co.user_id = a.user_id
@@ -272,7 +273,7 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
              category, list_unsubscribe, list_unsubscribe_post, delivery_addresses,
              spam_verdict, spam_user_override, spam_score_ml,
              message_count, unread_count,
-             thread_has_contact_photo AS has_contact_photo,
+             thread_has_contact_photo AS has_contact_photo, has_contact_photo AS reply_has_contact_photo, has_bimi,
              -- Whether a message other than the row's own is starred: the client sorts the row as
              -- starred when either is, so starring or unstarring the row moves it as the server would.
              (pt.starred_count - CASE WHEN is_starred THEN 1 ELSE 0 END) > 0 AS others_starred
@@ -308,6 +309,7 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
            m.list_unsubscribe, m.list_unsubscribe_post, m.delivery_addresses,
            m.spam_verdict, m.spam_user_override, m.spam_score_ml,
            a.name as account_name, a.email_address as account_email, a.color as account_color,
+           (m.bimi_domain IS NOT NULL AND m.bimi_authserv_id IS NOT NULL) AS has_bimi,
            (co.id IS NOT NULL) AS has_contact_photo${isSnoozedView ? ', sz.snooze_until, sz.snoozed_folder' : ''}
     FROM messages m
     JOIN email_accounts a ON m.account_id = a.id

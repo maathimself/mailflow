@@ -20,6 +20,7 @@ export function domainOf(email) {
 }
 async function parseCache(value) {
   try {
+    if (typeof value !== 'string' || value.length > 90000) return null;
     const entry = JSON.parse(value);
     if (entry.v !== 1) return null;
     if (entry.kind === 'miss') return miss();
@@ -76,21 +77,23 @@ export async function warmBimiLogo(domain, { cache = kv, resolve = resolveTxt, f
   if (inflight.has(normalized)) return inflight.get(normalized);
   if (inflight.size >= 102) return miss();
   const promise = limit('bimi', async () => {
-    const cached = await parseCache(await cache.get(keyFor(normalized)));
-    if (cached) return cached;
+    const value = await cache.get(keyFor(normalized));
+    // A live slot can contain a format this version cannot understand. Leave it
+    // untouched; NX also protects a future writer racing the lookup below.
+    if (value != null) return await parseCache(value) || miss();
     const { result, ttl } = await lookup(normalized, { resolve, fetchImpl, sanitize });
-    await cache.set(keyFor(normalized), JSON.stringify(result.kind === 'image' ? { v: 1, kind: 'image', pngBase64: result.bytes.toString('base64') } : { v: 1, kind: 'miss' }), { EX: ttl });
+    await cache.set(keyFor(normalized), JSON.stringify(result.kind === 'image' ? { v: 1, kind: 'image', pngBase64: result.bytes.toString('base64') } : { v: 1, kind: 'miss' }), { EX: ttl, NX: true });
     return result;
   }).finally(() => inflight.delete(normalized));
   inflight.set(normalized, promise);
   return promise;
 }
-export async function noteBimi(account, messageId, parsed) {
+export async function noteBimi(account, messageId, parsed, { warm = warmBimiLogo } = {}) {
   const domain = domainOf(parsed?.fromEmail);
   const trust = normalizeAuthservId(account?.trusted_authserv_id);
   if (!domain || !trust || !dmarcPassFor(parsed?.parsedHeaders, trust, domain)) return;
   const updated = await query('UPDATE messages SET bimi_domain = $1, bimi_authserv_id = $2 WHERE id = $3 AND account_id = $4 RETURNING id', [domain, trust, messageId, account.id]);
   if (!updated.rowCount) return;
   const prefs = await query('SELECT preferences FROM users WHERE id = $1', [account.user_id]);
-  if (prefs.rows[0]?.preferences?.senderFavicons !== false) await warmBimiLogo(domain);
+  if (prefs.rows[0]?.preferences?.senderFavicons === true) await warm(domain);
 }

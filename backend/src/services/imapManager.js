@@ -5176,6 +5176,11 @@ export class ImapManager {
               }
               this.maybeClassifyNewMessage(account, result.rows[0].id, parsed);
             }
+            // Reuse headers already fetched by ordinary sync for existing rows too. This
+            // retries expired misses and overflowed candidates without a mailbox sweep.
+            if (result.rows[0] && !result.rows[0].is_new) {
+              noteBimi(account, result.rows[0].id, parsed).catch(err => console.warn(`BIMI ingest failed (msg ${result.rows[0].id}):`, err.message));
+            }
             // Propagate resolved thread_id to any earlier messages that used this
             // message as a provisional thread root (out-of-order delivery / sync).
             //
@@ -5893,6 +5898,9 @@ export class ImapManager {
                 // so moving is left to normal ingest — see maybeClassifyNewMessage.
                 if (bfInsert?.rows[0]?.is_new) {
                   this.maybeClassifyNewMessage(account, bfInsert.rows[0].id, parsed, { deferAutoMove: true });
+                }
+                if (bfInsert?.rows[0] && !bfInsert.rows[0].is_new) {
+                  noteBimi(account, bfInsert.rows[0].id, parsed).catch(err => console.warn(`BIMI ingest failed (msg ${bfInsert.rows[0].id}):`, err.message));
                 }
                 // Same statement as the sync path's propagation, same constraints: no
                 // is_deleted filter (deleted rows still feed computeThreadId), served by

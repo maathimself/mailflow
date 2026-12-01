@@ -1,8 +1,8 @@
 import { XMLParser, XMLValidator, XMLBuilder } from 'fast-xml-parser';
 import sharp from 'sharp';
 
-const elements = new Set('svg g defs title desc path rect circle ellipse line polyline polygon linearGradient radialGradient stop'.split(' '));
-const attributes = new Set('version baseProfile xmlns d x y width height cx cy r rx ry fx fy x1 y1 x2 y2 points transform viewBox fill fill-opacity fill-rule stroke stroke-width stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset stroke-opacity opacity offset stop-color stop-opacity gradientUnits gradientTransform spreadMethod id'.split(' '));
+const elements = new Set('svg g defs title desc path rect circle ellipse line polyline polygon linearGradient radialGradient stop text tspan clipPath'.split(' '));
+const attributes = new Set('version baseProfile xmlns d x y width height cx cy r rx ry fx fy x1 y1 x2 y2 points transform viewBox fill fill-opacity fill-rule stroke stroke-width stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset stroke-opacity opacity offset stop-color stop-opacity gradientUnits gradientTransform spreadMethod id clip-path clip-rule font-family font-size font-style font-weight text-anchor'.split(' '));
 const options = { ignoreAttributes: false, attributeNamePrefix: '@_', preserveOrder: true, processEntities: false, parseTagValue: false, parseAttributeValue: false };
 
 export async function sanitizeBimiSvg(bytes) {

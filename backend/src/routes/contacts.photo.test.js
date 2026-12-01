@@ -82,6 +82,13 @@ describe('GET /api/contacts/gravatar', () => {
   beforeAll(async () => { await new Promise(r => { server = buildApp().listen(0, r); }); base = `http://127.0.0.1:${server.address().port}`; });
   afterAll(async () => { await new Promise(r => server.close(r)); });
 
+  it('never fetches a cold cache-only gravatar', async () => {
+    safeFetch.mockClear();
+    const res = await fetch(`${base}/api/contacts/gravatar?email=cold%40example.com&cacheOnly=1`);
+    expect(res.status).toBe(404);
+    expect(safeFetch).not.toHaveBeenCalled();
+  });
+
   it('sends the same safety headers, fetched and from its cache', async () => {
     safeFetch.mockResolvedValue({ status: 200, ok: true, headers: new Headers({ 'content-type': 'image/png' }), arrayBuffer: async () => new Uint8Array([0x89, 0x50]).buffer });
     for (const pass of ['fetched', 'cached']) {

@@ -13,6 +13,12 @@ describe('BIMI ingest', () => {
     expect(query).toHaveBeenCalledTimes(2);
     expect(query.mock.calls[0][1]).toEqual(['brand.example', 'mx.example', 'message', 'account']);
   });
+  it.each([{}, { senderFavicons: false }, { senderFavicons: true }])('warms only on explicit opt-in: %j', async preferences => {
+    const warm = vi.fn();
+    query.mockResolvedValueOnce({ rowCount: 1 }).mockResolvedValueOnce({ rows: [{ preferences }] });
+    await noteBimi(account, 'message', parsed, { warm });
+    expect(warm).toHaveBeenCalledTimes(preferences.senderFavicons === true ? 1 : 0);
+  });
   it('does not query for untrusted or mismatched headers', async () => {
     await noteBimi({ ...account, trusted_authserv_id: '' }, 'message', parsed);
     await noteBimi(account, 'message', { ...parsed, fromEmail: 'a@other.example' });

@@ -21,6 +21,19 @@ describe('BIMI trust and images', () => {
       expect(await sanitizeBimiSvg(Buffer.from(bad))).toBeNull();
     }
   });
+  it('preserves an unknown future cache entry without lookup or writes', async () => {
+    const cache = { get: vi.fn(async () => JSON.stringify({ v: 2, data: 'future' })), set: vi.fn() };
+    const resolve = vi.fn();
+    expect((await readCachedBimiLogo('brand.example', { cache })).kind).toBe('miss');
+    expect((await warmBimiLogo('brand.example', { cache, resolve })).kind).toBe('miss');
+    expect(resolve).not.toHaveBeenCalled();
+    expect(cache.set).not.toHaveBeenCalled();
+  });
+  it('rasterizes safe Tiny PS text and clip paths', async () => {
+    const logo = svg.replace('<rect width', '<clipPath id="clip"><circle cx="50" cy="50" r="40"/></clipPath><text x="10" y="50" clip-path="url(#clip)"><tspan>Brand</tspan></text><rect width');
+    expect(await sanitizeBimiSvg(Buffer.from(logo))).not.toBeNull();
+    expect(await sanitizeBimiSvg(Buffer.from(logo.replace('url(#clip)', 'url(https://evil.example/x)')))).toBeNull();
+  });
   it('warms once and reads cold, negative and corrupt cache without network', async () => {
     const values = new Map();
     const cache = { get: vi.fn(async k => values.get(k)), set: vi.fn(async (k, v) => values.set(k, v)) };
@@ -65,6 +78,7 @@ describe('BIMI queue', () => {
     const duplicate = warmBimiLogo('d0.example', { cache, resolve: resolver });
     const overflow = await warmBimiLogo('overflow.example', { cache, resolve: resolver });
     expect(overflow.kind).toBe('miss');
+    expect(cache.set).not.toHaveBeenCalled();
     release();
     await Promise.all([...pending, duplicate]);
     expect(resolver).toHaveBeenCalledTimes(102);

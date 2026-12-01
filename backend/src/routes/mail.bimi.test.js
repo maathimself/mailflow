@@ -5,7 +5,7 @@ vi.mock('../index.js', () => ({ imapManager: {} }));
 import { createBimiHandler } from './mail.js';
 
 const message = { from_email: 'news@brand.example', bimi_domain: 'brand.example', bimi_authserv_id: 'mx.example', trusted_authserv_id: 'mx.example' };
-async function request(row, preferences = {}) {
+async function request(row, preferences = { senderFavicons: true }) {
   const readLogo = vi.fn(async () => ({ kind: 'image', bytes: Buffer.from('png') }));
   const findMessage = vi.fn(async () => row);
   const handler = createBimiHandler({ queryFn: async () => ({ rows: [{ preferences }] }), findMessage, readLogo });
@@ -25,6 +25,10 @@ describe('cached BIMI route', () => {
     const { res, readLogo } = await request(row);
     expect(res.code).toBe(404);
     expect(readLogo).not.toHaveBeenCalled();
+  });
+  it('requires explicit opt-in', async () => {
+    const { res } = await request(message, {});
+    expect(res.code).toBe(404);
   });
   it('honors the disabled sender image preference', async () => {
     const { res, readLogo } = await request(message, { senderFavicons: false });

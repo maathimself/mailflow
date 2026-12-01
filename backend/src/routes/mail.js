@@ -30,7 +30,7 @@ import { safeFetch } from '../services/safeFetch.js';
 import { safeFilename, attachmentDisposition, truncateFilename } from '../utils/contentDisposition.js';
 import { tokenize, extractFlagFeatures } from '../services/spamTokenizer.js';
 import { updateIncrementalForUser } from '../services/spamModelStore.js';
-import { findOwnedAccount, findOwnedMessage, findOwnedMessages, SIBLING_COUNT } from '../services/ownership.js';
+import { findOwnedAccount, findOwnedMessage, findOwnedMessages, SIBLING_COUNT, BIMI_HINT } from '../services/ownership.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -259,7 +259,7 @@ router.get('/messages/:id', async (req, res) => {
              m.list_unsubscribe, m.list_unsubscribe_post, m.unsubscribed_at, m.delivery_addresses,
              m.spam_verdict, m.spam_user_override, m.spam_score_ml,
              a.name AS account_name, a.email_address AS account_email,
-             a.color AS account_color`,
+             a.color AS account_color, ${BIMI_HINT}`,
       live: true,
     });
     if (!message) return res.status(404).json({ error: 'Message not found' });
@@ -293,7 +293,7 @@ router.get('/resolve-message', async (req, res) => {
              m.list_unsubscribe, m.list_unsubscribe_post, m.unsubscribed_at, m.delivery_addresses,
              m.spam_verdict, m.spam_user_override, m.spam_score_ml,
              a.name AS account_name, a.email_address AS account_email,
-             a.color AS account_color`;
+             a.color AS account_color, ${BIMI_HINT}`;
   try {
     // Durable match on the stable Message-ID header. When the same email exists in more
     // than one folder (e.g. INBOX + Archive), prefer the INBOX copy, then the most recent.
@@ -377,6 +377,7 @@ async function getThread(req, res, threadId) {
         SELECT DISTINCT ON (m.account_id, m.message_id)
                m.id, m.uid, m.folder, m.message_id, m.thread_id, m.subject,
                m.from_name, m.from_email, m.to_addresses, m.cc_addresses,
+               ${BIMI_HINT},
                m.reply_to, m.in_reply_to, m.thread_references,
                m.date, m.snippet, m.is_read, m.is_starred,
                m.has_attachments, m.account_id, m.category,
@@ -1013,7 +1014,7 @@ export function createBimiHandler({ queryFn = query, findMessage = findOwnedMess
     if (!UUID_RE.test(req.params.id)) return res.status(404).end();
     const userId = req.session.userId;
     const prefs = await queryFn('SELECT preferences FROM users WHERE id = $1', [userId]);
-    if (prefs.rows[0]?.preferences?.senderFavicons === false) return res.status(404).end();
+    if (prefs.rows[0]?.preferences?.senderFavicons !== true) return res.status(404).end();
     const message = await findMessage(userId, req.params.id, {
       columns: 'm.from_email, m.bimi_domain, m.bimi_authserv_id, a.trusted_authserv_id', live: true,
     });
