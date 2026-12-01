@@ -390,7 +390,7 @@ export function useWebSocket() {
           // bulk events include every changed sibling, including off-page Inbox rows.
           if ((state.selectedFolder === STARRED_VIEW && changes.some(c => typeof c?.is_starred === 'boolean'))
             || (unreadFirst && changes.some(c => readChangeAffectsInbox(c, state, data)))) {
-            window.dispatchEvent(new CustomEvent('mailflow:refresh'));
+            window.dispatchEvent(new CustomEvent('mailflow:refresh', { detail: { readRefill: unreadFirst && changes.some(c => readChangeAffectsInbox(c, state, data)) } }));
           }
           clearTimeout(flagCountRefreshTimer);
           flagCountRefreshTimer = setTimeout(() => {

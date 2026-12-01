@@ -418,6 +418,9 @@ function MailboxList({ searchTarget }) {
   // Bumped whenever the list is replaced by a fresh first page (folder, filter or page change).
   // A next page still in flight from before belongs to the old list and is dropped.
   const listGenRef = useRef(0);
+  const orderedRefillRef = useRef(false);
+  const listScopeRef = useRef(null);
+  const [refillFailed, setRefillFailed] = useState(false);
   const isSearching = useStore(s => s.isSearching);
   const refreshRequestRef = useRef(null);
   if (refreshRequestRef.current === null) refreshRequestRef.current = createLatestRequest();
@@ -545,11 +548,19 @@ function MailboxList({ searchTarget }) {
         return;
       }
       const claimsUpTo = listClaimsRef.current.mark();
+      const scope = JSON.stringify([selectedAccountId, selectedFolder, listTargets, unreadOnly, activeCategory, pageSize, scrollMode, threadedView, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled]);
+      if (listScopeRef.current !== scope) {
+        listScopeRef.current = scope;
+        orderedRefillRef.current = false;
+        setRefillFailed(false);
+      }
       listGenRef.current += 1;
       setLoadingMessages(true);
-      setMessagesOffset(0);
-      setHasMoreMessages(true);
-      setCurrentPage(1);
+      if (!orderedRefillRef.current) {
+        setMessagesOffset(0);
+        setHasMoreMessages(true);
+        setCurrentPage(1);
+      }
       try {
         const params = { limit: pageSize, offset: 0 };
         scopeListParams(params, selectedAccountId, selectedFolder, listTargets);
@@ -561,6 +572,8 @@ function MailboxList({ searchTarget }) {
           () => api.getMessages(params),
           (data) => {
             if (cancelled) return;
+            orderedRefillRef.current = false;
+            setRefillFailed(false);
             setMessagesTotal(data.total);
             retainedUnreadRef.current = null;
             setMessages(applyReadGuard(data.messages));
@@ -596,6 +609,7 @@ function MailboxList({ searchTarget }) {
         if (applied || !cancelled) listClaimsRef.current.settle(true, null, claimsUpTo);
       } catch (err) {
         console.error('Failed to load messages:', err);
+        if (!cancelled && orderedRefillRef.current) setRefillFailed(true);
         setFolderSyncing(false);
         listClaimsRef.current.settle(false, err, claimsUpTo);
       } finally {
@@ -608,7 +622,7 @@ function MailboxList({ searchTarget }) {
 
   // Load next page (called by scroll or button)
   const loadMore = useCallback(async () => {
-    if (loadingMessages || !hasMoreMessages) return;
+    if (loadingMessages || !hasMoreMessages || orderedRefillRef.current) return;
     const gen = listGenRef.current;
     setLoadingMessages(true);
     try {
@@ -637,7 +651,12 @@ function MailboxList({ searchTarget }) {
   // Listen for background refresh events from WebSocket. If a message was just
   // opened, give its body request a brief head start before reloading the full list.
   useEffect(() => {
-    const run = async () => {
+    let disposed = false;
+    let readVersion = 0;
+    let readTimer;
+    // Read reconciliation replaces a deep window with one page; scrolling loads the rest again.
+    const run = async (readRefill = false) => {
+      const version = readVersion;
       const claimsUpTo = listClaimsRef.current.mark();
       try {
         const state = useStore.getState();
@@ -646,7 +665,7 @@ function MailboxList({ searchTarget }) {
           scrollMode: sm,
           currentPage: currentPageRef.current,
           pageSize: state.pageSize,
-          loadedCount: state.messagesOffset,
+          loadedCount: readRefill && sm !== 'paginated' ? state.pageSize : state.messagesOffset,
         });
         const params = {};
         scopeListParams(params, selectedAccountId, selectedFolder, listTargets);
@@ -655,11 +674,16 @@ function MailboxList({ searchTarget }) {
         if (state.threadedView && !isAggregateView) params.threaded = 'true';
         if (selectedFolder === 'INBOX' && (categorizationEnabled || selectedAccount?.categorization_enabled)) params.category = activeCategory;
         const fetchPage = (page) => api.getMessages({ ...params, ...page });
-        await refreshRequestRef.current.run(
+        const applied = await refreshRequestRef.current.run(
           () => (sm === 'paginated'
             ? fetchPageOrLast(fetchPage, { page: currentPageRef.current, pageSize: state.pageSize })
             : fetchListWindow(fetchPage, win)),
           (data) => {
+            if (disposed || (readRefill && version !== readVersion)) return;
+            if (readRefill || orderedRefillRef.current) {
+              orderedRefillRef.current = false;
+              setRefillFailed(false);
+            }
             setMessagesTotal(data.total);
             // If the unread filter is on and the currently open message was just marked
             // read, the server won't return it — preserve it so the user can keep reading.
@@ -694,13 +718,32 @@ function MailboxList({ searchTarget }) {
         );
         // Applied, or dropped for a newer request or a local change: either way these claims are
         // covered (a newer request settles its own).
-        listClaimsRef.current.settle(true, null, claimsUpTo);
+        if (applied && !disposed && (!readRefill || version === readVersion)) listClaimsRef.current.settle(true, null, claimsUpTo);
       } catch (err) {
-        // The list stays as it was; a resync waiting on it is told so (utils/listRefreshClaims.js).
-        listClaimsRef.current.settle(false, err, claimsUpTo);
+        // Keep the old rows, but never page from their invalid offset.
+        if (!disposed && readRefill && version === readVersion) setRefillFailed(true);
+        if (!disposed && (!readRefill || version === readVersion)) listClaimsRef.current.settle(false, err, claimsUpTo);
       }
     };
 
+    const scheduleReadRefill = () => {
+      if (listHeld) return;
+      if (useStore.getState().scrollMode === 'paginated') {
+        if (searchQuery.trim()) trailingRefreshRef.current.request(true); else run();
+        return;
+      }
+      readVersion += 1;
+      orderedRefillRef.current = true;
+      setRefillFailed(false);
+      listGenRef.current += 1;
+      refreshRequestRef.current.invalidate();
+      setLoadingMessages(false);
+      clearTimeout(readTimer);
+      clearTimeout(deferredRefreshTimerRef.current);
+      if (searchQuery.trim()) { trailingRefreshRef.current.request(true); return; }
+      // Coalesce socket echoes and bursts of read completions into one bounded request.
+      readTimer = setTimeout(() => run(true), 50);
+    };
     const handler = (event) => {
       // A resync waiting for this reload (utils/listRefreshClaims.js).
       const claim = event?.detail?.claim;
@@ -710,6 +753,10 @@ function MailboxList({ searchTarget }) {
       // on screen is the folder list meanwhile, so a resync has nothing to wait for.
       if (searchQuery.trim()) { claim?.().done(); trailingRefreshRef.current.request(true); return; }
       if (claim) listClaimsRef.current.add(claim());
+      if ((event?.detail?.readRefill || orderedRefillRef.current) && listOrder.unreadFirst) {
+        scheduleReadRefill();
+        return;
+      }
       if (trailingRefreshRef.current.request(useStore.getState().loadingMessages)) {
         const delayMs = Math.max(0, recentMessageOpenUntilRef.current - Date.now());
         clearTimeout(deferredRefreshTimerRef.current);
@@ -728,16 +775,19 @@ function MailboxList({ searchTarget }) {
         && changes.every(c => c && c.id && typeof c.is_read === 'boolean')
         && Array.isArray(updated) && updated.length > 0
         && updated.every(id => changes.some(c => c.id === id));
-      if (!scoped || changes.some(c => readChangeAffectsInbox(c, useStore.getState()))) handler();
+      if (!scoped || changes.some(c => readChangeAffectsInbox(c, useStore.getState()))) scheduleReadRefill();
     };
     window.addEventListener('mailflow:refresh', handler);
     window.addEventListener('mailflow:read-committed', onReadCommitted);
     return () => {
+      disposed = true;
+      if (orderedRefillRef.current) trailingRefreshRef.current.request(true);
+      clearTimeout(readTimer);
       window.removeEventListener('mailflow:refresh', handler);
       window.removeEventListener('mailflow:read-committed', onReadCommitted);
       clearTimeout(deferredRefreshTimerRef.current);
     };
-  }, [selectedAccountId, selectedFolder, listTargets, listHeld, isAggregateView, unreadOnly, activeCategory, searchQuery, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled, applyReadGuard, setHasMoreMessages, setMessages, setMessagesOffset, setMessagesTotal]);
+  }, [selectedAccountId, selectedFolder, listTargets, listHeld, isAggregateView, unreadOnly, activeCategory, searchQuery, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled, applyReadGuard, setHasMoreMessages, setMessages, setMessagesOffset, setMessagesTotal, setLoadingMessages]);
 
   // Run the refresh held back while a load was in flight, once that load (and any append it
   // made) has finished.
@@ -2873,10 +2923,14 @@ function MailboxList({ searchTarget }) {
     if (message.is_read && !othersUnread) return;
     const prevUnread = message.unread_count;
     const doMarkRead = () => {
+      let representativeRead = true;
       updateMessage(message.id, { is_read: true, unread_count: 0 });
       if (othersUnread) {
-        resolveMessagesForThreadAction(message)
-          .then(msgs => msgs.forEach(m => { if (m.id !== message.id) applyMarkRead(m); }))
+        resolveMessagesForThreadAction(message).then(msgs => {
+          const tid = message.thread_id || message.id;
+          setThreadMessages(tid, msgs.map(m => m.id === message.id ? { ...m, is_read: representativeRead } : m));
+          msgs.filter(m => m.id !== message.id && !m.is_read).forEach(m => applyMarkRead(m));
+        })
           .catch(e => console.error('Failed to load the conversation to mark it read:', e.message));
       }
       if (message.is_read) return;
@@ -2889,7 +2943,9 @@ function MailboxList({ searchTarget }) {
         .catch(e => {
           console.error('markRead failed:', e.message);
           if (!failMarkRead(message.id, token)) return;
-          updateMessage(message.id, { is_read: false, unread_count: prevUnread });
+          representativeRead = false;
+          const row = useStore.getState().messages.find(item => item.id === message.id);
+          updateMessage(message.id, { is_read: false, unread_count: listOrder.unreadFirst ? (Number(row?.unread_count) || 0) + 1 : prevUnread });
           incrementUnread(message.account_id, inboxShare(message));
           adjustCategoryCount(message.category, inboxShare(message));
         });
@@ -4589,10 +4645,11 @@ function MailboxList({ searchTarget }) {
                 <div>{t('common.loading')}</div>
               </div>
             )}
-            {!loadingMessages && hasMoreMessages && displayMessages.length > 0 && (
+            {!loadingMessages && (hasMoreMessages || refillFailed) && displayMessages.length > 0 && (
               <div style={{ padding: '12px 16px', textAlign: 'center' }}>
+                {refillFailed && <div role="alert" style={{ color: 'var(--text-secondary)', fontSize: 12 }}>{t('messageList.loadMoreFailed')}</div>}
                 <button
-                  onClick={loadMore}
+                  onClick={refillFailed ? () => window.dispatchEvent(new CustomEvent('mailflow:refresh', { detail: { readRefill: true } })) : loadMore}
                   style={{
                     padding: '7px 20px', background: 'transparent',
                     border: '1px solid var(--border)', borderRadius: 7,
@@ -4602,11 +4659,11 @@ function MailboxList({ searchTarget }) {
                   onMouseEnter={e => { e.target.style.borderColor = 'var(--accent)'; e.target.style.color = 'var(--accent)'; }}
                   onMouseLeave={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.color = 'var(--text-secondary)'; }}
                 >
-                  {t('messageList.loadMore')}
+                  {refillFailed ? t('common.retry') : t('messageList.loadMore')}
                 </button>
               </div>
             )}
-            {!loadingMessages && !hasMoreMessages && displayMessages.length > 0 && (
+            {!loadingMessages && !hasMoreMessages && !refillFailed && displayMessages.length > 0 && (
               <div style={{ padding: '16px', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 11 }}>
                 {t('messageList.noMoreMessages')}
               </div>
