@@ -436,6 +436,11 @@
     }
   },
   "messageList": {
+    "inboxType": "Tipo de caixa de entrada",
+    "inboxDefault": "Padrão",
+    "unreadFirst": "Não lidas primeiro",
+    "sectionUnread": "Não lidas",
+    "sectionEverythingElse": "Todo o resto",
     "replyDraftChanged": "O rascunho de resposta mudou. Tente abri-lo novamente.",
     "replyDraftKeepCurrent": "Salve a mensagem atual e resolva seus anexos antes de abrir este rascunho.",
     "replyDraftUnavailable": "Este rascunho de resposta não está mais disponível.",

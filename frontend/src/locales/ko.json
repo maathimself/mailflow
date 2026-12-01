@@ -436,6 +436,11 @@
     }
   },
   "messageList": {
+    "inboxType": "받은편지함 유형",
+    "inboxDefault": "기본값",
+    "unreadFirst": "읽지 않은 메일 먼저",
+    "sectionUnread": "읽지 않음",
+    "sectionEverythingElse": "나머지",
     "replyDraftChanged": "답장 초안이 변경되었습니다. 다시 열어 보세요.",
     "replyDraftKeepCurrent": "이 초안을 열기 전에 현재 메시지를 저장하고 첨부 파일을 확인하세요.",
     "replyDraftUnavailable": "이 답장 초안은 더 이상 사용할 수 없습니다.",

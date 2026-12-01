@@ -183,7 +183,7 @@ function notifyMailMutation(rows, userId) {
 
 // Get messages (unified or per-account/folder)
 router.get('/messages', async (req, res) => {
-  const { accountId, folder = 'INBOX', limit = 50, offset = 0, unreadOnly, threaded, category, sort, dir, starredFirst, starred } = req.query;
+  const { accountId, folder = 'INBOX', limit = 50, offset = 0, unreadOnly, threaded, category, sort, dir, starredFirst, unreadFirst, starred } = req.query;
 
   let targets;
   if (req.query.targets !== undefined) {
@@ -223,6 +223,7 @@ router.get('/messages', async (req, res) => {
     sort,
     dir,
     starredFirst,
+    unreadFirst: folder === 'INBOX' && targets === undefined && starred !== 'true' ? unreadFirst : undefined,
     targets,
     starred,
   });

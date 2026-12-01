@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEFAULT_LIST_ORDER, applyListOrder, compareListOrder, isSortableList, listOrderFor, listSortKey, pickListSort,
+  DEFAULT_LIST_ORDER, applyListOrder, compareListOrder, effectiveListOrder, unreadOf, isSortableList, listOrderFor, listSortKey, pickListSort,
 } from './listSort.js';
 
 // #528 list orders, #196 starred on top.
@@ -73,4 +73,17 @@ test('equal keys fall back to newest first, and an empty key goes last', () => {
   ];
   assert.deepEqual([...same].sort(compareListOrder({ sort: 'from', dir: 'asc' })).map(r => r.id), ['new', 'old', 'none']);
   assert.deepEqual([...same].sort(compareListOrder({ sort: 'from', dir: 'desc' })).map(r => r.id), ['new', 'old', 'none']);
+});
+
+
+test('unread first applies only to Gmail Inbox and sorts conversations before starred read rows', () => {
+  const prefs = { 'all:INBOX': { ...DEFAULT_LIST_ORDER, unreadFirst: true } };
+  const order = effectiveListOrder(prefs, null, 'INBOX', 'gmail');
+  assert.equal(order.unreadFirst, true);
+  assert.deepEqual(applyListOrder({}, order), { unreadFirst: 'true' });
+  assert.deepEqual(effectiveListOrder(prefs, null, 'INBOX', 'comfortable'), DEFAULT_LIST_ORDER);
+  assert.deepEqual(effectiveListOrder({ 'all:Archive': order }, null, 'Archive', 'gmail'), DEFAULT_LIST_ORDER);
+  const rows = [{ id: 'read', is_read: true, is_starred: true, date: '2026-02-01' }, { id: 'thread', is_read: true, unread_count: 1, date: '2026-01-01' }];
+  assert.equal(unreadOf(rows[1]), true);
+  assert.deepEqual(rows.sort(compareListOrder({ ...order, starredFirst: true })).map(r => r.id), ['thread', 'read']);
 });

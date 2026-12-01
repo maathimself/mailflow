@@ -35,9 +35,10 @@ const OPENER_SQL = {
 
 // The ORDER BY keys for a list. Every order ends on date and id, so equal keys still page stably.
 // Date newest first is exactly the order the list always had, which idx_messages_list serves.
-function listOrderSql({ sort, dir, starredFirst, threaded }) {
+function listOrderSql({ sort, dir, starredFirst, unreadFirst, threaded }) {
   const d = dir === 'asc' ? 'ASC' : 'DESC';
   const keys = [];
+  if (unreadFirst) keys.push(threaded ? 'bool_or(NOT m.is_read) DESC' : 'm.is_read ASC');
   if (starredFirst) keys.push(threaded ? 'bool_or(m.is_starred) DESC' : 'm.is_starred DESC');
   if (sort === 'from' || sort === 'subject') {
     keys.push(`${threaded ? OPENER_SQL[sort] : sort === 'from' ? SENDER_SQL : SUBJECT_SQL} ${d} NULLS LAST`);
@@ -49,7 +50,7 @@ function listOrderSql({ sort, dir, starredFirst, threaded }) {
   return keys.join(', ');
 }
 
-export async function listMessages({ userId, accountId, folder = 'INBOX', limit = 50, offset = 0, unreadOnly, threaded, category, sort, dir, starredFirst, targets, starred }) {
+export async function listMessages({ userId, accountId, folder = 'INBOX', limit = 50, offset = 0, unreadOnly, threaded, category, sort, dir, starredFirst, unreadFirst, targets, starred }) {
   const accountsResult = await query(
     'SELECT id, include_in_unified_inbox FROM email_accounts WHERE user_id = $1 AND enabled = true',
     [userId]
@@ -135,6 +136,7 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
     sort: !isSnoozedView && LIST_SORTS.includes(sort) ? sort : 'date',
     dir: !isSnoozedView && dir === 'asc' ? 'asc' : 'desc',
     starredFirst: !isSnoozedView && (starredFirst === 'true' || starredFirst === true),
+    unreadFirst: !isAggregate && folder === 'INBOX' && (unreadFirst === 'true' || unreadFirst === true),
   };
 
   const safeLimit  = Math.min(Math.max(parseInt(limit)  || 50, 1), 500);

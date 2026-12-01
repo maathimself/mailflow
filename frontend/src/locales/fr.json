@@ -436,6 +436,11 @@
     }
   },
   "messageList": {
+    "inboxType": "Type de boîte de réception",
+    "inboxDefault": "Par défaut",
+    "unreadFirst": "Non lus en premier",
+    "sectionUnread": "Non lus",
+    "sectionEverythingElse": "Tout le reste",
     "replyDraftChanged": "Le brouillon de réponse a changé. Essayez de le rouvrir.",
     "replyDraftKeepCurrent": "Enregistrez le message actuel et gérez ses pièces jointes avant d’ouvrir ce brouillon.",
     "replyDraftUnavailable": "Ce brouillon de réponse n’est plus disponible.",

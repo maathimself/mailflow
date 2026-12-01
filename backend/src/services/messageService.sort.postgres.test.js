@@ -72,6 +72,45 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('list sort PostgreSQL',
     await insert({ subject: 'Cherry', fromName: 'alice', date: '2026-10-02T10:00Z' });
   };
 
+  it('orders unread before newer read rows across pages, including threaded conversations', async () => {
+    for (let i = 0; i < 60; i++) await insert({ subject: `read ${i}`, date: '2026-10-01T10:00Z' });
+    await database.query('UPDATE messages SET is_read = true');
+    await insert({ subject: 'old unread', date: '2025-01-01T10:00Z', thread: 'mixed' });
+    await insert({ subject: 'new read in thread', date: '2026-11-01T10:00Z', thread: 'mixed' });
+    await database.query("UPDATE messages SET is_read = true WHERE subject = 'new read in thread'");
+    for (const threaded of [false, true]) {
+      const options = { unreadFirst: true, threaded, limit: 50 };
+      const first = await listMessages({ userId: 'owner', accountId: account, ...options });
+      const second = await listMessages({ userId: 'owner', accountId: account, ...options, offset: 50 });
+      expect(threaded ? first.messages[0].unread_count : first.messages[0].subject).toEqual(threaded ? 1 : 'old unread');
+      const ids = [...first.messages, ...second.messages].map(m => m.id);
+      expect(new Set(ids).size).toBe(threaded ? 61 : 62);
+    }
+    const archive = await subjects({ folder: 'Archive', unreadFirst: true });
+    expect(archive).toEqual([]);
+  });
+
+  it('orders All Inboxes across included accounts while excluding opted-out accounts', async () => {
+    const second = '33333333-3333-4333-8333-333333333333';
+    const excluded = '44444444-4444-4444-8444-444444444444';
+    await database.query("INSERT INTO email_accounts VALUES ($1,'owner',true,true,'Two','two@example.invalid','#123456',NULL), ($2,'owner',true,false,'Hidden','hidden@example.invalid','#123456',NULL)", [second, excluded]);
+    await insert({ subject: 'recent read', date: '2026-01-01T00:00Z' });
+    await database.query("UPDATE messages SET is_read = true WHERE subject = 'recent read'");
+    await insert({ subject: 'second unread', date: '2025-01-01T00:00Z' });
+    await insert({ subject: 'excluded unread', date: '2025-01-02T00:00Z' });
+    await database.query("UPDATE messages SET account_id = $1 WHERE subject = 'second unread'", [second]);
+    await database.query("UPDATE messages SET account_id = $1 WHERE subject = 'excluded unread'", [excluded]);
+    const result = await listMessages({ userId: 'owner', folder: 'INBOX', unreadFirst: true });
+    expect(result.messages.map(m => m.subject)).toEqual(['second unread', 'recent read']);
+  });
+
+  it('limits unread ordering to an ordinary Inbox', async () => {
+    await insert({ subject: 'archive unread', folder: 'Archive', date: '2025-01-01T10:00Z' });
+    await insert({ subject: 'archive read', folder: 'Archive', date: '2026-01-01T10:00Z' });
+    await database.query("UPDATE messages SET is_read = true WHERE subject = 'archive read'");
+    expect(await subjects({ folder: 'Archive', unreadFirst: true })).toEqual(['archive read', 'archive unread']);
+  });
+
   it('keeps newest first when no order is given', async () => {
     await seedFlat();
     expect(await subjects({})).toEqual(['Re: banana', 'Cherry', 'apple']);

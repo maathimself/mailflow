@@ -130,3 +130,11 @@ test('new mail refreshes a picked account\'s Sent or Starred list only in scope'
     }
   });
 });
+
+
+test('read changes outside the loaded window refresh an unread-first Inbox', async () => {
+  await connected({ store: { layout: 'gmail', listSort: { 'all:INBOX': { sort: 'date', dir: 'desc', starredFirst: false, unreadFirst: true } } } }, async (refreshes) => {
+    await send({ type: 'message_flags', changes: [{ id: 'outside', is_read: false }] });
+    assert.equal(refreshes(), 1);
+  });
+});

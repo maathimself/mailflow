@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/index.js';
 import { useUiScale, descale } from '../hooks/useUiScale.js';
-import { DEFAULT_LIST_ORDER, LIST_SORTS, isDefaultListOrder, listOrderFor, pickListSort } from '../utils/listSort.js';
+import { DEFAULT_LIST_ORDER, LIST_SORTS, effectiveListOrder, isDefaultListOrder, listOrderFor, pickListSort } from '../utils/listSort.js';
 
 const SORT_LABEL_KEYS = { date: 'messageList.sortDate', from: 'messageList.sortSender', subject: 'messageList.sortSubject' };
 
@@ -16,6 +16,7 @@ export function listOrderLabel(order, t) {
       dir: t(directionKey(order.sort, order.dir)),
     }));
   }
+  if (order.unreadFirst) parts.push(t('messageList.unreadFirst'));
   if (order.starredFirst) parts.push(t('messageList.starredOnTop'));
   return parts.join(' · ');
 }
@@ -33,6 +34,9 @@ export default function ListSortMenu({ accountId, folder, compact = false, iconO
   const uiScale = useUiScale();
   const orderKey = useStore(s => JSON.stringify(listOrderFor(s.listSort, accountId, folder)));
   const order = useMemo(() => JSON.parse(orderKey), [orderKey]);
+  const layout = useStore(s => s.layout);
+  const effectiveOrder = effectiveListOrder({ [`${accountId || 'all'}:${folder}`]: order }, accountId, folder, layout);
+  const inboxTypeAvailable = layout === 'gmail' && folder === 'INBOX';
   const setListOrder = useStore(s => s.setListOrder);
   const [pos, setPos] = useState(null);
   const [left, setLeft] = useState(null);
@@ -40,8 +44,9 @@ export default function ListSortMenu({ accountId, folder, compact = false, iconO
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
   const open = pos !== null;
-  const custom = !isDefaultListOrder(order);
-  const summary = custom ? listOrderLabel(order, t) : '';
+  const custom = !isDefaultListOrder(effectiveOrder);
+  const sortCustom = !isDefaultListOrder({ ...order, unreadFirst: false });
+  const summary = custom ? listOrderLabel(effectiveOrder, t) : '';
 
   useEffect(() => {
     if (!open) return undefined;
@@ -158,6 +163,12 @@ export default function ListSortMenu({ accountId, folder, compact = false, iconO
             boxShadow: 'var(--shadow-popover)', minWidth: 200, zIndex: 1000, padding: '4px 0',
           }}
         >
+          {inboxTypeAvailable && <>
+            {heading(t('messageList.inboxType'))}
+            {item('inbox-default', !order.unreadFirst, t('messageList.inboxDefault'), () => choose({ ...order, unreadFirst: false }))}
+            {item('inbox-unread', !!order.unreadFirst, t('messageList.unreadFirst'), () => choose({ ...order, unreadFirst: true }))}
+            <div role="separator" style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
+          </>}
           {heading(t('messageList.sortBy'))}
           {LIST_SORTS.map(sort => item(`sort-${sort}`, order.sort === sort, t(SORT_LABEL_KEYS[sort]),
             () => choose(pickListSort(order, sort))))}
@@ -167,13 +178,13 @@ export default function ListSortMenu({ accountId, folder, compact = false, iconO
           <div role="separator" style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
           {item('starred', order.starredFirst, t('messageList.starredOnTop'),
             () => choose({ ...order, starredFirst: !order.starredFirst }), 'menuitemcheckbox')}
-          {custom && (
+          {sortCustom && (
             <>
               <div role="separator" style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => { choose(DEFAULT_LIST_ORDER); setPos(null); }}
+                onClick={() => { choose({ ...DEFAULT_LIST_ORDER, unreadFirst: order.unreadFirst }); setPos(null); }}
                 onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-hover)'; }}
                 onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
                 style={{

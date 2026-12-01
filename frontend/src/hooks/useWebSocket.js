@@ -10,6 +10,7 @@ import { recordDiagEvent } from '../utils/diagEvents.js';
 import { scheduledFeed } from '../utils/scheduledFeed.js';
 import { SOCKET_CAUGHT_UP_EVENT } from '../utils/resumeRefresh.js';
 import { invalidateTags, refreshAllTags, bumpTagDefinitions } from '../tags/tagStore.js';
+import { effectiveListOrder } from '../utils/listSort.js';
 import { STARRED_VIEW, aggregateTargets } from '../utils/mailboxScope.js';
 
 function _applyServerCounts(counts) {
@@ -383,7 +384,10 @@ export function useWebSocket() {
             if (typeof c.is_starred === 'boolean') patch.is_starred = c.is_starred;
             if (Object.keys(patch).length) updateMessage(c.id, patch);
           }
-          if (useStore.getState().selectedFolder === STARRED_VIEW && changes.some(c => typeof c?.is_starred === 'boolean')) {
+          const state = useStore.getState();
+          const unreadFirst = effectiveListOrder(state.listSort, state.selectedAccountId, state.selectedFolder, state.layout).unreadFirst;
+          if ((state.selectedFolder === STARRED_VIEW && changes.some(c => typeof c?.is_starred === 'boolean'))
+            || (unreadFirst && changes.some(c => typeof c?.is_read === 'boolean'))) {
             window.dispatchEvent(new CustomEvent('mailflow:refresh'));
           }
           clearTimeout(flagCountRefreshTimer);

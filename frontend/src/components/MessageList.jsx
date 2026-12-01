@@ -27,7 +27,7 @@ import UndoBar from './UndoBar.jsx';
 import { useUndoBarHost } from '../hooks/useUndoBarHost.js';
 import ScheduledList from './ScheduledList.jsx';
 import { SCHEDULED_VIEW } from '../utils/scheduledCompose.js';
-import { applyListOrder, isSortableList, listOrderFor } from '../utils/listSort.js';
+import { applyListOrder, compareListOrder, effectiveListOrder, isSortableList, unreadOf } from '../utils/listSort.js';
 import ListSortMenu from './ListSortMenu.jsx';
 import { useListFirst } from '../hooks/useListFirst.js';
 import { useHeaderControlsFit } from '../hooks/useHeaderControlsFit.js';
@@ -178,6 +178,13 @@ function allFolderSearchSkips(folder, path) {
   return name.includes('trash') || name.includes('deleted');
 }
 
+function refreshUnreadFirst() {
+  const state = useStore.getState();
+  if (effectiveListOrder(state.listSort, state.selectedAccountId, state.selectedFolder, state.layout).unreadFirst) {
+    window.dispatchEvent(new CustomEvent('mailflow:refresh'));
+  }
+}
+
 function MailboxList({ searchTarget }) {
   const { t } = useTranslation();
   const uiScale = useUiScale();
@@ -220,7 +227,7 @@ function MailboxList({ searchTarget }) {
   const isSnoozedView = selectedFolder === SNOOZED_FOLDER;
   // This folder's order (#528, #196). Kept as a string so the list reloads when it changes, not
   // on every new object.
-  const listOrderKey = useStore(s => JSON.stringify(listOrderFor(s.listSort, selectedAccountId, selectedFolder)));
+  const listOrderKey = useStore(s => JSON.stringify(effectiveListOrder(s.listSort, selectedAccountId, selectedFolder, s.layout)));
   const listOrder = useMemo(() => JSON.parse(listOrderKey), [listOrderKey]);
   // A Gmail sidebar mailbox named by role, label or Starred (utils/mailboxScope.js): with no
   // account, every All Inboxes account's folder of that kind, listed together.
@@ -660,7 +667,7 @@ function MailboxList({ searchTarget }) {
             // read, the server won't return it — preserve it so the user can keep reading.
             let msgs = applyReadGuard(data.messages);
             const activeId = useStore.getState().selectedMessageId;
-            if (unreadOnly && activeId && !msgs.some(m => m.id === activeId)) {
+            if ((unreadOnly || (listOrder.unreadFirst && openUnreadRef.current.id === activeId && openUnreadRef.current.unread)) && activeId && !msgs.some(m => m.id === activeId)) {
               const kept = useStore.getState().messages.find(m => m.id === activeId);
               // A conversation is listed under its newest unread message, so once the open one is
               // read the server lists the conversation under another of its messages. The open row
@@ -1151,6 +1158,7 @@ function MailboxList({ searchTarget }) {
     try {
       await api.bulkRead(actionMessages.map(msg => msg.id), read);
       if (read) actionMessages.forEach((msg, i) => settleMarkRead(msg.id, msg.account_id, tokens[i]));
+      refreshUnreadFirst();
     } catch (err) {
       console.error('markRead failed:', err);
       // A read the user has since undone by hand is theirs now: nothing to roll back.
@@ -1594,10 +1602,22 @@ function MailboxList({ searchTarget }) {
 
   // Derived from store — must be declared before callbacks that use it in dependency arrays
   const listThreaded = threadedView && !searchQuery.trim();
+  const sectionsEnabled = !!listOrder.unreadFirst && !searchQuery.trim() && !unreadOnly && !showGtdTab && !isAggregateView;
+  const openUnreadRef = useRef({ id: null, unread: false });
+  if (openUnreadRef.current.id !== selectedMessageId) {
+    const row = messages.find(m => m.id === selectedMessageId);
+    openUnreadRef.current = { id: selectedMessageId, unread: !!row && unreadOf(row) };
+  }
+  const openUnreadId = openUnreadRef.current.unread ? openUnreadRef.current.id : null;
+  const sectionUnread = m => m.id === openUnreadId || unreadOf(m);
+  const sectionMessages = searchQuery.trim() ? searchResults : sectionsEnabled
+    ? [...messages].sort(compareListOrder(listOrder, openUnreadId)) : messages;
   const displayMessages = useMemo(
-    () => uniqueListRows(searchQuery.trim() ? searchResults : messages, listThreaded),
-    [searchQuery, searchResults, messages, listThreaded],
+    () => uniqueListRows(sectionMessages, listThreaded),
+    [sectionMessages, listThreaded],
   );
+  const sectionHeading = (message, index) => sectionsEnabled && (index === 0 || sectionUnread(message) !== sectionUnread(displayMessages[index - 1]))
+    ? <div className="gmail-list-section">{t(sectionUnread(message) ? 'messageList.sectionUnread' : 'messageList.sectionEverythingElse')}</div> : null;
 
   // Folder search results — shown at the top when searching with a plain query
   // (no special operator prefixes like from:, to:, subject:, has:, is:)
@@ -2107,6 +2127,7 @@ function MailboxList({ searchTarget }) {
     setSelectionModeActive(false);
     try {
       await api.bulkRead(ids, markAsRead);
+      refreshUnreadFirst();
     } catch (err) {
       console.error('Bulk mark read failed:', err);
       msgs.forEach(msg => updateMessage(msg.id, { is_read: msg.is_read, unread_count: msg.unread_count }));
@@ -2169,7 +2190,7 @@ function MailboxList({ searchTarget }) {
         adjustCategoryCount(msg.category, -inboxShare(msg));
         const token = setPending(msg.id, msg.account_id);
         api.bulkRead([msg.id], true)
-          .then(() => settleMarkRead(msg.id, msg.account_id, token))
+          .then(() => { settleMarkRead(msg.id, msg.account_id, token); refreshUnreadFirst(); })
           .catch(e => {
             console.error('markRead failed:', e.message);
             if (!failMarkRead(msg.id, token)) return;
@@ -2187,20 +2208,22 @@ function MailboxList({ searchTarget }) {
 
     const onNext = () => {
       const { messages, searchResults, searchQuery, selectedMessageId } = getState();
-      const pool = searchQuery.trim() ? searchResults : messages;
+      const pool = scRef.current.displayMessages || (searchQuery.trim() ? searchResults : messages);
       if (!pool.length) return;
       const idx = pool.findIndex(m => m.id === selectedMessageId);
       const next = pool[idx + 1] ?? pool[0];
+      openUnreadRef.current = { id: next.id, unread: unreadOf(next) };
       selectListedMessage(useStore, next.id);
       markRead(next);
     };
 
     const onPrev = () => {
       const { messages, searchResults, searchQuery, selectedMessageId } = getState();
-      const pool = searchQuery.trim() ? searchResults : messages;
+      const pool = scRef.current.displayMessages || (searchQuery.trim() ? searchResults : messages);
       if (!pool.length) return;
       const idx = pool.findIndex(m => m.id === selectedMessageId);
       const prev = idx <= 0 ? pool[pool.length - 1] : pool[idx - 1];
+      openUnreadRef.current = { id: prev.id, unread: unreadOf(prev) };
       selectListedMessage(useStore, prev.id);
       markRead(prev);
     };
@@ -2279,7 +2302,7 @@ function MailboxList({ searchTarget }) {
         adjustCategoryCount(msg.category, -inboxShare(msg));
         const token = setPending(selectedMessageId, msg.account_id);
         api.bulkRead([selectedMessageId], true)
-          .then(() => settleMarkRead(selectedMessageId, msg.account_id, token))
+          .then(() => { settleMarkRead(selectedMessageId, msg.account_id, token); refreshUnreadFirst(); })
           .catch(err => {
             console.error('markRead failed:', err);
             failMarkRead(selectedMessageId, token);
@@ -2288,7 +2311,7 @@ function MailboxList({ searchTarget }) {
         incrementUnread(msg.account_id, inboxShare(msg));
         adjustCategoryCount(msg.category, inboxShare(msg));
         clearReadGuard(selectedMessageId);
-        api.bulkRead([selectedMessageId], false).catch(console.error);
+        api.bulkRead([selectedMessageId], false).then(refreshUnreadFirst).catch(console.error);
       }
     };
 
@@ -2740,6 +2763,7 @@ function MailboxList({ searchTarget }) {
   };
 
   const handleSelect = async (message) => {
+    if (message.id !== selectedMessageId) openUnreadRef.current = { id: message.id, unread: unreadOf(message) };
     if (isDraftsFolder) {
       try {
         const [bodyData, bcc] = await Promise.all([
@@ -2838,7 +2862,7 @@ function MailboxList({ searchTarget }) {
       const token = setPending(message.id, message.account_id);
       api.bulkRead([message.id], true)
         .catch(() => api.bulkRead([message.id], true))
-        .then(() => settleMarkRead(message.id, message.account_id, token))
+        .then(() => { settleMarkRead(message.id, message.account_id, token); refreshUnreadFirst(); })
         .catch(e => {
           console.error('markRead failed:', e.message);
           if (!failMarkRead(message.id, token)) return;
@@ -4365,13 +4389,14 @@ function MailboxList({ searchTarget }) {
         )}
 
         {listThreaded ? (
-          displayMessages.map(message => {
+          displayMessages.map((message, index) => {
             const tid = listRowKey(message, true);
             const swipeLeftAction = swipeActions?.left || 'archive';
             const swipeRightAction = swipeActions?.right || 'markRead';
             return (
+              <Fragment key={tid}>
+              {sectionHeading(message, index)}
               <ThreadRow
-                key={tid}
                 message={message}
                 isExpanded={expandedThreadId === tid}
                 threadMsgs={threadMessages[tid] || null}
@@ -4414,13 +4439,16 @@ function MailboxList({ searchTarget }) {
                 onLongPress={isMobile ? (id) => { setSelectionModeActive(true); toggleSelect(id); } : undefined}
                 onExplainSpam={(msg) => setSpamExplainMessageId(msg.id)}
               />
+              </Fragment>
             );
           })
         ) : (
-          displayMessages.map(message => {
+          displayMessages.map((message, index) => {
             const swipeLeftAction = swipeActions?.left || 'archive';
             const swipeRightAction = swipeActions?.right || 'markRead';
             return (
+              <Fragment key={message.id}>
+              {sectionHeading(message, index)}
               <MessageRow
                 key={listRowKey(message, false)}
                 message={message}
@@ -4459,6 +4487,7 @@ function MailboxList({ searchTarget }) {
                 onLongPress={isMobile ? (id) => { setSelectionModeActive(true); toggleSelect(id); } : undefined}
                 onExplainSpam={(msg) => setSpamExplainMessageId(msg.id)}
               />
+              </Fragment>
             );
           })
         )}

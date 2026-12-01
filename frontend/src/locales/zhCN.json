@@ -436,6 +436,11 @@
     }
   },
   "messageList": {
+    "inboxType": "收件箱类型",
+    "inboxDefault": "默认",
+    "unreadFirst": "未读邮件优先",
+    "sectionUnread": "未读",
+    "sectionEverythingElse": "其他邮件",
     "replyDraftChanged": "回复草稿已更改。请尝试重新打开。",
     "replyDraftKeepCurrent": "打开此草稿前，请保存当前邮件并处理其附件。",
     "replyDraftUnavailable": "此回复草稿已不可用。",

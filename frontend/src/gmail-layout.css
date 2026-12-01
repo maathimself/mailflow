@@ -444,3 +444,9 @@
 [data-mailflow-layout="gmail"] .mail-mobile-header { flex-wrap: wrap; }
 [data-mailflow-layout="gmail"] .mail-mobile-header > button { min-width: 44px; min-height: 44px; }
 [data-mailflow-layout="gmail"] .mail-bulk-toolbar { flex-wrap: wrap; row-gap: 4px; }
+
+.gmail-list-section {
+  min-height: 32px; display: flex; align-items: center; padding: 0 16px;
+  border-top: 1px solid var(--border-subtle); color: var(--text-secondary);
+  font-size: 12px; font-weight: 600;
+}

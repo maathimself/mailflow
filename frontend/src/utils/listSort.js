@@ -14,7 +14,7 @@ export function listSortKey(accountId, folder) {
 }
 
 export function isDefaultListOrder(order) {
-  return !order || (order.sort === 'date' && order.dir === 'desc' && !order.starredFirst);
+  return !order || (order.sort === 'date' && order.dir === 'desc' && !order.starredFirst && !order.unreadFirst);
 }
 
 // Whether the list showing can be sorted. Search keeps newest first, and the Snoozed view,
@@ -28,8 +28,17 @@ export function isSortableList({ accountId, folder, searchQuery, gtdTab }) {
 export function listOrderFor(listSort, accountId, folder) {
   const entry = listSort?.[listSortKey(accountId, folder)];
   if (!entry || !LIST_SORTS.includes(entry.sort)) return DEFAULT_LIST_ORDER;
-  return { sort: entry.sort, dir: entry.dir === 'asc' ? 'asc' : 'desc', starredFirst: entry.starredFirst === true };
+  return { sort: entry.sort, dir: entry.dir === 'asc' ? 'asc' : 'desc', starredFirst: entry.starredFirst === true, ...(entry.unreadFirst === true ? { unreadFirst: true } : {}) };
 }
+
+export function effectiveListOrder(listSort, accountId, folder, layout) {
+  const order = listOrderFor(listSort, accountId, folder);
+  if (layout === 'gmail' && folder === 'INBOX') return order;
+  const { unreadFirst: _unreadFirst, ...rest } = order;
+  return rest;
+}
+
+export const unreadOf = m => m.unread_count != null ? Number(m.unread_count) > 0 : !m.is_read;
 
 // The order to switch to when a sort is picked: a new sort starts at its natural direction
 // (newest first, or A to Z); picking the one already on keeps its direction.
@@ -47,6 +56,7 @@ export function applyListOrder(params, order) {
     params.dir = order.dir;
   }
   if (order.starredFirst) params.starredFirst = 'true';
+  if (order.unreadFirst) params.unreadFirst = 'true';
   return params;
 }
 
@@ -67,10 +77,14 @@ const starredOf = m => Boolean(m.is_starred || m.others_starred);
 
 // A comparator for rows in the given order, as listOrderSql in messageService.js sorts them.
 // Rows with nothing to sort on go last; ties fall back to newest first.
-export function compareListOrder(order = DEFAULT_LIST_ORDER) {
+export function compareListOrder(order = DEFAULT_LIST_ORDER, openUnreadId = null) {
   const sign = order.dir === 'asc' ? 1 : -1;
   const keyOf = order.sort === 'from' ? senderKey : order.sort === 'subject' ? m => subjectKey(m.subject) : null;
   return (a, b) => {
+    if (order.unreadFirst) {
+      const au = a.id === openUnreadId || unreadOf(a), bu = b.id === openUnreadId || unreadOf(b);
+      if (au !== bu) return au ? -1 : 1;
+    }
     if (order.starredFirst && starredOf(a) !== starredOf(b)) return starredOf(a) ? -1 : 1;
     if (keyOf) {
       const ka = keyOf(a), kb = keyOf(b);
