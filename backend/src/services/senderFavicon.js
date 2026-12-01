@@ -7,9 +7,9 @@ import { safeFetch } from './safeFetch.js';
 const PROVIDER_ORIGIN = 'https://twenty-icons.com';
 const MAX_BYTES = 65_536;
 const MAX_DIMENSION = 64;
-export const POSITIVE_TTL = 7 * 24 * 60 * 60;
-export const DEFINITIVE_TTL = 6 * 60 * 60;
-export const TRANSIENT_TTL = 5 * 60;
+const POSITIVE_TTL = 7 * 24 * 60 * 60;
+const DEFINITIVE_TTL = 6 * 60 * 60;
+const TRANSIENT_TTL = 5 * 60;
 // No legitimate mail sender exceeds ten labels; the cap bounds the parent-walk
 // recursion at the front door so a crafted 253-char domain is rejected outright.
 const MAX_LABELS = 10;
