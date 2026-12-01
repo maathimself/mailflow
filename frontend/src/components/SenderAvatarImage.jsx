@@ -57,7 +57,7 @@ export default function SenderAvatarImage({ email, hasContactPhoto, bimiMessageI
       loading="lazy"
       decoding="async"
       style={style}
-      onLoad={() => { if (currentAttempt()) loadedSrc.current = src; }}
+      onLoad={() => { if (currentAttempt() && (active.kind === 'bimi' || active.kind === 'contact')) loadedSrc.current = src; }}
       onError={() => { if (currentAttempt()) setFailed(current => new Set(current).add(active.src)); }}
     />
   );

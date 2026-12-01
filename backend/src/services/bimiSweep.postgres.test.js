@@ -56,4 +56,23 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('BIMI recovery on fixtu
     expect(notifications).toEqual([[{ type: 'bimi_ready' }, 'a']]);
   });
 
+  it('notifies current eligible owners after a new write, but not on a cache hit', async () => {
+    await db.query(`INSERT INTO users VALUES ('late','{"senderFavicons":true}'), ('untrusted','{"senderFavicons":true}'), ('disabled','{}');
+      INSERT INTO email_accounts VALUES ('late','late','mx.example'), ('untrusted','untrusted','other.example'), ('disabled','disabled','mx.example')`);
+    const notifications = [];
+    let written = false;
+    const options = { queryFn: (s,p) => db.query(s,p), notify: (event, user) => notifications.push([event, user]),
+      warm: async domain => {
+        if (domain !== 'd001.example' || written) return false;
+        await db.query("INSERT INTO messages VALUES ('late','d001.example','mx.example',now()), ('untrusted','d001.example','mx.example',now()), ('disabled','d001.example','mx.example',now())");
+        written = true;
+        return true;
+      } };
+    await sweepBimiPage('', options);
+    expect(notifications.sort((a,b) => a[1].localeCompare(b[1]))).toEqual([[{ type: 'bimi_ready' }, 'a'], [{ type: 'bimi_ready' }, 'late']]);
+    notifications.length = 0;
+    await sweepBimiPage('', options);
+    expect(notifications).toEqual([]);
+  });
+
 });

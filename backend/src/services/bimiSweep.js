@@ -22,10 +22,10 @@ export async function sweepBimiPage(after = '', { queryFn = query, warm = warmBi
     FROM messages m JOIN email_accounts a ON a.id = m.account_id JOIN users u ON u.id = a.user_id
     WHERE m.bimi_domain = d.bimi_domain AND u.preferences->'senderFavicons' = 'true'::jsonb
   ) proof ON true ORDER BY d.bimi_domain`, [after, PAGE_SIZE]);
-  return processPage(rows, after, { warm, notify });
+  return processPage(rows, after, { queryFn, warm, notify });
 }
 
-async function processPage(rows, after, { warm, notify }) {
+async function processPage(rows, after, { queryFn, warm, notify }) {
   const domains = new Map();
   for (const row of rows) {
     if (!domains.has(row.bimi_domain)) domains.set(row.bimi_domain, new Set());
@@ -38,7 +38,14 @@ async function processPage(rows, after, { warm, notify }) {
     while (next < entries.length) {
       const [domain, owners] = entries[next++];
       if (!owners.size) continue;
-      try { if (await warm(domain)) owners.forEach(user => users.add(user)); }
+      try {
+        if (await warm(domain)) {
+          const { rows: current } = await queryFn(`SELECT DISTINCT a.user_id, m.bimi_authserv_id, a.trusted_authserv_id
+            FROM messages m JOIN email_accounts a ON a.id = m.account_id JOIN users u ON u.id = a.user_id
+            WHERE m.bimi_domain = $1 AND u.preferences->'senderFavicons' = 'true'::jsonb`, [domain]);
+          for (const row of current) if (row.user_id && provenanceHolds(row)) users.add(row.user_id);
+        }
+      }
       catch (error) { console.warn('BIMI lookup failed:', error.message); }
     }
   }
