@@ -498,8 +498,9 @@ export const api = {
   emptyFolder: (accountId, path) => request('POST', '/mail/folders/empty', { accountId, path }),
 
   // Search
-  search: (q, accountId, { offset = 0, limit, folder } = {}) => {
-    const params = new URLSearchParams({ q });
+  // unreadOnly is the list's Unread filter: the server already reads is:unread in the query.
+  search: (q, accountId, { offset = 0, limit, folder, unreadOnly } = {}) => {
+    const params = new URLSearchParams({ q: unreadOnly ? `${q} is:unread` : q });
     if (accountId) params.set('accountId', accountId);
     if (limit) params.set('limit', limit);
     if (folder) params.set('folder', folder);

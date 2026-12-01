@@ -153,6 +153,23 @@ describe('MessageList search states (#592)', () => {
     await React.act(async () => { page.resolve({ messages: [hit('stale')] }); await new Promise(r => setTimeout(r, 0)); });
     assert.deepEqual(useStore.getState().searchResults.map(m => m.id), ['archived']);
   });
+
+  // The Unread filter narrowed the folder list but a search ignored it and listed read mail too.
+  test('the Unread filter narrows a search, and turning it off searches everything again', async () => {
+    await mount();
+    await search('Synthetic');
+    await settle();
+    assert.doesNotMatch(await respond({ messages: [hit('a')] }), /is%3Aunread/);
+    const toggle = () => React.act(async () => {
+      container().querySelector('button[title="messageList.unreadOnly"], button[title="messageList.showAll"]').click();
+    });
+    await toggle();
+    await settle();
+    assert.match(await respond({ messages: [] }), /q=Synthetic\+is%3Aunread/);
+    await toggle();
+    await settle();
+    assert.doesNotMatch(await respond({ messages: [hit('a')] }), /is%3Aunread/);
+  });
 });
 
 describe('MessageList replacement search feedback', () => {
