@@ -386,8 +386,20 @@ export function useWebSocket() {
           }
           const state = useStore.getState();
           const unreadFirst = effectiveListOrder(state.listSort, state.selectedAccountId, state.selectedFolder, state.layout).unreadFirst;
+          // Older events may lack scope; refresh conservatively when it is unknown. Current
+          // bulk events include every changed sibling, including off-page Inbox rows.
+          const affectsInbox = c => {
+            if (typeof c?.is_read !== 'boolean') return false;
+            const accountId = c.accountId ?? data.accountId;
+            const folder = c.folder ?? data.folder;
+            if (folder != null && folder !== 'INBOX') return false;
+            if (accountId == null) return true;
+            if (state.selectedAccountId != null) return accountId === state.selectedAccountId;
+            const known = state.accounts.some(account => account.id === accountId);
+            return !known || accountAffectsUnifiedInbox(state.accounts, accountId);
+          };
           if ((state.selectedFolder === STARRED_VIEW && changes.some(c => typeof c?.is_starred === 'boolean'))
-            || (unreadFirst && changes.some(c => typeof c?.is_read === 'boolean'))) {
+            || (unreadFirst && changes.some(affectsInbox))) {
             window.dispatchEvent(new CustomEvent('mailflow:refresh'));
           }
           clearTimeout(flagCountRefreshTimer);

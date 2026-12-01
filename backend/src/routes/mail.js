@@ -223,7 +223,7 @@ router.get('/messages', async (req, res) => {
     sort,
     dir,
     starredFirst,
-    unreadFirst: folder === 'INBOX' && targets === undefined && starred !== 'true' ? unreadFirst : undefined,
+    unreadFirst,
     targets,
     starred,
   });
@@ -1524,7 +1524,7 @@ router.post('/messages/bulk-read', async (req, res) => {
     const gtdUpdatedIds = toUpdate.filter(m => gtdAccts.has(m.account_id)).map(m => m.id);
     const siblings = gtdUpdatedIds.length ? await fanOutBulkReadToSiblings(gtdUpdatedIds, read) || [] : [];
     // Reflect the bulk read/unread change on the user's other sessions in place (no full refetch).
-    imapManager.broadcast({ type: 'message_flags', changes: toUpdate.map(m => ({ id: m.id, is_read: read })) }, req.session.userId);
+    imapManager.broadcast({ type: 'message_flags', changes: [...toUpdate, ...siblings].map(m => ({ id: m.id, accountId: m.account_id, folder: m.folder, is_read: read })) }, req.session.userId);
 
     // IMAP flag updates — group by account to fetch each account row once.
     const byAccount = {};

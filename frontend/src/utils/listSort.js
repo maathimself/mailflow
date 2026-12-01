@@ -34,7 +34,8 @@ export function listOrderFor(listSort, accountId, folder) {
 export function effectiveListOrder(listSort, accountId, folder, layout) {
   const order = listOrderFor(listSort, accountId, folder);
   if (layout === 'gmail' && folder === 'INBOX') return order;
-  const { unreadFirst: _unreadFirst, ...rest } = order;
+  const rest = { ...order };
+  delete rest.unreadFirst;
   return rest;
 }
 

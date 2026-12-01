@@ -87,6 +87,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { useStore } = await import('../store/index.js');
 const { shortcutBus } = await import('../utils/shortcutBus.js');
+const { applyMarkRead } = await import('../utils/markRead.js');
 const { resolveConversationSelection } = await import('../utils/conversation.js');
 const { openAdjacentRow } = await import('../utils/listSelection.js');
 const MessageList = (await import('./MessageList.jsx')).default;
@@ -996,7 +997,6 @@ describe('MessageList: a refresh during a search runs when the search is cleared
 // A read still in flight (from opening a message) and a manual read state set over it: its reply
 // or failure must not undo what the user chose, and a refresh in the meantime keeps the row as
 // the user left it.
-const { applyMarkRead } = await import('../utils/markRead.js');
 describe('MessageList: manual read state over a read in flight', () => {
   const A = { ...MESSAGE, id: 'rf-a', uid: 31, message_id: '<rf-a@example.com>', subject: 'First in flight' };
   const B = { ...MESSAGE, id: 'rf-b', uid: 32, message_id: '<rf-b@example.com>', subject: 'Second in flight' };
@@ -2143,24 +2143,31 @@ test('unread first refills the window before loading more after marking a row re
       const body = { messages: sorted.slice(Number(params.get('offset') || 0), Number(params.get('offset') || 0) + Number(params.get('limit') || 50)), total: sorted.length };
       return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => body, text: async () => '' };
     }
-    if (path.includes('/bulk-read')) rows = rows.map(row => row.id === 'a' ? { ...row, is_read: true } : row);
+    if (path.includes('/bulk-read')) {
+      const { ids, read } = JSON.parse(opts.body);
+      rows = rows.map(row => ids.includes(row.id) ? { ...row, is_read: read } : row);
+      return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, updated: ids }), text: async () => '' };
+    }
     return plain(url, opts);
   };
   try {
     useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', starredFirst: false, unreadFirst: true } }, pageSize: 1, scrollMode: 'infinite', hoverQuickActions: true, hoverActionSet: ['markRead'] });
     await mount({ rows, threadedView: false });
-    const header = container.querySelector('[data-msgid="a"] [draggable]');
-    assert.equal(Boolean(header), true);
-    await React.act(async () => { header.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true })); });
-    const read = container.querySelector('[data-msgid="a"] button[title="contextMenu.markRead"]');
-    assert.equal(Boolean(read), true);
-    await React.act(async () => { read.click(); });
+    await React.act(async () => { applyMarkRead(useStore.getState().messages[0]); });
     await React.act(async () => { await new Promise(r => setTimeout(r, 80)); });
     assert.deepEqual(useStore.getState().messages.map(m => m.id), ['b']);
     const more = [...container.querySelectorAll('button')].find(b => b.textContent === 'messageList.loadMore');
     assert.equal(Boolean(more), true);
     await React.act(async () => { more.click(); await new Promise(r => setTimeout(r, 30)); });
     assert.deepEqual(useStore.getState().messages.filter(m => !m.is_read).map(m => m.id), ['b', 'c']);
+    await React.act(async () => { useStore.setState({ selectedMessageId: 'b' }); });
+    await React.act(async () => { applyMarkRead(useStore.getState().messages.find(m => m.id === 'b')); await new Promise(r => setTimeout(r, 80)); });
+    assert.deepEqual(useStore.getState().messages.map(m => m.id), ['b', 'c', 'a'], 'the open unread row keeps its neighbors');
+    await React.act(async () => { useStore.setState({ selectedMessageId: null }); });
+    assert.deepEqual(useStore.getState().messages.map(m => m.id), ['c', 'a'], 'the retained row leaves with the reader');
+    const moreAgain = [...container.querySelectorAll('button')].find(b => b.textContent === 'messageList.loadMore');
+    await React.act(async () => { moreAgain.click(); await new Promise(r => setTimeout(r, 30)); });
+    assert.deepEqual(useStore.getState().messages.map(m => m.id), ['c', 'a', 'b'], 'paging can load it once in its server position');
   } finally {
     globalThis.fetch = plain;
     await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });

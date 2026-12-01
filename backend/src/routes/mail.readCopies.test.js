@@ -138,6 +138,15 @@ describe('read-copy production routes and IMAP', () => {
       expect(wire).toEqual(expect.arrayContaining([['Sent', '11', value], ['Watch', '42', value]])); expect(wire).toHaveLength(2);
     });
   }
+  it('broadcasts the actual bulk and GTD sibling scopes', async () => {
+    const broadcast = vi.spyOn(imapManager, 'broadcast');
+    await bulk([B], true);
+    const event = broadcast.mock.calls.find(([payload]) => payload.type === 'message_flags')?.[0];
+    expect(event.changes).toEqual(expect.arrayContaining([
+      { id: B, accountId: account.id, folder: 'Watch', is_read: true },
+      { id: A, accountId: account.id, folder: 'INBOX', is_read: true },
+    ]));
+  });
   it('pushes the unselected bulk sibling too', async () => {
     expect((await bulk([A], true)).status).toBe(200); await settle();
     expect(wire).toEqual([['INBOX', '11', true], ['Watch', '42', true]]);
