@@ -21,10 +21,11 @@ test('Gmail BIMI falls back on error and is absent for other layouts or disabled
   const props = { email: 'sender@brand.example', hasContactPhoto: false, bimiMessageId: 'message-1', cacheOnly: true };
   globalThis.avatarState = { layout: 'gmail', senderFaviconsLoaded: true, senderFavicons: true };
   await React.act(async () => root.render(React.createElement(Avatar, props)));
-  assert.equal(Boolean(document.querySelector('img[src="/api/mail/messages/message-1/bimi"]')), true);
+  assert.equal(Boolean(document.querySelector('img[src^="/api/mail/messages/message-1/bimi"]')), true);
   const oldRequest = document.querySelector('img');
   globalThis.avatarState = { ...globalThis.avatarState, bimiRevision: 1 };
   await React.act(async () => root.render(React.createElement(Avatar, props)));
+  assert.notEqual(document.querySelector('img').src, oldRequest.src);
   await React.act(async () => oldRequest.dispatchEvent(new dom.window.Event('error')));
   assert.equal(Boolean(document.querySelector('img[src*="/bimi"]')), true);
   await React.act(async () => document.querySelector('img').dispatchEvent(new dom.window.Event('error')));
@@ -34,6 +35,11 @@ test('Gmail BIMI falls back on error and is absent for other layouts or disabled
   globalThis.avatarState = { ...globalThis.avatarState, bimiRevision: 2 };
   await React.act(async () => root.render(React.createElement(Avatar, props)));
   assert.equal(Boolean(document.querySelector('img[src*="/bimi"]')), true);
+  const successful = document.querySelector('img');
+  await React.act(async () => successful.dispatchEvent(new dom.window.Event('load')));
+  globalThis.avatarState = { ...globalThis.avatarState, bimiRevision: 3 };
+  await React.act(async () => root.render(React.createElement(Avatar, props)));
+  assert.equal(document.querySelector('img'), successful);
   globalThis.avatarState = { ...globalThis.avatarState, layout: 'classic' };
   await React.act(async () => root.render(React.createElement(Avatar, props)));
   assert.equal(Boolean(document.querySelector('img[src*="/bimi"]')), false);
@@ -41,5 +47,21 @@ test('Gmail BIMI falls back on error and is absent for other layouts or disabled
   await React.act(async () => root.render(React.createElement(Avatar, props)));
   assert.equal(Boolean(document.querySelector('img[src*="/bimi"]')), false);
   await React.act(async () => root.unmount());
-  dom.window.close();
+
+});
+
+test('a loaded contact photo stays stable across BIMI revisions', async () => {
+  const root = createRoot(document.getElementById('root'));
+  const props = { email: 'sender@brand.example', hasContactPhoto: true, bimiMessageId: 'message-1', cacheOnly: true };
+  globalThis.avatarState = { layout: 'gmail', senderFaviconsLoaded: true, senderFavicons: true, bimiRevision: 0 };
+  await React.act(async () => root.render(React.createElement(Avatar, props)));
+  const photo = document.querySelector('img');
+  globalThis.avatarState = { ...globalThis.avatarState, bimiRevision: 1 };
+  await React.act(async () => root.render(React.createElement(Avatar, props)));
+  assert.equal(document.querySelector('img'), photo);
+  await React.act(async () => photo.dispatchEvent(new dom.window.Event('load')));
+  globalThis.avatarState = { ...globalThis.avatarState, bimiRevision: 2 };
+  await React.act(async () => root.render(React.createElement(Avatar, props)));
+  assert.equal(document.querySelector('img'), photo);
+  await React.act(async () => root.unmount());
 });

@@ -40,6 +40,12 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('BIMI recovery on fixtu
     expect(seen).toContain('default._bimi.opt.example');
     expect(seen).not.toContain('default._bimi.revoked.example');
   });
+  it('returns one proof row for duplicate messages', async () => {
+    await db.query("INSERT INTO messages SELECT 'a', 'd001.example', 'mx.example', now() FROM generate_series(1, 1000)");
+    let rows;
+    await sweepBimiPage('', { queryFn: async (sql, params) => { const result = await db.query(sql, params); rows = result.rows; return result; }, warm: async () => false, notify: () => {} });
+    expect(rows.filter(row => row.bimi_domain === 'd001.example')).toHaveLength(1);
+  });
   it('notifies each qualified owner once and does not retry a failed write within a page', async () => {
     const calls = []; const notifications = [];
     const page = await sweepBimiPage('', { queryFn: (s,p) => db.query(s,p),

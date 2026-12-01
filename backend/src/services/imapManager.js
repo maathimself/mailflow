@@ -5058,6 +5058,7 @@ export class ImapManager {
               } catch { /* non-fatal — leave category NULL */ }
             }
 
+            const bimiProof = bimiProvenance(account, parsed);
             const result = await query(`
               INSERT INTO messages (
                 account_id, uid, folder, message_id, subject,
@@ -5152,9 +5153,9 @@ export class ImapManager {
               sanitizeStr(parsed.senderName), sanitizeStr(parsed.senderEmail),
               sanitizeStr(parsed.forwardedFromName), sanitizeStr(parsed.forwardedFromEmail), sanitizeStr(parsed.forwardedVia),
               providerProfile(account).labelStore ? parsed.providerMsgid || null : null,
-              ...bimiProvenance(account, parsed), Boolean(msg.headers?.length),
+              ...bimiProof, Boolean(msg.headers?.length),
             ]);
-            if (result.rows[0]?.is_new && bimiProvenance(account, parsed)[0]) kickBimiSweep();
+            if (result.rows[0]?.is_new && bimiProof[0]) kickBimiSweep();
             // A message a move dropped the row of, filed again here: it gets back what MailFlow
             // knew about it and is not new mail, as a move with a known uid is not
             // (services/movedRowCarry.js).
@@ -5796,6 +5797,7 @@ export class ImapManager {
                   } catch { /* non-fatal */ }
                 }
 
+                const bimiProof = bimiProvenance(account, parsed);
                 const bfInsert = await query(`
                   INSERT INTO messages (
                     account_id, uid, folder, message_id, subject,
@@ -5888,9 +5890,9 @@ export class ImapManager {
                   sanitizeStr(parsed.senderName), sanitizeStr(parsed.senderEmail),
                   sanitizeStr(parsed.forwardedFromName), sanitizeStr(parsed.forwardedFromEmail), sanitizeStr(parsed.forwardedVia),
                   providerProfile(account).labelStore ? parsed.providerMsgid || null : null,
-                  ...bimiProvenance(account, parsed), Boolean(msg.headers?.length),
+                  ...bimiProof, Boolean(msg.headers?.length),
                 ]);
-                if (bfInsert.rows[0]?.is_new && bimiProvenance(account, parsed)[0]) kickBimiSweep();
+                if (bfInsert.rows[0]?.is_new && bimiProof[0]) kickBimiSweep();
                 backfilledRows++;
                 // v0.2 antispam: classify genuinely-new rows — the same hook the
                 // sync path uses, so a manual reindex (or the initial population
@@ -6684,6 +6686,7 @@ export class ImapManager {
           AND f.uid_validity::text = $18)`;
     // All fields come from this live FETCH. Reusing a UID after UIDVALIDITY changes must
     // never pair the new headers with an old body's cache or an old recipient list.
+    const bimiProof = bimiProvenance(account, parsed);
     const { rows } = await query(`
       INSERT INTO messages (account_id, uid, folder, message_id, subject, from_name, from_email,
         to_addresses, cc_addresses, bcc_addresses, in_reply_to, thread_references, thread_id,
@@ -6712,8 +6715,8 @@ export class ImapManager {
       parsed.references || null, threadId || null, safeDate(parsed.date),
       JSON.stringify(parsed.flags || []), parsed.hasAttachments, JSON.stringify(structure.attachments),
       uidValidity, validIdentity, providerProfile(account).labelStore ? parsed.providerMsgid || null : null,
-      ...bimiProvenance(account, parsed)]);
-    if (rows[0]?.is_new && bimiProvenance(account, parsed)[0]) kickBimiSweep();
+      ...bimiProof]);
+    if (rows[0]?.is_new && bimiProof[0]) kickBimiSweep();
     if (!rows.length) throw new Error('Draft ingestion did not persist a row');
     return { id: rows[0].id, account_id: account.id, uid, folder, message_id: parsed.messageId,
       subject: parsed.subject || '', from_email: parsed.fromEmail, from_name: parsed.fromName,

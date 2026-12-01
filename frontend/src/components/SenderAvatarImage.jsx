@@ -9,8 +9,11 @@ const imageStyle = {
 
 export default function SenderAvatarImage({ email, hasContactPhoto, bimiMessageId, cacheOnly = false }) {
   const revision = useStore(state => state.bimiRevision);
-  const latestRevision = useRef(revision);
-  latestRevision.current = revision;
+  const latestRevision = useRef(revision ?? 0);
+  latestRevision.current = revision ?? 0;
+  const loadedSrc = useRef(null);
+  const activeSrc = useRef(null);
+  const [attempt, setAttempt] = useState(revision ?? 0);
   const layout = useStore(state => state.layout);
   const loaded = useStore(state => state.senderFaviconsLoaded);
   const enabled = useStore(state => state.senderFavicons);
@@ -25,15 +28,22 @@ export default function SenderAvatarImage({ email, hasContactPhoto, bimiMessageI
   }), [email, hasContactPhoto, gravatarAvatars, loaded, enabled, layout, bimiMessageId, cacheOnly]);
   const [failed, setFailed] = useState(() => new Set());
 
-  useEffect(() => { setFailed(new Set()); }, [email, hasContactPhoto, gravatarAvatars, loaded, enabled, layout, bimiMessageId]);
+  useEffect(() => { loadedSrc.current = null; setFailed(new Set()); }, [email, hasContactPhoto, gravatarAvatars, loaded, enabled, layout, bimiMessageId]);
 
   useEffect(() => {
     const bimi = candidates.find(candidate => candidate.kind === 'bimi');
-    if (bimi) setFailed(current => { const next = new Set(current); next.delete(bimi.src); return next; });
+    if (bimi && !loadedSrc.current) {
+      setAttempt(revision ?? 0);
+      setFailed(current => { const next = new Set(current); next.delete(bimi.src); return next; });
+    }
   }, [revision, candidates]);
 
   const active = candidates.find(candidate => !failed.has(candidate.src));
+  const src = active?.kind === 'bimi' ? `${active.src}?revision=${attempt}` : active?.src;
+  activeSrc.current = src;
   if (!active) return null;
+  const currentAttempt = () => activeSrc.current === src &&
+    (active.kind !== 'bimi' || loadedSrc.current === src || attempt === latestRevision.current);
   // Favicons are commonly alpha-transparent PNGs; back them with an opaque
   // themed surface so the initial letter and sender colour don't bleed through.
   const style = active.kind === 'favicon' || active.kind === 'bimi'
@@ -41,13 +51,14 @@ export default function SenderAvatarImage({ email, hasContactPhoto, bimiMessageI
     : imageStyle;
   return (
     <img
-      key={active.kind === 'bimi' ? `${active.src}:${revision}` : active.src}
-      src={active.src}
+      key={src}
+      src={src}
       alt=""
       loading="lazy"
       decoding="async"
       style={style}
-      onError={() => { if (active.kind !== 'bimi' || revision === latestRevision.current) setFailed(current => new Set(current).add(active.src)); }}
+      onLoad={() => { if (currentAttempt()) loadedSrc.current = src; }}
+      onError={() => { if (currentAttempt()) setFailed(current => new Set(current).add(active.src)); }}
     />
   );
 }

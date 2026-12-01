@@ -18,7 +18,7 @@ export async function sweepBimiPage(after = '', { queryFn = query, warm = warmBi
   )
   SELECT d.bimi_domain, proof.bimi_authserv_id, proof.trusted_authserv_id, proof.user_id
   FROM domains d LEFT JOIN LATERAL (
-    SELECT m.bimi_authserv_id, a.trusted_authserv_id, a.user_id
+    SELECT DISTINCT m.bimi_authserv_id, a.trusted_authserv_id, a.user_id
     FROM messages m JOIN email_accounts a ON a.id = m.account_id JOIN users u ON u.id = a.user_id
     WHERE m.bimi_domain = d.bimi_domain AND u.preferences->'senderFavicons' = 'true'::jsonb
   ) proof ON true ORDER BY d.bimi_domain`, [after, PAGE_SIZE]);

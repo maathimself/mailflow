@@ -82,3 +82,14 @@ it.each(['{"v":1,"kind":"miss"}', '{"v":2,"kind":"image"}'])('does not overwrite
   expect(resolve).not.toHaveBeenCalled();
   expect(cache.set).not.toHaveBeenCalled();
 });
+
+it('accepts bounded square intrinsic lengths without a viewBox', async () => {
+  const logo = `<?xml version="1.0"?>
+<svg width="400px" height="400px" xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" zoomAndPan="disable" externalResourcesRequired="false"><title>Example, Inc.</title><desc>Logo for Example, Inc.</desc><rect x="1" y="1" width="399" height="399" fill="teal" stroke="gray" stroke-width="9"/><circle cx="200" cy="200" r="125" fill="white" stroke="black" stroke-width="2"/><polyline fill="gray" stroke="silver" stroke-width="9" points="40,30 25,40 100,330 310,270 290,250 120,300 40,26"/></svg>`;
+  expect(await sanitizeBimiSvg(Buffer.from(logo))).not.toBeNull();
+  expect(await sanitizeBimiSvg(Buffer.from(logo.replace('externalResourcesRequired="false"', 'externalResourcesRequired="true"')))).toBeNull();
+  expect(await sanitizeBimiSvg(Buffer.from(logo.replace('fill="teal"', 'fill="url(https://evil.example/logo)"')))).toBeNull();
+  for (const dimensions of ['width="0" height="0"', 'width="100" height="50"', 'width="1e999" height="1e999"', 'width="1000000" height="1000000"', 'width="100%" height="100%"']) {
+    expect(await sanitizeBimiSvg(Buffer.from(svg.replace('viewBox="0 0 100 100"', dimensions)))).toBeNull();
+  }
+});
