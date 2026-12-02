@@ -2970,6 +2970,15 @@ function MailboxList({ searchTarget }) {
     openMessageWindow(message.id);
     api.getMessageBody(message.id).catch(() => {});
     markMessageReadOnOpen(message);
+    const unreadCount = Number(message.unread_count);
+    if (message.thread_id && unreadCount > 1) {
+      setTimeout(() => {
+        const current = useStore.getState().messages.find(m => m.id === message.id);
+        if (current?.is_read && current.unread_count === 0) {
+          useStore.getState().updateMessage(message.id, { unread_count: unreadCount - 1 });
+        }
+      }, 0);
+    }
   };
 
   // Row click selects and opens the newest message in the reading pane, but leaves the
