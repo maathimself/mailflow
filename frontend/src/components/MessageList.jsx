@@ -2929,7 +2929,7 @@ function MailboxList({ searchTarget }) {
       let representativeRead = true;
       updateMessage(message.id, {
         is_read: true,
-        unread_count: isThreadListRow(message)
+        unread_count: (isThreadListRow(message) || (message.thread_id && Number(prevUnread) > 1))
           ? Math.max(0, (Number(prevUnread) || 0) - (message.is_read ? 0 : 1))
           : 0,
       });
