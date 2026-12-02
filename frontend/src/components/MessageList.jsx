@@ -2897,16 +2897,8 @@ function MailboxList({ searchTarget }) {
     api.getMessageBody(message.id).catch(() => {});
     selectListedMessage(useStore, message.id);
     listRef.current?.focus({ preventScroll: true });
-    markMessageReadOnOpen(message);
-    const unreadCount = Number(message.unread_count);
-    if (message.thread_id && unreadCount > 1) {
-      setTimeout(() => {
-        const current = useStore.getState().messages.find(m => m.id === message.id);
-        if (current?.is_read && current.unread_count === 0) {
-          useStore.getState().updateMessage(message.id, { unread_count: unreadCount - 1 });
-        }
-      }, 0);
-    }
+    if (isThreadListRow(message)) setTimeout(() => markMessageReadOnOpen(message), 0);
+    else markMessageReadOnOpen(message);
   };
 
   // An advance after a delete, archive or move anywhere (the panes included) opens the next row
