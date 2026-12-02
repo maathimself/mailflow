@@ -32,7 +32,7 @@ import {
 import { removeThreadCacheEntry } from '../utils/threadedArchive.js';
 import i18n, { initialLanguage } from '../i18n.js';
 import { createPrefSaveQueue } from '../utils/prefSaveQueue.js';
-import { compareListOrder, effectiveListOrder, isDefaultListOrder, listOrderFor, listSortKey } from '../utils/listSort.js';
+import { compareListOrder, effectiveListOrder, isDefaultListOrder, listSortKey } from '../utils/listSort.js';
 import { isThreadedList, listRowKey, uniqueListRows } from '../utils/listRows.js';
 
 // Accumulate rapid preference changes and flush at most once per second. The queue itself

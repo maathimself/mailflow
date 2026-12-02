@@ -123,6 +123,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('list sort PostgreSQL',
     await insert({ subject: 'archive read', folder: 'Archive', date: '2026-01-01T10:00Z' });
     await database.query("UPDATE messages SET is_read = true WHERE subject = 'archive read'");
     expect(await subjects({ folder: 'Archive', unreadFirst: true })).toEqual(['archive read', 'archive unread']);
+  });
   it('carries each represented message BIMI hint into list and deep-link readers', async () => {
     const first = id(), mid = id(), plain = id();
     await database.query(`INSERT INTO messages(id,account_id,folder,uid,message_id,thread_id,thread_key,date,subject,from_email,bimi_domain,bimi_authserv_id)
