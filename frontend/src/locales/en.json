@@ -436,6 +436,11 @@
     }
   },
   "messageList": {
+    "inboxType": "Inbox type",
+    "inboxDefault": "Default",
+    "unreadFirst": "Unread first",
+    "sectionUnread": "Unread",
+    "sectionEverythingElse": "Everything else",
     "replyDraftChanged": "The reply draft changed. Try opening it again.",
     "replyDraftKeepCurrent": "Save the current message and resolve its attachments before opening this draft.",
     "replyDraftUnavailable": "This reply draft is no longer available.",

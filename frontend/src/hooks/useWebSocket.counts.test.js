@@ -130,3 +130,21 @@ test('new mail refreshes a picked account\'s Sent or Starred list only in scope'
     }
   });
 });
+
+
+test('unread-first refresh respects known account and folder scope', async () => {
+  const order = { sort: 'date', dir: 'desc', starredFirst: false, unreadFirst: true };
+  await connected({ accounts: [{ id: 'a', enabled: true }, { id: 'b', enabled: true, include_in_unified_inbox: false }],
+    store: { layout: 'gmail', listSort: { 'all:INBOX': order, 'a:INBOX': order } } }, async (refreshes) => {
+    await send({ type: 'message_flags', changes: [{ id: 'outside', is_read: false }] });
+    assert.equal(refreshes(), 1, 'unscoped changes refresh conservatively');
+    await send({ type: 'message_flags', changes: [{ id: 'outside', accountId: 'b', folder: 'INBOX', is_read: true }] });
+    assert.equal(refreshes(), 1, 'excluded unified account');
+    await React.act(async () => { useStore.setState({ selectedAccountId: 'a' }); });
+    await send({ type: 'message_flags', changes: [{ id: 'outside', accountId: 'b', folder: 'INBOX', is_read: true }] });
+    await send({ type: 'message_flags', changes: [{ id: 'outside', accountId: 'a', folder: 'Archive', is_read: true }] });
+    assert.equal(refreshes(), 1, 'other account and folder');
+    await send({ type: 'message_flags', changes: [{ id: 'outside', accountId: 'a', folder: 'INBOX', is_read: true }] });
+    assert.equal(refreshes(), 2, 'off-page Inbox row');
+  });
+});

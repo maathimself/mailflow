@@ -438,6 +438,11 @@
     }
   },
   "messageList": {
+    "inboxType": "Тип входящих",
+    "inboxDefault": "По умолчанию",
+    "unreadFirst": "Сначала непрочитанные",
+    "sectionUnread": "Непрочитанные",
+    "sectionEverythingElse": "Всё остальное",
     "replyDraftChanged": "Черновик ответа изменился. Попробуйте открыть его снова.",
     "replyDraftKeepCurrent": "Сохраните текущее сообщение и разберитесь с вложениями перед открытием этого черновика.",
     "replyDraftUnavailable": "Этот черновик ответа больше недоступен.",

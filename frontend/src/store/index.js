@@ -32,7 +32,7 @@ import {
 import { removeThreadCacheEntry } from '../utils/threadedArchive.js';
 import i18n, { initialLanguage } from '../i18n.js';
 import { createPrefSaveQueue } from '../utils/prefSaveQueue.js';
-import { compareListOrder, isDefaultListOrder, listOrderFor, listSortKey } from '../utils/listSort.js';
+import { compareListOrder, effectiveListOrder, isDefaultListOrder, listOrderFor, listSortKey } from '../utils/listSort.js';
 import { isThreadedList, listRowKey, uniqueListRows } from '../utils/listRows.js';
 
 // Accumulate rapid preference changes and flush at most once per second. The queue itself
@@ -127,7 +127,7 @@ function expirePendingCounts() {
 const removedFromView = new Map();
 const listViewOf = state => JSON.stringify([state.selectedAccountId ?? null, state.selectedFolder ?? null,
   String(state.searchQuery || '').trim(), Boolean(state.searchAllFolders), state.activeGtdTab ?? null, Boolean(state.threadedView),
-  listOrderFor(state.listSort, state.selectedAccountId, state.selectedFolder), state.listFilter ?? null]);
+  effectiveListOrder(state.listSort, state.selectedAccountId, state.selectedFolder, state.layout), state.listFilter ?? null]);
 // The rows the list showed, as it showed them, by id, until they are put back. A conversation
 // acted on as a whole is put back message by message from the pane's copies, which carry no
 // conversation counts and include the reader's own replies; a list of conversations takes back the
@@ -488,7 +488,7 @@ export const useStore = create((set, get) => ({
       : list;
     // Back where the server would list it: the folder's order (#528), newest first for search.
     const sort = arr => [...arr].sort((a, b) => new Date(b.date) - new Date(a.date));
-    const sortList = arr => [...arr].sort(compareListOrder(listOrderFor(state.listSort, state.selectedAccountId, state.selectedFolder)));
+    const sortList = arr => [...arr].sort(compareListOrder(effectiveListOrder(state.listSort, state.selectedAccountId, state.selectedFolder, state.layout)));
     // Deduplicate against both the main list and searchResults by stable identity (Message-ID when
     // present, else id): if the message is already present — including re-added by a network
     // refresh under a regenerated id (matched via Message-ID) — skip it. The local copy carries the
@@ -1393,7 +1393,7 @@ export const useStore = create((set, get) => ({
     const { [key]: _old, ...rest } = get().listSort;
     let next = isDefaultListOrder(order)
       ? rest
-      : { ...rest, [key]: { sort: order.sort, dir: order.dir, starredFirst: Boolean(order.starredFirst) } };
+      : { ...rest, [key]: { sort: order.sort, dir: order.dir, starredFirst: Boolean(order.starredFirst), ...(order.unreadFirst ? { unreadFirst: true } : {}) } };
     // The server refuses more than 500 (and with them every preference saved alongside), so the
     // folders sorted longest ago give way first.
     const keys = Object.keys(next);

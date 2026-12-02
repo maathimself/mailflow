@@ -675,11 +675,11 @@ export function sanitizeListSort(listSort) {
   const clean = {};
   for (const [key, value] of entries) {
     if (!LIST_SORT_KEY.test(key) || typeof value !== 'object' || value === null) return undefined;
-    const { sort = 'date', dir = 'desc', starredFirst = false } = value;
+    const { sort = 'date', dir = 'desc', starredFirst = false, unreadFirst = false } = value;
     if (!['date', 'from', 'subject'].includes(sort) || !['asc', 'desc'].includes(dir)
-      || typeof starredFirst !== 'boolean') return undefined;
-    if (sort === 'date' && dir === 'desc' && !starredFirst) continue;
-    clean[key] = { sort, dir, starredFirst };
+      || typeof starredFirst !== 'boolean' || typeof unreadFirst !== 'boolean') return undefined;
+    if (sort === 'date' && dir === 'desc' && !starredFirst && !unreadFirst) continue;
+    clean[key] = { sort, dir, starredFirst, ...(unreadFirst ? { unreadFirst: true } : {}) };
   }
   return JSON.stringify(clean);
 }
@@ -778,7 +778,7 @@ export async function patchPreferences(req, res) {
     : null;
   const listSortJson = listSort != null ? sanitizeListSort(listSort) : null;
   if (listSortJson === undefined) {
-    return res.status(400).json({ error: 'listSort must map "<accountId|all>:<folder>" to { sort, dir, starredFirst }' });
+    return res.status(400).json({ error: 'listSort must map "<accountId|all>:<folder>" to { sort, dir, starredFirst, unreadFirst }' });
   }
 
   await query(`

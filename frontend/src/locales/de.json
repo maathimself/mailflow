@@ -436,6 +436,11 @@
     }
   },
   "messageList": {
+    "inboxType": "Posteingangstyp",
+    "inboxDefault": "Standard",
+    "unreadFirst": "Ungelesene zuerst",
+    "sectionUnread": "Ungelesen",
+    "sectionEverythingElse": "Alles andere",
     "replyDraftChanged": "Der Antwortentwurf wurde geändert. Öffne ihn erneut.",
     "replyDraftKeepCurrent": "Speichere die aktuelle Nachricht und kläre ihre Anhänge, bevor du diesen Entwurf öffnest.",
     "replyDraftUnavailable": "Dieser Antwortentwurf ist nicht mehr verfügbar.",

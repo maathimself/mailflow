@@ -321,6 +321,11 @@
     "serverReply": "Odpověď serveru: {{detail}}"
   },
   "messageList": {
+    "inboxType": "Typ doručené pošty",
+    "inboxDefault": "Výchozí",
+    "unreadFirst": "Nejdříve nepřečtené",
+    "sectionUnread": "Nepřečtené",
+    "sectionEverythingElse": "Vše ostatní",
     "replyDraftChanged": "Koncept odpovědi se změnil. Zkuste jej znovu otevřít.",
     "replyDraftKeepCurrent": "Před otevřením tohoto konceptu uložte aktuální zprávu a vyřešte její přílohy.",
     "replyDraftUnavailable": "Tento koncept odpovědi již není dostupný.",

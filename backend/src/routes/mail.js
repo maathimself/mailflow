@@ -183,7 +183,7 @@ function notifyMailMutation(rows, userId) {
 
 // Get messages (unified or per-account/folder)
 router.get('/messages', async (req, res) => {
-  const { accountId, folder = 'INBOX', limit = 50, offset = 0, unreadOnly, threaded, category, sort, dir, starredFirst, starred } = req.query;
+  const { accountId, folder = 'INBOX', limit = 50, offset = 0, unreadOnly, threaded, category, sort, dir, starredFirst, unreadFirst, starred } = req.query;
 
   let targets;
   if (req.query.targets !== undefined) {
@@ -205,6 +205,7 @@ router.get('/messages', async (req, res) => {
   if (!isValidFolderName(folder)) return res.status(400).json({ error: 'Invalid folder name' });
   if (sort !== undefined && !LIST_SORTS.includes(sort)) return res.status(400).json({ error: 'Invalid sort' });
   if (dir !== undefined && !LIST_SORT_DIRS.includes(dir)) return res.status(400).json({ error: 'Invalid sort direction' });
+  if (unreadFirst !== undefined && unreadFirst !== 'true' && unreadFirst !== 'false') return res.status(400).json({ error: 'Invalid unreadFirst' });
 
   // Validate category param — only allow known values to prevent SQL injection via the
   // WHERE clause in listMessages (even though it uses parameterised queries, belt-and-suspenders).
@@ -223,6 +224,7 @@ router.get('/messages', async (req, res) => {
     sort,
     dir,
     starredFirst,
+    unreadFirst,
     targets,
     starred,
   });
@@ -1523,7 +1525,8 @@ router.post('/messages/bulk-read', async (req, res) => {
     const gtdUpdatedIds = toUpdate.filter(m => gtdAccts.has(m.account_id)).map(m => m.id);
     const siblings = gtdUpdatedIds.length ? await fanOutBulkReadToSiblings(gtdUpdatedIds, read) || [] : [];
     // Reflect the bulk read/unread change on the user's other sessions in place (no full refetch).
-    imapManager.broadcast({ type: 'message_flags', changes: toUpdate.map(m => ({ id: m.id, is_read: read })) }, req.session.userId);
+    const changes = [...toUpdate, ...siblings].map(m => ({ id: m.id, accountId: m.account_id, folder: m.folder, is_read: read }));
+    imapManager.broadcast({ type: 'message_flags', changes }, req.session.userId);
 
     // IMAP flag updates — group by account to fetch each account row once.
     const byAccount = {};
@@ -1562,7 +1565,7 @@ router.post('/messages/bulk-read', async (req, res) => {
     // Refresh GTD section data for any updated thread that carries a GTD label.
     notifyMailMutation(toUpdate, req.session.userId);
 
-    res.json({ ok: true, updated: toUpdate.map(m => m.id) });
+    res.json({ ok: true, updated: toUpdate.map(m => m.id), changes });
   } catch (err) {
     console.error('bulk-read error:', err);
     res.status(500).json({ error: 'Failed to update messages' });

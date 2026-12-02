@@ -18,9 +18,18 @@ import { selectListedMessage } from './conversation.js';
 // read by the reader's setting, the body warmed, the Drafts folder's rules applied. Without one
 // (no list mounted) the row is only selected.
 let openRow = null;
-export function registerRowOpener(fn) {
+let shownRows = null;
+// getRows returns the rows as the list draws them when that differs from the store's order (the
+// Gmail Unread first sections move a row that was just read), or null for the store's order.
+export function registerRowOpener(fn, getRows = null) {
   openRow = fn;
-  return () => { if (openRow === fn) openRow = null; };
+  shownRows = getRows;
+  return () => { if (openRow === fn) { openRow = null; shownRows = null; } };
+}
+
+function listRows() {
+  const { messages, searchResults, searchQuery } = useStore.getState();
+  return shownRows?.() || (searchQuery.trim() ? searchResults : messages);
 }
 
 const isPhone = () => typeof window !== 'undefined' && window.innerWidth < 768;
@@ -28,8 +37,8 @@ const isPhone = () => typeof window !== 'undefined' && window.innerWidth < 768;
 // The row that takes removedId's place: a row, null for "back to the list", or undefined when
 // removedId is not a row of the list on screen (nothing to decide; the caller leaves selection be).
 export function rowAfterRemoval(removedId) {
-  const { messages, searchResults, searchQuery, afterRemove } = useStore.getState();
-  const displayMsgs = searchQuery.trim() ? searchResults : messages;
+  const displayMsgs = listRows();
+  const { afterRemove } = useStore.getState();
   const idx = displayMsgs.findIndex(m => m.id === removedId);
   if (idx === -1) return undefined;
   if (afterRemove === 'list' || isPhone()) return null;
@@ -52,8 +61,8 @@ export function advanceSelectionAfterRemoval(removedId, selectedWithinRemovedRow
 // message, an expanded thread's child), whose row is found by its thread. `threadId` names the
 // conversation the reader is in when the selected message may not be in the store at all.
 export function adjacentRow(direction, threadId = null) {
-  const { messages, searchResults, searchQuery, selectedMessageId, threadMessages } = useStore.getState();
-  const rows = searchQuery.trim() ? searchResults : messages;
+  const { selectedMessageId, threadMessages } = useStore.getState();
+  const rows = listRows();
   let idx = rows.findIndex(m => m.id === selectedMessageId);
   if (idx === -1) {
     const open = Object.values(threadMessages || {}).flat().find(m => m.id === selectedMessageId);

@@ -436,6 +436,11 @@
     }
   },
   "messageList": {
+    "inboxType": "Tipo de bandeja de entrada",
+    "inboxDefault": "Predeterminado",
+    "unreadFirst": "No leídos primero",
+    "sectionUnread": "No leídos",
+    "sectionEverythingElse": "Todo lo demás",
     "replyDraftChanged": "El borrador de respuesta ha cambiado. Intenta abrirlo de nuevo.",
     "replyDraftKeepCurrent": "Guarda el mensaje actual y resuelve sus adjuntos antes de abrir este borrador.",
     "replyDraftUnavailable": "Este borrador de respuesta ya no está disponible.",

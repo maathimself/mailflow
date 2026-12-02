@@ -257,6 +257,11 @@ describe('PATCH /auth/preferences listSort', () => {
     });
   });
 
+  it('stores unread first even with the default sort', async () => {
+    await patchPreferences({ session: { userId: 'user-1' }, body: { listSort: { 'all:INBOX': { unreadFirst: true } } } }, res());
+    expect(JSON.parse(query.mock.calls[0][1][47])).toEqual({ 'all:INBOX': { sort: 'date', dir: 'desc', starredFirst: false, unreadFirst: true } });
+  });
+
   it('leaves listSort alone when it is not sent', async () => {
     await patchPreferences({ session: { userId: 'user-1' }, body: { pageSize: '50' } }, res());
     expect(query.mock.calls[0][1][47]).toBeNull();
@@ -267,6 +272,7 @@ describe('PATCH /auth/preferences listSort', () => {
     ['an unknown order', { 'all:INBOX': { sort: 'size' } }],
     ['an unknown direction', { 'all:INBOX': { sort: 'from', dir: 'up' } }],
     ['a key without an account', { INBOX: { sort: 'from' } }],
+    ['a non-boolean unreadFirst', { 'all:INBOX': { unreadFirst: 'yes' } }],
     ['a non-boolean starredFirst', { 'all:INBOX': { starredFirst: 'yes' } }],
   ]) {
     it(`refuses ${name}`, async () => {

@@ -436,6 +436,11 @@
     }
   },
   "messageList": {
+    "inboxType": "Tipo di posta in arrivo",
+    "inboxDefault": "Predefinito",
+    "unreadFirst": "Non letti prima",
+    "sectionUnread": "Non letti",
+    "sectionEverythingElse": "Tutto il resto",
     "replyDraftChanged": "La bozza di risposta è cambiata. Prova ad aprirla di nuovo.",
     "replyDraftKeepCurrent": "Salva il messaggio attuale e gestisci i suoi allegati prima di aprire questa bozza.",
     "replyDraftUnavailable": "Questa bozza di risposta non è più disponibile.",

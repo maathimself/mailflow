@@ -4,12 +4,13 @@ import { useStore } from '../store/index.js';
 import { api } from '../utils/api.js';
 import { installCapacitorNativeBridge } from '../utils/capacitorNativeBridge.js';
 import { playNotificationSound } from '../utils/notificationSounds.js';
-import { accountAffectsUnifiedInbox } from '../utils/unifiedInbox.js';
+import { accountAffectsUnifiedInbox, readChangeAffectsInbox } from '../utils/unifiedInbox.js';
 import { dispatchPluginWsMessage, dispatchPluginReconnect } from '../plugins/events.js';
 import { recordDiagEvent } from '../utils/diagEvents.js';
 import { scheduledFeed } from '../utils/scheduledFeed.js';
 import { SOCKET_CAUGHT_UP_EVENT } from '../utils/resumeRefresh.js';
 import { invalidateTags, refreshAllTags, bumpTagDefinitions } from '../tags/tagStore.js';
+import { effectiveListOrder } from '../utils/listSort.js';
 import { STARRED_VIEW, aggregateTargets } from '../utils/mailboxScope.js';
 
 function _applyServerCounts(counts) {
@@ -383,8 +384,13 @@ export function useWebSocket() {
             if (typeof c.is_starred === 'boolean') patch.is_starred = c.is_starred;
             if (Object.keys(patch).length) updateMessage(c.id, patch);
           }
-          if (useStore.getState().selectedFolder === STARRED_VIEW && changes.some(c => typeof c?.is_starred === 'boolean')) {
-            window.dispatchEvent(new CustomEvent('mailflow:refresh'));
+          const state = useStore.getState();
+          const unreadFirst = effectiveListOrder(state.listSort, state.selectedAccountId, state.selectedFolder, state.layout).unreadFirst;
+          // Older events may lack scope; refresh conservatively when it is unknown. Current
+          // bulk events include every changed sibling, including off-page Inbox rows.
+          if ((state.selectedFolder === STARRED_VIEW && changes.some(c => typeof c?.is_starred === 'boolean'))
+            || (unreadFirst && changes.some(c => readChangeAffectsInbox(c, state, data)))) {
+            window.dispatchEvent(new CustomEvent('mailflow:refresh', { detail: { readRefill: unreadFirst && changes.some(c => readChangeAffectsInbox(c, state, data)) } }));
           }
           clearTimeout(flagCountRefreshTimer);
           flagCountRefreshTimer = setTimeout(() => {

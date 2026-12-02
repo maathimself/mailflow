@@ -73,6 +73,17 @@ describe('GET /api/mail/messages validation', () => {
     query.mockReset();
   });
 
+  it('validates unreadFirst before querying', async () => {
+    query.mockResolvedValue({ rows: [] });
+    for (const value of ['tru', '', 'TRUE']) {
+      expect((await fetch(`${base}/api/mail/messages?unreadFirst=${value}`)).status).toBe(400);
+    }
+    expect(query).not.toHaveBeenCalled();
+    for (const queryString of ['', '?unreadFirst=true', '?unreadFirst=false']) {
+      expect((await fetch(`${base}/api/mail/messages${queryString}`)).status).toBe(200);
+    }
+  });
+
   it('rejects malformed aggregate requests before querying', async () => {
     const account = '11111111-1111-4111-8111-111111111111';
     for (const params of [

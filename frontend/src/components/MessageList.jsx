@@ -9,7 +9,7 @@ import { api } from '../utils/api.js';
 import { LAYOUTS, normalizeLayout } from '../layouts.js';
 import { senderColor } from '../themes.js';
 import { useMobile } from '../hooks/useMobile.js';
-import { isAccountInUnifiedInbox } from '../utils/unifiedInbox.js';
+import { isAccountInUnifiedInbox, readChangeAffectsInbox } from '../utils/unifiedInbox.js';
 import { shouldSyncFolder, folderSyncKey } from '../utils/folderSync.js';
 import { resolveThreadMessages } from '../utils/threadActions.js';
 import { keepDraftsApart } from '../utils/conversationActions.js';
@@ -27,7 +27,7 @@ import UndoBar from './UndoBar.jsx';
 import { useUndoBarHost } from '../hooks/useUndoBarHost.js';
 import ScheduledList from './ScheduledList.jsx';
 import { SCHEDULED_VIEW } from '../utils/scheduledCompose.js';
-import { applyListOrder, isSortableList, listOrderFor } from '../utils/listSort.js';
+import { applyListOrder, compareListOrder, effectiveListOrder, isSortableList, unreadOf } from '../utils/listSort.js';
 import ListSortMenu from './ListSortMenu.jsx';
 import { useListFirst } from '../hooks/useListFirst.js';
 import { useHeaderControlsFit } from '../hooks/useHeaderControlsFit.js';
@@ -43,7 +43,7 @@ import { listRowKey, uniqueListRows } from '../utils/listRows.js';
 import { advanceSelectionAfterRemoval, registerRowOpener } from '../utils/listSelection.js';
 import { pickMessageReplyAlias, resolveReplyRecipients, openReplyFromMessage, openForwardFromMessage, openForwardAsAttachmentFromMessage } from '../utils/composeFromMessage.js';
 import { selectedMessage, markMessageUnread } from '../utils/messageHotkeys.js';
-import { applyMarkRead, cancelScheduledMarkRead, cancelScheduledMarkReadFor, scheduleMarkReadTimer } from '../utils/markRead.js';
+import { cancelScheduledMarkRead, cancelScheduledMarkReadFor, scheduleMarkReadTimer } from '../utils/markRead.js';
 import { saveSenderCategory } from '../utils/senderCategory.js';
 import SenderAvatarImage from './SenderAvatarImage.jsx';
 import FolderPathLabel from './FolderPathLabel.jsx';
@@ -86,6 +86,11 @@ function FolderIcon({ specialUse, size = 13 }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>;
 }
 
+
+function invalidateRemovedList(request, refill) {
+  request.invalidate();
+  if (refill) window.dispatchEvent(new CustomEvent('mailflow:refresh', { detail: { readRefill: true } }));
+}
 
 function restoreMessagesIfViewCurrent(viewKey, currentViewKeyRef, messages) {
   if (currentViewKeyRef.current === viewKey) useStore.getState().restoreMessages(messages);
@@ -220,7 +225,7 @@ function MailboxList({ searchTarget }) {
   const isSnoozedView = selectedFolder === SNOOZED_FOLDER;
   // This folder's order (#528, #196). Kept as a string so the list reloads when it changes, not
   // on every new object.
-  const listOrderKey = useStore(s => JSON.stringify(listOrderFor(s.listSort, selectedAccountId, selectedFolder)));
+  const listOrderKey = useStore(s => JSON.stringify(effectiveListOrder(s.listSort, selectedAccountId, selectedFolder, s.layout)));
   const listOrder = useMemo(() => JSON.parse(listOrderKey), [listOrderKey]);
   // A Gmail sidebar mailbox named by role, label or Starred (utils/mailboxScope.js): with no
   // account, every All Inboxes account's folder of that kind, listed together.
@@ -303,6 +308,8 @@ function MailboxList({ searchTarget }) {
   const searchInputRef = useRef(null); // for focusSearch shortcut
   const pendingDeleteTimers = useRef(new Map()); // id/thread key -> pending delete metadata
   const recentMessageOpenUntilRef = useRef(0);
+  const openUnreadRef = useRef({ id: null, unread: false });
+  const retainedUnreadRef = useRef(null);
   const deferredRefreshTimerRef = useRef(null);
   // When each folder was last pulled from IMAP, keyed by account+folder. Drives the
   // interval in shouldSyncFolder, which is what stops an on-open sync looping against the
@@ -322,8 +329,8 @@ function MailboxList({ searchTarget }) {
   const folderPickerRef = useRef(null);
   const pickerMenuRef = useRef(null);
   const [pickerPos, setPickerPos] = useState(null);
-  // Tracks the index of the last toggled row for shift-click range selection
-  const lastSelectIdxRef = useRef(-1);
+  // Keep the range anchor attached to its row when the list reorders.
+  const lastSelectIdRef = useRef(null);
 
   // Layout picker
   const [showLayoutPicker, setShowLayoutPicker] = useState(false);
@@ -416,6 +423,9 @@ function MailboxList({ searchTarget }) {
   // Bumped whenever the list is replaced by a fresh first page (folder, filter or page change).
   // A next page still in flight from before belongs to the old list and is dropped.
   const listGenRef = useRef(0);
+  const orderedRefillRef = useRef(false);
+  const listScopeRef = useRef(null);
+  const [refillFailed, setRefillFailed] = useState(false);
   const isSearching = useStore(s => s.isSearching);
   const refreshRequestRef = useRef(null);
   if (refreshRequestRef.current === null) refreshRequestRef.current = createLatestRequest();
@@ -447,7 +457,7 @@ function MailboxList({ searchTarget }) {
     setSelectionModeActive(false);
     setShowFolderPicker(false);
     setShowBulkMore(false);
-    lastSelectIdxRef.current = -1;
+    lastSelectIdRef.current = null;
   }, [messagesRefreshToken]);
 
   // Escape closes an open menu, or else clears the selection; click-outside closes folder picker.
@@ -532,6 +542,7 @@ function MailboxList({ searchTarget }) {
       if (listHeld) {
         listGenRef.current += 1;
         refreshRequestRef.current.invalidate();
+        retainedUnreadRef.current = null;
         setMessages([]);
         setMessagesTotal(0);
         setMessagesOffset(0);
@@ -542,11 +553,19 @@ function MailboxList({ searchTarget }) {
         return;
       }
       const claimsUpTo = listClaimsRef.current.mark();
+      const scope = JSON.stringify([selectedAccountId, selectedFolder, listTargets, unreadOnly, activeCategory, pageSize, scrollMode, threadedView, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled]);
+      if (listScopeRef.current !== scope) {
+        listScopeRef.current = scope;
+        orderedRefillRef.current = false;
+        setRefillFailed(false);
+      }
       listGenRef.current += 1;
       setLoadingMessages(true);
-      setMessagesOffset(0);
-      setHasMoreMessages(true);
-      setCurrentPage(1);
+      if (!orderedRefillRef.current) {
+        setMessagesOffset(0);
+        setHasMoreMessages(true);
+        setCurrentPage(1);
+      }
       try {
         const params = { limit: pageSize, offset: 0 };
         scopeListParams(params, selectedAccountId, selectedFolder, listTargets);
@@ -558,7 +577,10 @@ function MailboxList({ searchTarget }) {
           () => api.getMessages(params),
           (data) => {
             if (cancelled) return;
+            orderedRefillRef.current = false;
+            setRefillFailed(false);
             setMessagesTotal(data.total);
+            retainedUnreadRef.current = null;
             setMessages(applyReadGuard(data.messages));
             setMessagesOffset(data.messages.length);
             setHasMoreMessages(hasMoreRows({ fetched: data.messages.length, limit: pageSize, offset: 0, total: data.total }));
@@ -588,10 +610,11 @@ function MailboxList({ searchTarget }) {
             }
           },
         );
-        // Dropped for a newer load or a local change, the newer one covers these claims too.
-        if (applied || !cancelled) listClaimsRef.current.settle(true, null, claimsUpTo);
+        // A pending ordered refill owns claims until it actually lands.
+        if (!cancelled && (applied || !orderedRefillRef.current)) listClaimsRef.current.settle(true, null, claimsUpTo);
       } catch (err) {
         console.error('Failed to load messages:', err);
+        if (!cancelled && orderedRefillRef.current) setRefillFailed(true);
         setFolderSyncing(false);
         listClaimsRef.current.settle(false, err, claimsUpTo);
       } finally {
@@ -604,7 +627,7 @@ function MailboxList({ searchTarget }) {
 
   // Load next page (called by scroll or button)
   const loadMore = useCallback(async () => {
-    if (loadingMessages || !hasMoreMessages) return;
+    if (loadingMessages || !hasMoreMessages || orderedRefillRef.current) return;
     const gen = listGenRef.current;
     setLoadingMessages(true);
     try {
@@ -618,6 +641,7 @@ function MailboxList({ searchTarget }) {
       if (selectedFolder === 'INBOX' && (categorizationEnabled || selectedAccount?.categorization_enabled)) params.category = activeCategory;
       const data = await api.getMessages(params);
       if (listGenRef.current !== gen) return;
+      if (retainedUnreadRef.current && data.messages.some(m => m.id === retainedUnreadRef.current)) retainedUnreadRef.current = null;
       appendMessages(applyReadGuard(data.messages));
       setMessagesOffset(currentOffset + data.messages.length);
       setHasMoreMessages(hasMoreRows({ fetched: data.messages.length, limit: pageSize, offset: currentOffset, total: data.total }));
@@ -632,7 +656,12 @@ function MailboxList({ searchTarget }) {
   // Listen for background refresh events from WebSocket. If a message was just
   // opened, give its body request a brief head start before reloading the full list.
   useEffect(() => {
-    const run = async () => {
+    let disposed = false;
+    let readVersion = 0;
+    let readTimer;
+    // Read reconciliation replaces a deep window with one page; scrolling loads the rest again.
+    const run = async (readRefill = false) => {
+      const version = readVersion;
       const claimsUpTo = listClaimsRef.current.mark();
       try {
         const state = useStore.getState();
@@ -641,7 +670,7 @@ function MailboxList({ searchTarget }) {
           scrollMode: sm,
           currentPage: currentPageRef.current,
           pageSize: state.pageSize,
-          loadedCount: state.messagesOffset,
+          loadedCount: readRefill && sm !== 'paginated' ? state.pageSize : state.messagesOffset,
         });
         const params = {};
         scopeListParams(params, selectedAccountId, selectedFolder, listTargets);
@@ -650,17 +679,20 @@ function MailboxList({ searchTarget }) {
         if (state.threadedView && !isAggregateView) params.threaded = 'true';
         if (selectedFolder === 'INBOX' && (categorizationEnabled || selectedAccount?.categorization_enabled)) params.category = activeCategory;
         const fetchPage = (page) => api.getMessages({ ...params, ...page });
-        await refreshRequestRef.current.run(
+        const applied = await refreshRequestRef.current.run(
           () => (sm === 'paginated'
             ? fetchPageOrLast(fetchPage, { page: currentPageRef.current, pageSize: state.pageSize })
             : fetchListWindow(fetchPage, win)),
           (data) => {
+            if (disposed || (readRefill && version !== readVersion)) return;
+            if (readRefill || orderedRefillRef.current) orderedRefillRef.current = false;
+            setRefillFailed(false);
             setMessagesTotal(data.total);
             // If the unread filter is on and the currently open message was just marked
             // read, the server won't return it — preserve it so the user can keep reading.
             let msgs = applyReadGuard(data.messages);
             const activeId = useStore.getState().selectedMessageId;
-            if (unreadOnly && activeId && !msgs.some(m => m.id === activeId)) {
+            if ((unreadOnly || (listOrder.unreadFirst && openUnreadRef.current.id === activeId && openUnreadRef.current.unread)) && activeId && !msgs.some(m => m.id === activeId)) {
               const kept = useStore.getState().messages.find(m => m.id === activeId);
               // A conversation is listed under its newest unread message, so once the open one is
               // read the server lists the conversation under another of its messages. The open row
@@ -669,8 +701,10 @@ function MailboxList({ searchTarget }) {
                 const threaded = params.threaded === 'true';
                 const at = Math.max(0, msgs.findIndex(m => listRowKey(m, threaded) === listRowKey(kept, threaded)));
                 msgs = uniqueListRows([...msgs.slice(0, at), kept, ...msgs.slice(at)], threaded);
+                if (!unreadOnly) retainedUnreadRef.current = activeId;
               }
             }
+            if (retainedUnreadRef.current && data.messages.some(m => m.id === retainedUnreadRef.current)) retainedUnreadRef.current = null;
             setMessages(msgs);
             if (sm === 'paginated') {
               setHasMoreMessages(false);
@@ -687,13 +721,32 @@ function MailboxList({ searchTarget }) {
         );
         // Applied, or dropped for a newer request or a local change: either way these claims are
         // covered (a newer request settles its own).
-        listClaimsRef.current.settle(true, null, claimsUpTo);
+        if (applied && !disposed && (!readRefill || version === readVersion)) listClaimsRef.current.settle(true, null, claimsUpTo);
       } catch (err) {
-        // The list stays as it was; a resync waiting on it is told so (utils/listRefreshClaims.js).
-        listClaimsRef.current.settle(false, err, claimsUpTo);
+        // Keep the old rows, but never page from their invalid offset.
+        if (!disposed && readRefill && version === readVersion) setRefillFailed(true);
+        if (!disposed && (!readRefill || version === readVersion)) listClaimsRef.current.settle(false, err, claimsUpTo);
       }
     };
 
+    const scheduleReadRefill = () => {
+      if (listHeld) return;
+      if (useStore.getState().scrollMode === 'paginated') {
+        if (searchQuery.trim()) trailingRefreshRef.current.request(true); else { readVersion += 1; run(true); }
+        return;
+      }
+      readVersion += 1;
+      orderedRefillRef.current = true;
+      setRefillFailed(false);
+      listGenRef.current += 1;
+      refreshRequestRef.current.invalidate();
+      setLoadingMessages(false);
+      clearTimeout(readTimer);
+      clearTimeout(deferredRefreshTimerRef.current);
+      if (searchQuery.trim()) { trailingRefreshRef.current.request(true); return; }
+      // Coalesce socket echoes and bursts of read completions into one bounded request.
+      readTimer = setTimeout(() => run(true), 50);
+    };
     const handler = (event) => {
       // A resync waiting for this reload (utils/listRefreshClaims.js).
       const claim = event?.detail?.claim;
@@ -703,6 +756,10 @@ function MailboxList({ searchTarget }) {
       // on screen is the folder list meanwhile, so a resync has nothing to wait for.
       if (searchQuery.trim()) { claim?.().done(); trailingRefreshRef.current.request(true); return; }
       if (claim) listClaimsRef.current.add(claim());
+      if ((event?.detail?.readRefill || orderedRefillRef.current) && listOrder.unreadFirst) {
+        scheduleReadRefill();
+        return;
+      }
       if (trailingRefreshRef.current.request(useStore.getState().loadingMessages)) {
         const delayMs = Math.max(0, recentMessageOpenUntilRef.current - Date.now());
         clearTimeout(deferredRefreshTimerRef.current);
@@ -713,12 +770,27 @@ function MailboxList({ searchTarget }) {
         }
       }
     };
+    const onReadCommitted = (event) => {
+      if (!listOrder.unreadFirst) return;
+      const { changes, updated } = event.detail || {};
+      // Missing or incomplete scope from an older server must not skip a needed refill.
+      const scoped = Array.isArray(changes) && changes.length > 0
+        && changes.every(c => c && c.id && typeof c.is_read === 'boolean')
+        && Array.isArray(updated) && updated.length > 0
+        && updated.every(id => changes.some(c => c.id === id));
+      if (!scoped || changes.some(c => readChangeAffectsInbox(c, useStore.getState()))) scheduleReadRefill();
+    };
     window.addEventListener('mailflow:refresh', handler);
+    window.addEventListener('mailflow:read-committed', onReadCommitted);
     return () => {
+      disposed = true;
+      if (orderedRefillRef.current) trailingRefreshRef.current.request(true);
+      clearTimeout(readTimer);
       window.removeEventListener('mailflow:refresh', handler);
+      window.removeEventListener('mailflow:read-committed', onReadCommitted);
       clearTimeout(deferredRefreshTimerRef.current);
     };
-  }, [selectedAccountId, selectedFolder, listTargets, listHeld, isAggregateView, unreadOnly, activeCategory, searchQuery, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled, applyReadGuard, setHasMoreMessages, setMessages, setMessagesOffset, setMessagesTotal]);
+  }, [selectedAccountId, selectedFolder, listTargets, listHeld, isAggregateView, unreadOnly, activeCategory, searchQuery, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled, applyReadGuard, setHasMoreMessages, setMessages, setMessagesOffset, setMessagesTotal, setLoadingMessages]);
 
   // Run the refresh held back while a load was in flight, once that load (and any append it
   // made) has finished.
@@ -872,6 +944,7 @@ function MailboxList({ searchTarget }) {
           // A page past the end moves back to the last one with mail.
           if (data.page !== pageNum) setCurrentPage(data.page);
           setMessagesTotal(data.total);
+          retainedUnreadRef.current = null;
           setMessages(applyReadGuard(data.messages));
           setMessagesOffset((data.page - 1) * pageSize + data.messages.length);
           setHasMoreMessages(false);
@@ -1483,7 +1556,7 @@ function MailboxList({ searchTarget }) {
     const guards = [message.id, threadGuard].filter(Boolean);
     const viewKey = archiveViewKeyRef.current;
 
-    refreshRequestRef.current.invalidate();
+    invalidateRemovedList(refreshRequestRef.current, orderedRefillRef.current);
     guards.forEach(setPendingDelete);
     advanceSelectionAfterRemoval(message.id);
     removeMessage(message.id);
@@ -1589,15 +1662,38 @@ function MailboxList({ searchTarget }) {
     setSelectionModeActive(false);
     setShowFolderPicker(false);
     setShowBulkMore(false);
-    lastSelectIdxRef.current = -1;
+    lastSelectIdRef.current = null;
   }, []);
 
   // Derived from store — must be declared before callbacks that use it in dependency arrays
   const listThreaded = threadedView && !searchQuery.trim();
+  const sectionsEnabled = !!listOrder.unreadFirst && !searchQuery.trim() && !unreadOnly && !showGtdTab && !isAggregateView;
+  if (openUnreadRef.current.id !== selectedMessageId) {
+    const row = messages.find(m => m.id === selectedMessageId);
+    openUnreadRef.current = { id: selectedMessageId, unread: !!row && unreadOf(row) };
+  }
+  const openUnreadId = openUnreadRef.current.unread ? openUnreadRef.current.id : null;
+  useLayoutEffect(() => {
+    const retained = retainedUnreadRef.current;
+    if (retained && retained !== selectedMessageId) {
+      retainedUnreadRef.current = null;
+      setMessages(useStore.getState().messages.filter(m => m.id !== retained));
+    }
+  }, [selectedMessageId, setMessages]);
+  const sectionUnread = unreadOf;
+  const sectionMessages = searchQuery.trim() ? searchResults : sectionsEnabled
+    ? [...messages].sort(compareListOrder(listOrder)) : messages;
   const displayMessages = useMemo(
-    () => uniqueListRows(searchQuery.trim() ? searchResults : messages, listThreaded),
-    [searchQuery, searchResults, messages, listThreaded],
+    () => uniqueListRows(sectionMessages, listThreaded),
+    [sectionMessages, listThreaded],
   );
+  // The open row may have just moved to the read section. Keep its former unread
+  // position only for reader navigation so j/k continue through its old neighbors.
+  const navigationMessages = useMemo(() => sectionsEnabled && openUnreadId
+    ? uniqueListRows([...messages].sort(compareListOrder(listOrder, openUnreadId)), listThreaded) : displayMessages,
+    [sectionsEnabled, openUnreadId, messages, listOrder, listThreaded, displayMessages]);
+  const sectionHeading = (message, index) => sectionsEnabled && (index === 0 || sectionUnread(message) !== sectionUnread(displayMessages[index - 1]))
+    ? <div className="gmail-list-section">{t(sectionUnread(message) ? 'messageList.sectionUnread' : 'messageList.sectionEverythingElse')}</div> : null;
 
   // Folder search results — shown at the top when searching with a plain query
   // (no special operator prefixes like from:, to:, subject:, has:, is:)
@@ -1621,6 +1717,8 @@ function MailboxList({ searchTarget }) {
   })();
   // Keep scRef in sync so scheduleDelete can read displayMessages without a stale closure
   scRef.current.displayMessages = displayMessages;
+  scRef.current.sectionsEnabled = sectionsEnabled;
+  scRef.current.navigationMessages = navigationMessages;
   // Same reason for the drag source: dragstart is synchronous and handleRowDragStart is
   // registered once ([] deps), so it reads the thread predicate and the fetch context from
   // here rather than closing over values that would be stale the moment the folder changes.
@@ -1636,26 +1734,24 @@ function MailboxList({ searchTarget }) {
 
   // Called when the avatar is clicked: enters selection mode and selects that message
   const handleAvatarClick = useCallback((id) => {
-    const idx = displayMessages.findIndex(m => m.id === id);
-    lastSelectIdxRef.current = idx;
+    lastSelectIdRef.current = id;
     setSelectionModeActive(true);
     setSelectedIds(prev => {
       const next = new Set(prev);
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
-  }, [displayMessages]);
+  }, []);
 
   // Called for normal (non-shift) row checkbox toggles — tracks anchor for range select
   const handleRowToggleSelect = useCallback((id) => {
-    const idx = displayMessages.findIndex(m => m.id === id);
-    lastSelectIdxRef.current = idx;
+    lastSelectIdRef.current = id;
     setSelectedIds(prev => {
       const next = new Set(prev);
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
-  }, [displayMessages]);
+  }, []);
 
   // #220: Ctrl/Cmd- or Shift-click on a row OUTSIDE selection mode enters it in one action,
   // the way desktop file managers do. The message already open in the pane is the anchor
@@ -1679,7 +1775,7 @@ function MailboxList({ searchTarget }) {
       }
       return next;
     });
-    lastSelectIdxRef.current = clickedIdx;
+    lastSelectIdRef.current = id;
   }, [displayMessages, selectedMessageId]);
 
   // Called on shift-click: selects all rows between anchor and current index
@@ -1687,7 +1783,8 @@ function MailboxList({ searchTarget }) {
     const msgs = displayMessages;
     const clickedIdx = msgs.findIndex(m => m.id === id);
     if (clickedIdx === -1) return;
-    const anchor = lastSelectIdxRef.current >= 0 ? lastSelectIdxRef.current : clickedIdx;
+    const anchorIdx = msgs.findIndex(m => m.id === lastSelectIdRef.current);
+    const anchor = anchorIdx >= 0 ? anchorIdx : clickedIdx;
     const lo = Math.min(anchor, clickedIdx);
     const hi = Math.max(anchor, clickedIdx);
     setSelectedIds(prev => {
@@ -1695,7 +1792,7 @@ function MailboxList({ searchTarget }) {
       for (let i = lo; i <= hi; i++) next.add(msgs[i].id);
       return next;
     });
-    lastSelectIdxRef.current = clickedIdx;
+    lastSelectIdRef.current = id;
   }, [displayMessages]);
 
   const handleBulkDelete = useCallback(async (ids, msgs) => {
@@ -1872,7 +1969,7 @@ function MailboxList({ searchTarget }) {
     const initialGuards = [...new Set([...ids, ...threadGuardsByRow.values()])];
     const viewKey = archiveViewKeyRef.current;
 
-    refreshRequestRef.current.invalidate();
+    invalidateRemovedList(refreshRequestRef.current, orderedRefillRef.current);
     initialGuards.forEach(setPendingDelete);
     removeMessages(ids);
     let unreadByAccount = new Map();
@@ -2001,7 +2098,7 @@ function MailboxList({ searchTarget }) {
     const initialGuards = [message.id, threadGuard].filter(Boolean);
     const viewKey = actionViewKey;
 
-    refreshRequestRef.current.invalidate();
+    invalidateRemovedList(refreshRequestRef.current, orderedRefillRef.current);
     initialGuards.forEach(setPendingDelete);
     if (!alreadyRemoved) {
       advanceSelectionAfterRemoval(message.id, true);
@@ -2187,20 +2284,22 @@ function MailboxList({ searchTarget }) {
 
     const onNext = () => {
       const { messages, searchResults, searchQuery, selectedMessageId } = getState();
-      const pool = searchQuery.trim() ? searchResults : messages;
+      const pool = scRef.current.navigationMessages || (searchQuery.trim() ? searchResults : messages);
       if (!pool.length) return;
       const idx = pool.findIndex(m => m.id === selectedMessageId);
       const next = pool[idx + 1] ?? pool[0];
+      openUnreadRef.current = { id: next.id, unread: unreadOf(next) };
       selectListedMessage(useStore, next.id);
       markRead(next);
     };
 
     const onPrev = () => {
       const { messages, searchResults, searchQuery, selectedMessageId } = getState();
-      const pool = searchQuery.trim() ? searchResults : messages;
+      const pool = scRef.current.navigationMessages || (searchQuery.trim() ? searchResults : messages);
       if (!pool.length) return;
       const idx = pool.findIndex(m => m.id === selectedMessageId);
       const prev = idx <= 0 ? pool[pool.length - 1] : pool[idx - 1];
+      openUnreadRef.current = { id: prev.id, unread: unreadOf(prev) };
       selectListedMessage(useStore, prev.id);
       markRead(prev);
     };
@@ -2482,7 +2581,7 @@ function MailboxList({ searchTarget }) {
         const guards = [archived.id, threadGuard].filter(Boolean);
         const viewKey = archiveViewKeyRef.current;
 
-        refreshRequestRef.current.invalidate();
+        invalidateRemovedList(refreshRequestRef.current, orderedRefillRef.current);
         guards.forEach(setPendingDelete);
         advanceSelectionAfterRemoval(archived.id);
         removeMessage(archived.id);
@@ -2740,6 +2839,7 @@ function MailboxList({ searchTarget }) {
   };
 
   const handleSelect = async (message) => {
+    if (message.id !== selectedMessageId) openUnreadRef.current = { id: message.id, unread: unreadOf(message) };
     if (isDraftsFolder) {
       try {
         const [bodyData, bcc] = await Promise.all([
@@ -2808,7 +2908,7 @@ function MailboxList({ searchTarget }) {
     if (isDraftsFolder) { selectListedMessage(useStore, row.id); return; }
     handleSelect(row);
   };
-  useEffect(() => registerRowOpener(row => rowOpenerRef.current?.(row)), []);
+  useEffect(() => registerRowOpener(row => rowOpenerRef.current?.(row), () => (scRef.current.sectionsEnabled ? scRef.current.displayMessages : null)), []);
 
   // Mark a message read when it is opened, honoring the manual/delay/instant setting.
   // Shared by the main-pane selection (handleSelect) and the detached-window open
@@ -2826,13 +2926,23 @@ function MailboxList({ searchTarget }) {
     if (message.is_read && !othersUnread) return;
     const prevUnread = message.unread_count;
     const doMarkRead = () => {
+      let representativeRead = true;
       updateMessage(message.id, { is_read: true, unread_count: 0 });
       if (othersUnread) {
-        resolveMessagesForThreadAction(message)
-          .then(msgs => msgs.forEach(m => { if (m.id !== message.id) applyMarkRead(m); }))
+        resolveMessagesForThreadAction(message).then(msgs => {
+          const tid = message.thread_id || message.id;
+          setThreadMessages(tid, msgs.map(m => m.id === message.id ? { ...m, is_read: representativeRead } : m));
+          msgs.filter(m => m.id !== message.id && !m.is_read).forEach(m => applyMarkRead(m));
+        })
           .catch(e => console.error('Failed to load the conversation to mark it read:', e.message));
       }
       if (message.is_read) return;
+=======
+    if (message.is_read) return;
+    const prevUnread = message.unread_count;
+    const doMarkRead = () => {
+      updateMessage(message.id, listOrder.unreadFirst ? { is_read: true } : { is_read: true, unread_count: 0 });
+>>>>>>> 84a8f3a (fix(inbox): preserve conversation cache on open)
       decrementUnread(message.account_id, inboxShare(message));
       adjustCategoryCount(message.category, -inboxShare(message));
       const token = setPending(message.id, message.account_id);
@@ -2842,7 +2952,7 @@ function MailboxList({ searchTarget }) {
         .catch(e => {
           console.error('markRead failed:', e.message);
           if (!failMarkRead(message.id, token)) return;
-          updateMessage(message.id, { is_read: false, unread_count: prevUnread });
+          updateMessage(message.id, listOrder.unreadFirst ? { is_read: false } : { is_read: false, unread_count: prevUnread });
           incrementUnread(message.account_id, inboxShare(message));
           adjustCategoryCount(message.category, inboxShare(message));
         });
@@ -4365,13 +4475,14 @@ function MailboxList({ searchTarget }) {
         )}
 
         {listThreaded ? (
-          displayMessages.map(message => {
+          displayMessages.map((message, index) => {
             const tid = listRowKey(message, true);
             const swipeLeftAction = swipeActions?.left || 'archive';
             const swipeRightAction = swipeActions?.right || 'markRead';
             return (
+              <Fragment key={tid}>
+              {sectionHeading(message, index)}
               <ThreadRow
-                key={tid}
                 message={message}
                 isExpanded={expandedThreadId === tid}
                 threadMsgs={threadMessages[tid] || null}
@@ -4414,13 +4525,16 @@ function MailboxList({ searchTarget }) {
                 onLongPress={isMobile ? (id) => { setSelectionModeActive(true); toggleSelect(id); } : undefined}
                 onExplainSpam={(msg) => setSpamExplainMessageId(msg.id)}
               />
+              </Fragment>
             );
           })
         ) : (
-          displayMessages.map(message => {
+          displayMessages.map((message, index) => {
             const swipeLeftAction = swipeActions?.left || 'archive';
             const swipeRightAction = swipeActions?.right || 'markRead';
             return (
+              <Fragment key={message.id}>
+              {sectionHeading(message, index)}
               <MessageRow
                 key={listRowKey(message, false)}
                 message={message}
@@ -4459,6 +4573,7 @@ function MailboxList({ searchTarget }) {
                 onLongPress={isMobile ? (id) => { setSelectionModeActive(true); toggleSelect(id); } : undefined}
                 onExplainSpam={(msg) => setSpamExplainMessageId(msg.id)}
               />
+              </Fragment>
             );
           })
         )}
@@ -4485,7 +4600,7 @@ function MailboxList({ searchTarget }) {
         {/* List footer. Search results have no page numbers, so they load more in either scroll
             mode; paginated search used to stop at its first page with no way on. The folder
             list's Load more is infinite scroll only. */}
-        {(scrollMode === 'infinite' || !!searchQuery.trim()) && (<>
+        {(scrollMode === 'infinite' || !!searchQuery.trim() || refillFailed) && (<>
           {/* Search mode: load more search results */}
           {searchQuery.trim() ? (!isSearching && <>
             {searchLoadingMore && (
@@ -4537,10 +4652,11 @@ function MailboxList({ searchTarget }) {
                 <div>{t('common.loading')}</div>
               </div>
             )}
-            {!loadingMessages && hasMoreMessages && displayMessages.length > 0 && (
+            {!loadingMessages && (refillFailed || (hasMoreMessages && displayMessages.length > 0)) && (
               <div style={{ padding: '12px 16px', textAlign: 'center' }}>
+                {refillFailed && <div role="alert" style={{ color: 'var(--text-secondary)', fontSize: 12 }}>{t('messageList.loadMoreFailed')}</div>}
                 <button
-                  onClick={loadMore}
+                  onClick={refillFailed ? () => window.dispatchEvent(new CustomEvent('mailflow:refresh', { detail: { readRefill: true } })) : loadMore}
                   style={{
                     padding: '7px 20px', background: 'transparent',
                     border: '1px solid var(--border)', borderRadius: 7,
@@ -4550,11 +4666,11 @@ function MailboxList({ searchTarget }) {
                   onMouseEnter={e => { e.target.style.borderColor = 'var(--accent)'; e.target.style.color = 'var(--accent)'; }}
                   onMouseLeave={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.color = 'var(--text-secondary)'; }}
                 >
-                  {t('messageList.loadMore')}
+                  {refillFailed ? t('common.retry') : t('messageList.loadMore')}
                 </button>
               </div>
             )}
-            {!loadingMessages && !hasMoreMessages && displayMessages.length > 0 && (
+            {!loadingMessages && !hasMoreMessages && !refillFailed && displayMessages.length > 0 && (
               <div style={{ padding: '16px', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 11 }}>
                 {t('messageList.noMoreMessages')}
               </div>
@@ -4565,6 +4681,7 @@ function MailboxList({ searchTarget }) {
         {/* Pagination footer */}
         {scrollMode === 'paginated' && !searchQuery.trim() && !loadingMessages && messagesTotal > 0 && (() => {
           const totalPages = Math.ceil(messagesTotal / pageSize) || 1;
+          const prevOff = currentPage <= 1 || refillFailed, nextOff = currentPage >= totalPages || refillFailed;
           const btnStyle = (disabled) => ({
             padding: '5px 14px', fontSize: 12, borderRadius: 6, cursor: disabled ? 'default' : 'pointer',
             background: disabled ? 'transparent' : 'var(--bg-tertiary)',
@@ -4580,20 +4697,20 @@ function MailboxList({ searchTarget }) {
             }}>
               <button
                 onClick={() => loadPage(currentPage - 1)}
-                disabled={currentPage <= 1}
-                style={btnStyle(currentPage <= 1)}
-                onMouseEnter={e => { if (currentPage > 1) { e.target.style.borderColor = 'var(--accent)'; e.target.style.color = 'var(--accent)'; }}}
-                onMouseLeave={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.color = currentPage <= 1 ? 'var(--text-tertiary)' : 'var(--text-secondary)'; }}
+                disabled={prevOff}
+                style={btnStyle(prevOff)}
+                onMouseEnter={e => { if (!prevOff) { e.target.style.borderColor = 'var(--accent)'; e.target.style.color = 'var(--accent)'; }}}
+                onMouseLeave={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.color = prevOff ? 'var(--text-tertiary)' : 'var(--text-secondary)'; }}
               >← {t('messageList.prevPage')}</button>
               <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                 {t('messageList.pageOf', { current: currentPage, total: totalPages })}
               </span>
               <button
                 onClick={() => loadPage(currentPage + 1)}
-                disabled={currentPage >= totalPages}
-                style={btnStyle(currentPage >= totalPages)}
-                onMouseEnter={e => { if (currentPage < totalPages) { e.target.style.borderColor = 'var(--accent)'; e.target.style.color = 'var(--accent)'; }}}
-                onMouseLeave={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.color = currentPage >= totalPages ? 'var(--text-tertiary)' : 'var(--text-secondary)'; }}
+                disabled={nextOff}
+                style={btnStyle(nextOff)}
+                onMouseEnter={e => { if (!nextOff) { e.target.style.borderColor = 'var(--accent)'; e.target.style.color = 'var(--accent)'; }}}
+                onMouseLeave={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.color = nextOff ? 'var(--text-tertiary)' : 'var(--text-secondary)'; }}
               >{t('messageList.nextPage')} →</button>
             </div>
           );
