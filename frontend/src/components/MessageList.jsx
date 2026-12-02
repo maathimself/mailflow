@@ -2899,13 +2899,13 @@ function MailboxList({ searchTarget }) {
     listRef.current?.focus({ preventScroll: true });
     if (isThreadListRow(message)) {
       markMessageReadOnOpen(message, { readThread: false });
-      setTimeout(() => {
+      if (accounts.length === 1) setTimeout(() => {
         resolveMessagesForThreadAction(message).then(msgs => {
           const tid = message.thread_id || message.id;
           setThreadMessages(tid, msgs.map(m => m.id === message.id ? { ...m, is_read: true } : m));
           msgs.filter(m => m.id !== message.id && !m.is_read).forEach(m => applyMarkRead(m));
         });
-      }, 10);
+        }, 10);
     } else markMessageReadOnOpen(message);
   };
 
