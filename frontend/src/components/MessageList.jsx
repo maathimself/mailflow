@@ -2937,7 +2937,7 @@ function MailboxList({ searchTarget }) {
         resolveMessagesForThreadAction(message).then(msgs => {
           const tid = message.thread_id || message.id;
           setThreadMessages(tid, msgs.map(m => m.id === message.id ? { ...m, is_read: representativeRead } : m));
-          msgs.filter(m => m.id !== message.id && !m.is_read).forEach(m => applyMarkRead(m));
+          setTimeout(() => msgs.filter(m => m.id !== message.id && !m.is_read).forEach(m => applyMarkRead(m)), 0);
         })
           .catch(e => console.error('Failed to load the conversation to mark it read:', e.message));
       }
