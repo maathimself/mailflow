@@ -1906,6 +1906,7 @@ describe('MessageList — opening a conversation reads all of it', () => {
 });
 
 test('the Gmail layout\'s inline rows opt in only on desktop and retain native row interactions', async () => {
+  const originalWidth = window.innerWidth;
   try {
     for (const [row, threadedView] of [[MESSAGE, false], [THREAD, true]]) {
       useStore.setState({ layout: 'gmail' });
@@ -1916,8 +1917,18 @@ test('the Gmail layout\'s inline rows opt in only on desktop and retain native r
         assert.ok(draggable.querySelector(`.mail-row-${part}`), part);
       }
       assert.equal(draggable.draggable, true);
+      await React.act(async () => {
+        draggable.dispatchEvent(new window.MouseEvent('click', { bubbles: true, ctrlKey: true }));
+      });
+      assert.ok(container.querySelector('[title="messageList.markReadSelected"]'), 'modifier click opens the selection toolbar');
     }
+    window.innerWidth = 500;
+    useStore.setState({ layout: 'gmail' });
+    await mount({ rows: [MESSAGE], threadedView: false });
+    assert.equal(container.querySelector('.mail-inline-rows'), null);
+    assert.equal(draggableIn(MESSAGE.id).draggable, false);
   } finally {
+    window.innerWidth = originalWidth;
     if (root) await React.act(async () => root.unmount());
     root = null;
     useStore.setState({ layout: 'comfortable' });
