@@ -390,6 +390,7 @@
       "button": "Unsubscribe",
       "done": "Unsubscribed successfully.",
       "error": "Unsubscribe failed.",
+      "manual": "Opened the unsubscribe page. Please confirm there.",
       "moveToTrash": "Move to trash"
     },
     "aiClassify": {
