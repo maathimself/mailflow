@@ -4,12 +4,14 @@ import { useStore } from '../store/index.js';
 import { api } from '../utils/api.js';
 import { installCapacitorNativeBridge } from '../utils/capacitorNativeBridge.js';
 import { playNotificationSound } from '../utils/notificationSounds.js';
-import { accountAffectsUnifiedInbox } from '../utils/unifiedInbox.js';
+import { accountAffectsUnifiedInbox, readChangeAffectsInbox } from '../utils/unifiedInbox.js';
 import { dispatchPluginWsMessage, dispatchPluginReconnect } from '../plugins/events.js';
 import { recordDiagEvent } from '../utils/diagEvents.js';
 import { scheduledFeed } from '../utils/scheduledFeed.js';
 import { SOCKET_CAUGHT_UP_EVENT } from '../utils/resumeRefresh.js';
 import { invalidateTags, refreshAllTags, bumpTagDefinitions } from '../tags/tagStore.js';
+import { effectiveListOrder } from '../utils/listSort.js';
+import { STARRED_VIEW, aggregateTargets } from '../utils/mailboxScope.js';
 
 function _applyServerCounts(counts) {
   useStore.getState().setUnreadCounts(counts);
@@ -98,6 +100,7 @@ export function useWebSocket() {
       // On reconnect, catch up on any messages that arrived during the outage
       if (wasReconnect) {
         recordDiagEvent({ category: 'ws', type: 'reconnect' });
+        useStore.getState().bumpBimiRevision();
         window.dispatchEvent(new CustomEvent('mailflow:refresh'));
         api.getUnreadCounts().then(counts => {
           useStore.getState().setUnreadCounts(counts);
@@ -141,6 +144,9 @@ export function useWebSocket() {
 
   const handleMessage = useCallback((data) => {
     switch (data.type) {
+      case 'bimi_ready':
+        useStore.getState().bumpBimiRevision();
+        break;
       case 'new_messages': {
         // Blip the sync icon — a real change just synced in, so show background activity
         // even though we no longer broadcast sync_complete on every (mostly-idle) tick.
@@ -190,7 +196,10 @@ export function useWebSocket() {
           const isRelevant =
             (store.selectedAccountId === null && accountAffectsUnifiedInbox(store.accounts, accountId)) ||
             store.selectedAccountId === accountId;
-          const folderVisible = store.selectedFolder === (folder || 'INBOX');
+          // A Gmail sidebar mailbox shows one folder per account (utils/mailboxScope.js).
+          const folderVisible = store.selectedFolder === STARRED_VIEW || store.selectedFolder === (folder || 'INBOX')
+            || aggregateTargets(store.selectedFolder, store.accounts, store.folders)
+              .some(([id, path]) => id === accountId && path === (folder || 'INBOX'));
 
           if (isRelevant && folderVisible) {
             window.dispatchEvent(new CustomEvent('mailflow:refresh'));
@@ -378,6 +387,14 @@ export function useWebSocket() {
             if (typeof c.is_read === 'boolean') patch.is_read = c.is_read;
             if (typeof c.is_starred === 'boolean') patch.is_starred = c.is_starred;
             if (Object.keys(patch).length) updateMessage(c.id, patch);
+          }
+          const state = useStore.getState();
+          const unreadFirst = effectiveListOrder(state.listSort, state.selectedAccountId, state.selectedFolder, state.layout).unreadFirst;
+          // Older events may lack scope; refresh conservatively when it is unknown. Current
+          // bulk events include every changed sibling, including off-page Inbox rows.
+          if ((state.selectedFolder === STARRED_VIEW && changes.some(c => typeof c?.is_starred === 'boolean'))
+            || (unreadFirst && changes.some(c => readChangeAffectsInbox(c, state, data)))) {
+            window.dispatchEvent(new CustomEvent('mailflow:refresh', { detail: { readRefill: unreadFirst && changes.some(c => readChangeAffectsInbox(c, state, data)) } }));
           }
           clearTimeout(flagCountRefreshTimer);
           flagCountRefreshTimer = setTimeout(() => {

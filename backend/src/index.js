@@ -1,3 +1,4 @@
+import { startBimiSweep, stopBimiSweep } from './services/bimiSweep.js';
 import express from 'express';
 import 'express-async-errors'; // route a rejected async handler to the error middleware (Express 4 doesn't)
 import session from 'express-session';
@@ -275,6 +276,7 @@ startCardavScheduler();
 
 // Nightly anti-spam model retrains, staggered per-user across 24h.
 startSpamScheduler();
+startBimiSweep({ broadcast: (event, userId) => imapManager.broadcast(event, userId) });
 
 // Re-connect all enabled IMAP accounts on startup with bounded concurrency so a
 // large user base doesn't hammer IMAP servers and the DB connection pool at once.
@@ -311,7 +313,7 @@ function exitAfterClose(code, { wsCode = 1001, wsReason = 'Shutting down' } = {}
     code,
     httpServer,
     closeClients: () => closeWebSocketClients(wss, wsCode, wsReason),
-    quit: () => stopExpirySweep(),
+    quit: () => { stopBimiSweep(); stopExpirySweep(); },
     exit: c => process.exit(c),
   });
 }

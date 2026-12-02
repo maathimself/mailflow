@@ -9,7 +9,7 @@
 // hook transforms .jsx with sucrase, and react-i18next is stubbed because the component only
 // needs t() to return something.
 
-import { test, describe } from 'node:test';
+import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -87,8 +87,10 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { useStore } = await import('../store/index.js');
 const { shortcutBus } = await import('../utils/shortcutBus.js');
+const { applyMarkRead } = await import('../utils/markRead.js');
+const { api } = await import('../utils/api.js');
 const { resolveConversationSelection } = await import('../utils/conversation.js');
-const { openAdjacentRow } = await import('../utils/listSelection.js');
+const { openAdjacentRow, adjacentRow, advanceSelectionAfterRemoval } = await import('../utils/listSelection.js');
 const MessageList = (await import('./MessageList.jsx')).default;
 
 const ACCOUNT = { id: 'acct-1', email_address: 'a@example.com', name: 'A', color: '#6366f1', include_in_unified_inbox: true };
@@ -106,7 +108,7 @@ let container, root;
 
 // Mount fresh for each scenario. MessageList refetches on mount and overwrites anything seeded
 // in the store, so the fixture is served through fetch rather than set as state.
-async function mount({ rows, threadedView, folder = 'INBOX', accountId = 'acct-1', accounts = [ACCOUNT] }) {
+async function mount({ rows, threadedView, folder = 'INBOX', accountId = 'acct-1', accounts = [ACCOUNT], folders = null }) {
   SERVED = rows;
   if (root) await React.act(async () => root.unmount());
   container = dom.window.document.getElementById('root');
@@ -115,7 +117,7 @@ async function mount({ rows, threadedView, folder = 'INBOX', accountId = 'acct-1
     selectedAccountId: accountId, selectedFolder: folder,
     messages: rows, messagesTotal: rows.length, hasMoreMessages: false, loadingMessages: false,
     searchQuery: '', threadedView,
-    folders: { 'acct-1': [{ path: 'INBOX', name: 'INBOX' }, { path: 'Archive', name: 'Archive' }, { path: 'Drafts', name: 'Drafts', special_use: '\\Drafts' }] },
+    folders: folders || { 'acct-1': [{ path: 'INBOX', name: 'INBOX' }, { path: 'Archive', name: 'Archive' }, { path: 'Drafts', name: 'Drafts', special_use: '\\Drafts' }] },
   });
   await React.act(async () => {
     root = createRoot(container);
@@ -379,11 +381,11 @@ describe('MessageList — reopening a saved draft keeps its Bcc', () => {
     to_addresses: [{ name: '', email: 'alice@example.com' }], cc_addresses: [],
     in_reply_to: '<parent@example.com>', thread_references: '<root@example.com> <parent@example.com>' };
 
-  const openDraft = async ({ bcc, body = { html: '<p>hello</p>', text: 'hello' }, draft = DRAFT }) => {
+  const openDraft = async ({ bcc, body = { html: '<p>hello</p>', text: 'hello' }, draft = DRAFT, view = {} }) => {
     ROUTES = { '/mail/messages/draft-1/body?remoteImages=1': [200, body], '/mail/messages/draft-1/bcc': bcc };
     const opened = [];
     await React.act(async () => { useStore.setState({ openCompose: d => opened.push(d), notifications: [], selectedMessageId: null }); });
-    await mount({ rows: [draft], threadedView: false, folder: 'Drafts' });
+    await mount({ rows: [draft], threadedView: false, folder: 'Drafts', ...view });
     const row = container.querySelector('[data-msgid="draft-1"]');
     assert.ok(row, 'expected a row for the draft');
     await React.act(async () => {
@@ -428,6 +430,29 @@ describe('MessageList — reopening a saved draft keeps its Bcc', () => {
     assert.equal(opened[0].unresolvedExternalAttachments, false);
   });
 
+  // The same open, from the rows Gmail's views list: the draft opens for its own account and folder.
+  const B = { id: 'acct-2', email_address: 'b@example.com', name: 'B', color: '#10b981', include_in_unified_inbox: true };
+  const INBOX = { path: 'INBOX' };
+
+  test('Drafts across accounts opens a row in Compose for its own account and folder', async () => {
+    const opened = await openDraft({ bcc: [200, { bcc: [] }],
+      draft: { ...DRAFT, account_id: 'acct-2', folder: '[Gmail]/Drafts', uid: 77 },
+      view: { threadedView: true, accountId: null, folder: '\u0000role:drafts', accounts: [ACCOUNT, B], folders: {
+        'acct-1': [INBOX, { path: 'Drafts', special_use: '\\Drafts' }],
+        'acct-2': [INBOX, { path: '[Gmail]/Drafts', special_use: '\\Drafts' }],
+      } } });
+    assert.equal(opened.length, 1, 'the draft opens in Compose');
+    assert.deepEqual({ accountId: opened[0].accountId, draftFolder: opened[0].draftFolder, draftUid: opened[0].draftUid },
+      { accountId: 'acct-2', draftFolder: '[Gmail]/Drafts', draftUid: 77 });
+  });
+
+  test('a fallback Drafts folder opens Compose in a single account', async () => {
+    const opened = await openDraft({ bcc: [200, { bcc: [] }],
+      draft: { ...DRAFT, account_id: 'acct-2', folder: 'Drafts', uid: 77 },
+      view: { accountId: 'acct-2', accounts: [ACCOUNT, B], folders: { 'acct-1': [INBOX], 'acct-2': [{ path: 'Drafts', drafts_rule: true }] } } });
+    assert.equal(opened[0]?.draftFolder, 'Drafts');
+  });
+
   test('a draft whose Bcc cannot be read opens read-only, with an error, never in compose', async () => {
     const opened = await openDraft({ bcc: [502, { error: "Could not read this draft's Bcc recipients from the mail server." }] });
     assert.equal(opened.length, 0);
@@ -450,12 +475,13 @@ describe('MessageList — bulk move picker offers Recent and Favorites (#551)', 
 
   // Selection by modifier-click is desktop-only, so a phone test selects first and then
   // narrows the window through the matchMedia listener useMobile subscribes to.
-  const openBulkPicker = async ({ phone = false } = {}) => {
+  const openBulkPicker = async ({ phone = false, aggregate = false } = {}) => {
     const listeners = new Set();
     const desktopMatchMedia = dom.window.matchMedia;
     dom.window.matchMedia = () => ({ matches: false, addEventListener: (_, h) => listeners.add(h), removeEventListener: (_, h) => listeners.delete(h), addListener() {}, removeListener() {} });
     try {
-      await mount({ rows: [MESSAGE, M2], threadedView: false });
+      const rows = aggregate ? [{ ...MESSAGE, folder: 'Archive' }, { ...M2, folder: 'Archive' }] : [MESSAGE, M2];
+      await mount({ rows, threadedView: false, ...(aggregate ? { folder: '\u0000label:Archive', accountId: null, folders: { 'acct-1': FOLDERS } } : {}) });
     } finally {
       dom.window.matchMedia = desktopMatchMedia;
     }
@@ -490,6 +516,12 @@ describe('MessageList — bulk move picker offers Recent and Favorites (#551)', 
       '# contextMenu.folders.favorites', 'Tax 2026', '---',
       '# messageList.moveToFolder', 'Archive', 'Work / Receipts', 'Clients',
     ]);
+  });
+
+  test('an aggregate selection excludes the messages\' real folder', async () => {
+    await openBulkPicker({ aggregate: true });
+    assert.ok(!pickerLines().includes('Archive'));
+    assert.ok(pickerLines().includes('Clients'));
   });
 
   test('the phone bottom sheet lists the same sections, then the full list under Folders', async () => {
@@ -966,7 +998,6 @@ describe('MessageList: a refresh during a search runs when the search is cleared
 // A read still in flight (from opening a message) and a manual read state set over it: its reply
 // or failure must not undo what the user chose, and a refresh in the meantime keeps the row as
 // the user left it.
-const { applyMarkRead } = await import('../utils/markRead.js');
 describe('MessageList: manual read state over a read in flight', () => {
   const A = { ...MESSAGE, id: 'rf-a', uid: 31, message_id: '<rf-a@example.com>', subject: 'First in flight' };
   const B = { ...MESSAGE, id: 'rf-b', uid: 32, message_id: '<rf-b@example.com>', subject: 'Second in flight' };
@@ -1872,4 +1903,661 @@ describe('MessageList — opening a conversation reads all of it', () => {
     assert.equal(useStore.getState().messages[0].unread_count, 0);
     await React.act(async () => { useStore.getState().setSelectedMessage(null); });
   });
+});
+
+test('the Gmail layout\'s inline rows opt in only on desktop and retain native row interactions', async () => {
+  const originalWidth = window.innerWidth;
+  try {
+    for (const [row, threadedView] of [[MESSAGE, false], [THREAD, true]]) {
+      useStore.setState({ layout: 'gmail' });
+      await mount({ rows: [row], threadedView });
+      const draggable = draggableIn(row.id);
+      assert.ok(draggable.closest('.mail-inline-rows'));
+      for (const part of ['sender', 'subject', 'snippet', 'date']) {
+        assert.ok(draggable.querySelector(`.mail-row-${part}`), part);
+      }
+      assert.equal(draggable.draggable, true);
+      await React.act(async () => {
+        draggable.dispatchEvent(new window.MouseEvent('click', { bubbles: true, ctrlKey: true }));
+      });
+      assert.ok(container.querySelector('[title="messageList.markReadSelected"]'), 'modifier click opens the selection toolbar');
+    }
+    window.innerWidth = 500;
+    useStore.setState({ layout: 'gmail' });
+    await mount({ rows: [MESSAGE], threadedView: false });
+    assert.equal(container.querySelector('.mail-inline-rows'), null);
+    assert.equal(draggableIn(MESSAGE.id).draggable, false);
+  } finally {
+    window.innerWidth = originalWidth;
+    if (root) await React.act(async () => root.unmount());
+    root = null;
+    useStore.setState({ layout: 'comfortable' });
+  }
+});
+
+describe('Gmail layout rows keep the checkbox and star (#781)', () => {
+  for (const threadedView of [false, true]) {
+    test(`checkbox selection and star use the list's own handlers (${threadedView ? 'conversation' : 'message'})`, async () => {
+      const row = threadedView ? THREAD : MESSAGE;
+      try {
+        await React.act(async () => useStore.setState({ layout: 'gmail', selectedMessageId: null }));
+        await mount({ rows: [row], threadedView });
+        const control = container.querySelector('.gmail-row-controls');
+        assert.ok(control, 'Gmail shows persistent checkbox and star controls');
+        await React.act(async () => control.querySelector('input').click());
+        assert.equal(control.querySelector('input').checked, true);
+        assert.equal(useStore.getState().selectedMessageId, null, 'selecting does not open mail');
+        assert.ok(container.querySelector('.mail-bulk-toolbar'), 'the existing bulk toolbar opens');
+        await React.act(async () => control.querySelector('input').click());
+        assert.equal(control.querySelector('input').checked, false);
+        assert.equal(container.querySelector('.mail-bulk-toolbar'), null);
+        CALLS = [];
+        await React.act(async () => control.querySelector('button').click());
+        assert.ok(CALLS.some(c => c.path.includes('/star')), 'the existing star endpoint is used');
+        assert.equal(useStore.getState().selectedMessageId, null, 'starring does not open mail');
+        await React.act(async () => useStore.setState({ layout: 'comfortable' }));
+        assert.equal(container.querySelector('.gmail-row-controls'), null, 'other layouts keep their own row presentation');
+      } finally {
+        await React.act(async () => useStore.setState({ layout: 'comfortable' }));
+      }
+    });
+  }
+
+  test('a phone keeps both controls on every row', async () => {
+    const previousWidth = window.innerWidth;
+    try {
+      for (const width of [500, 390]) {
+        window.innerWidth = width;
+        await React.act(async () => useStore.setState({ layout: 'gmail', selectedMessageId: null }));
+        await mount({ rows: [MESSAGE], threadedView: false });
+        const control = container.querySelector('.no-callout.mail-list-row > .gmail-row-controls');
+        assert.ok(control, 'the mobile row carries the controls');
+        assert.equal(container.querySelector('.mail-inline-rows'), null, 'phone widths keep the stacked row layout');
+        assert.equal(draggableIn(MESSAGE.id).draggable, false, 'phone rows are not draggable');
+        await React.act(async () => control.querySelector('input').click());
+        assert.equal(control.querySelector('input').checked, true);
+        assert.equal(useStore.getState().selectedMessageId, null);
+        CALLS = [];
+        await React.act(async () => control.querySelector('button').click());
+        assert.ok(CALLS.some(c => c.path.includes('/star')));
+      }
+    } finally {
+      window.innerWidth = previousWidth;
+      if (root) { await React.act(async () => root.unmount()); root = null; }
+      await React.act(async () => useStore.setState({ layout: 'comfortable' }));
+    }
+  });
+});
+
+test('Gmail header search stays mounted behind the reader and shows its results', async () => {
+  const slot = document.createElement('div');
+  document.body.appendChild(slot);
+  try {
+    await React.act(async () => useStore.setState({ layout: 'gmail', selectedMessageId: null, searchQuery: '' }));
+    await mount({ rows: [MESSAGE], threadedView: false });
+    const initialValue = 'from:friend subject:hello';
+    await React.act(async () => useStore.setState({ searchQuery: initialValue }));
+    const render = hidden => React.act(async () => root.render(React.createElement('div', { style: { display: hidden ? 'none' : 'flex' } },
+      React.createElement(MessageList, { searchTarget: slot }))));
+    await render(false);
+    const input = slot.querySelector('input');
+    assert.ok(input, 'the mailbox search is placed in the header');
+    await React.act(async () => {
+      input.focus();
+      input.setSelectionRange(5, 11);
+    });
+    await React.act(async () => useStore.setState({ selectedMessageId: MESSAGE.id, showContacts: true }));
+    await render(true);
+    assert.ok(slot.querySelector('input') === input, 'opening a message does not remount the search');
+    assert.ok(document.activeElement === input, 'opening a message preserves search focus');
+    assert.equal(input.selectionStart, 5);
+    assert.equal(input.selectionEnd, 11);
+    assert.equal(input.value, initialValue);
+    assert.equal(useStore.getState().selectedMessageId, MESSAGE.id, 'focus alone does not close the reader');
+    await React.act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input, 'from:friend');
+      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    assert.equal(useStore.getState().selectedMessageId, null, 'typing closes the reader');
+    assert.equal(useStore.getState().showContacts, false, 'results are not hidden behind Contacts');
+    await React.act(async () => root.unmount());
+    root = null;
+    assert.equal(slot.children.length, 0);
+  } finally {
+    slot.remove();
+    await React.act(async () => useStore.setState({ layout: 'comfortable', selectedMessageId: null, showContacts: false, searchQuery: '' }));
+  }
+});
+
+// All accounts in the Gmail sidebar (#781): a mailbox named by role or label lists each All
+// Inboxes account's own folder of that kind. Synthetic accounts with differing mapped Sent.
+describe('Gmail mailbox views across accounts', () => {
+  const A = { id: 'acct-1', email_address: 'a@example.com', name: 'A', color: '#6366f1', enabled: true, include_in_unified_inbox: true };
+  const B = { id: 'acct-2', email_address: 'b@example.com', name: 'B', color: '#10b981', enabled: true, include_in_unified_inbox: true, folder_mappings: { sent: 'Sent Items' } };
+  const OUT = { id: 'acct-3', email_address: 'c@example.com', name: 'C', color: '#f59e0b', enabled: true, include_in_unified_inbox: false };
+  const FOLDERS = {
+    'acct-1': [{ path: 'INBOX' }, { path: 'Sent', special_use: '\\Sent' }, { path: 'Drafts', special_use: '\\Drafts' }],
+    'acct-2': [{ path: 'INBOX' }, { path: 'Sent Items' }, { path: '[Gmail]/Drafts', special_use: '\\Drafts' }],
+    'acct-3': [{ path: 'INBOX' }, { path: 'Sent', special_use: '\\Sent' }],
+  };
+  // A conversation row from B's Sent, served while the threaded preference is on.
+  const SENT_ROW = { ...THREAD, id: 'sent-b', account_id: 'acct-2', folder: 'Sent Items', thread_id: 'thr-9', message_count: 4 };
+  const listCalls = () => CALLS.filter(c => c.method === 'GET' && c.path.includes('/mail/messages?'))
+    .map(c => Object.fromEntries(new URL(c.path, 'https://mail.example.invalid').searchParams));
+  const after = async () => {
+    if (root) { await React.act(async () => root.unmount()); root = null; }
+    ROUTES = {};
+    await React.act(async () => useStore.setState({ layout: 'comfortable', selectedAccountId: 'acct-1', selectedFolder: 'INBOX', openCompose: original.openCompose }));
+  };
+  const original = { openCompose: useStore.getState().openCompose };
+
+  test('Sent asks for each account\'s own folder, flat, from every entry point', async () => {
+    try {
+      CALLS = [];
+      await React.act(async () => useStore.setState({ layout: 'gmail', scrollMode: 'infinite' }));
+      await mount({ rows: [SENT_ROW], threadedView: true, accountId: null, folder: '\u0000role:sent', accounts: [A, B, OUT], folders: FOLDERS });
+      const [first] = listCalls();
+      assert.deepEqual(JSON.parse(first.targets), [['acct-1', 'Sent'], ['acct-2', 'Sent Items']], 'the opted-out account is not listed');
+      assert.equal(first.threaded, undefined, 'the view is flat whatever the conversation setting');
+      assert.equal(first.accountId, undefined);
+      assert.equal(first.folder, undefined);
+      assert.ok(container.querySelector('[data-msgid="sent-b"]'), 'the row is listed');
+      assert.equal(container.textContent.includes('folders.sent'), true, 'the header names the view');
+      // Refresh carries the same scope.
+      CALLS = [];
+      await React.act(async () => { window.dispatchEvent(new CustomEvent('mailflow:refresh')); await new Promise(r => setTimeout(r, 20)); });
+      const refresh = listCalls();
+      assert.ok(refresh.length > 0, 'the refresh reloads the list');
+      assert.ok(refresh.every(p => p.targets === first.targets && p.threaded === undefined));
+      // The row stands for its own message: starring it stars that message, not a conversation.
+      CALLS = [];
+      await React.act(async () => useStore.setState({ layout: 'gmail' }));
+      const star = container.querySelector('[data-msgid="sent-b"] .gmail-row-star');
+      await React.act(async () => star.click());
+      assert.ok(CALLS.some(c => c.path.includes('/messages/sent-b/star')), 'the row\'s own message is starred');
+      assert.ok(!CALLS.some(c => c.path.includes('/thread')), 'no conversation is fetched for it');
+    } finally { await after(); }
+  });
+
+  test('settled folder failures release an empty aggregate', async () => {
+    try {
+      CALLS = [];
+      useStore.setState({ folderLoadErrors: { 'acct-1': 'failed', 'acct-2': 'failed' } });
+      await mount({ rows: [], threadedView: false, accountId: null, folder: '\u0000role:sent', accounts: [A, B], folders: {} });
+      assert.deepEqual(listCalls().map(call => JSON.parse(call.targets)), [[]]);
+      assert.equal(container.querySelector('.skeleton-line'), null);
+    } finally { useStore.setState({ folderLoadErrors: {} }); await after(); }
+  });
+
+  test('an aggregate mailbox lists available folders and adds the rest after recovery', async () => {
+    try {
+      CALLS = [];
+      await mount({ rows: [MESSAGE], threadedView: false, accountId: null, folder: '\u0000role:sent', accounts: [A, B], folders: {} });
+      SERVED = [];
+      assert.equal(container.querySelector('[data-msgid="msg-1"]'), null, 'the previous mailbox is cleared');
+      assert.equal(listCalls().length, 0);
+      assert.ok(container.querySelector('.skeleton-line'));
+      const { refreshListAndWait } = await import('../utils/listRefreshClaims.js');
+      await React.act(async () => { await refreshListAndWait(window); });
+      assert.equal(listCalls().length, 0, 'refresh does not request until a target is known');
+      await React.act(async () => useStore.setState({ folders: { 'acct-1': FOLDERS['acct-1'] } }));
+      assert.deepEqual(listCalls().map(call => JSON.parse(call.targets)), [[['acct-1', 'Sent']]]);
+      assert.equal(useStore.getState().loadingMessages, false);
+      await React.act(async () => useStore.setState({ folders: FOLDERS }));
+      assert.deepEqual(JSON.parse(listCalls().at(-1).targets), [['acct-1', 'Sent'], ['acct-2', 'Sent Items']]);
+    } finally { await after(); }
+  });
+
+  test('unstar in Starred refreshes the server window and total for row and bulk actions', async () => {
+    try {
+      for (const bulk of [false, true]) {
+        const starred = { ...MESSAGE, is_starred: true };
+        await React.act(async () => useStore.setState({ layout: 'gmail', scrollMode: 'infinite' }));
+        await mount({ rows: [starred], threadedView: false, accountId: null, folder: '\u0000starred', accounts: [A, B], folders: FOLDERS });
+        SERVED = [];
+        if (bulk) {
+          await React.act(async () => container.querySelector('.gmail-row-controls input').click());
+          await React.act(async () => container.querySelector('[title="messageList.unstarSelected"]').click());
+        } else {
+          await React.act(async () => container.querySelector('.gmail-row-star').click());
+        }
+        await React.act(async () => { await new Promise(r => setTimeout(r, 40)); });
+        assert.equal(useStore.getState().messages.length, 0);
+        assert.equal(useStore.getState().messagesTotal, 0);
+      }
+    } finally { await after(); }
+  });
+
+  test('Starred asks for the starred flag, across accounts or in the picked one', async () => {
+    try {
+      CALLS = [];
+      await mount({ rows: [], threadedView: true, accountId: null, folder: '\u0000starred', accounts: [A, B], folders: FOLDERS });
+      let [call] = listCalls();
+      assert.equal(call.starred, 'true');
+      assert.equal(call.targets, undefined);
+      assert.equal(call.threaded, undefined);
+      CALLS = [];
+      await mount({ rows: [], threadedView: false, accountId: 'acct-2', folder: '\u0000starred', accounts: [A, B], folders: FOLDERS });
+      [call] = listCalls();
+      assert.deepEqual({ accountId: call.accountId, starred: call.starred, folder: call.folder }, { accountId: 'acct-2', starred: 'true', folder: undefined });
+      assert.ok(!CALLS.some(c => c.path.includes('/mail/sync-folder')), 'a flag view syncs no folder');
+    } finally { await after(); }
+  });
+});
+
+test('bulk read refreshes unread Inbox only when changed scope can affect it', async () => {
+  const plain = globalThis.fetch;
+  const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort };
+  let changes;
+  const listCalls = () => CALLS.filter(c => c.method === 'GET' && c.path.includes('/mail/messages?'));
+  globalThis.fetch = async (url, opts = {}) => {
+    if (String(url).includes('/bulk-read')) return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ updated: ['outside'], changes }), text: async () => '' };
+    return plain(url, opts);
+  };
+  try {
+    useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } } });
+    await mount({ rows: [MESSAGE], threadedView: false });
+    CALLS = [];
+    changes = [{ id: 'outside', accountId: 'acct-2', folder: 'INBOX', is_read: true }, { id: 'other', accountId: 'acct-1', folder: 'Sent', is_read: true }];
+    await React.act(async () => { await api.bulkRead(['outside'], true); await new Promise(r => setTimeout(r, 80)); });
+    assert.equal(listCalls().length, 0, 'unrelated account and folder do not reload');
+    changes = undefined;
+    await React.act(async () => { await api.bulkRead(['outside'], true); await new Promise(r => setTimeout(r, 80)); });
+    assert.equal(listCalls().length, 1, 'missing scope reloads conservatively');
+    changes = [{ id: 'outside', is_read: true }];
+    await React.act(async () => { await api.bulkRead(['outside'], true); await new Promise(r => setTimeout(r, 80)); });
+    assert.equal(listCalls().length, 2, 'missing row metadata reloads conservatively');
+  } finally {
+    globalThis.fetch = plain;
+    await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });
+  }
+});
+
+test('unread first refills the window before loading more after marking a row read', async () => {
+  const plain = globalThis.fetch;
+  const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, pageSize: useStore.getState().pageSize, scrollMode: useStore.getState().scrollMode, hoverQuickActions: useStore.getState().hoverQuickActions, hoverActionSet: useStore.getState().hoverActionSet };
+  let rows = ['a', 'b', 'c'].map((id, i) => ({ ...MESSAGE, id, message_id: `<${id}@example.invalid>`, subject: id, date: `2026-01-0${3 - i}`, is_read: false }));
+  globalThis.fetch = async (url, opts = {}) => {
+    const path = String(url);
+    if (path.includes('/mail/messages?')) {
+      const params = new URL(path, 'https://mail.example.invalid').searchParams;
+      const sorted = [...rows].sort((a, b) => Number(a.is_read) - Number(b.is_read) || b.date.localeCompare(a.date));
+      const body = { messages: sorted.slice(Number(params.get('offset') || 0), Number(params.get('offset') || 0) + Number(params.get('limit') || 50)), total: sorted.length };
+      return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => body, text: async () => '' };
+    }
+    if (path.includes('/bulk-read')) {
+      const { ids, read } = JSON.parse(opts.body);
+      rows = rows.map(row => ids.includes(row.id) ? { ...row, is_read: read } : row);
+      return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, updated: ids, changes: ids.map(id => ({ id, accountId: 'acct-1', folder: 'INBOX', is_read: read })) }), text: async () => '' };
+    }
+    return plain(url, opts);
+  };
+  try {
+    useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', starredFirst: false, unreadFirst: true } }, pageSize: 1, scrollMode: 'infinite', hoverQuickActions: true, hoverActionSet: ['markRead'] });
+    await mount({ rows, threadedView: false });
+    await React.act(async () => { applyMarkRead(useStore.getState().messages[0]); });
+    await React.act(async () => { await new Promise(r => setTimeout(r, 80)); });
+    assert.deepEqual(useStore.getState().messages.map(m => m.id), ['b']);
+    const more = [...container.querySelectorAll('button')].find(b => b.textContent === 'messageList.loadMore');
+    assert.equal(Boolean(more), true);
+    await React.act(async () => { more.click(); await new Promise(r => setTimeout(r, 30)); });
+    assert.deepEqual(useStore.getState().messages.filter(m => !m.is_read).map(m => m.id), ['b', 'c']);
+    await React.act(async () => { useStore.setState({ selectedMessageId: 'b' }); });
+    await React.act(async () => { applyMarkRead(useStore.getState().messages.find(m => m.id === 'b')); await new Promise(r => setTimeout(r, 80)); });
+    assert.deepEqual(useStore.getState().messages.map(m => m.id), ['b', 'c'], 'the bounded refill retains the open row and first page');
+    await React.act(async () => { useStore.setState({ selectedMessageId: null }); });
+    assert.deepEqual(useStore.getState().messages.map(m => m.id), ['c'], 'the retained row leaves with the reader');
+    const moreAgain = [...container.querySelectorAll('button')].find(b => b.textContent === 'messageList.loadMore');
+    await React.act(async () => { moreAgain.click(); await new Promise(r => setTimeout(r, 30)); });
+    assert.deepEqual(useStore.getState().messages.map(m => m.id), ['c', 'a'], 'paging resumes from the reconciled first page');
+
+    rows = rows.map(row => ({ ...row, is_read: false }));
+    await React.act(async () => { useStore.setState({ selectedMessageId: null }); });
+    await mount({ rows, threadedView: false });
+    await React.act(async () => { useStore.setState({ selectedMessageId: 'a' }); });
+    await React.act(async () => { applyMarkRead(useStore.getState().messages[0]); await new Promise(r => setTimeout(r, 80)); });
+    assert.equal(useStore.getState().messagesOffset, 1, 'the retained row does not advance the server offset');
+    for (let i = 0; i < 2; i++) {
+      const nextPage = [...container.querySelectorAll('button')].find(b => b.textContent === 'messageList.loadMore');
+      await React.act(async () => { nextPage.click(); await new Promise(r => setTimeout(r, 30)); });
+    }
+    assert.equal(useStore.getState().messagesOffset, 3);
+    assert.equal(useStore.getState().messages.filter(m => m.id === 'a').length, 1, 'the server copy is not duplicated');
+    await React.act(async () => { useStore.setState({ selectedMessageId: null }); });
+    assert.equal(useStore.getState().messages.filter(m => m.id === 'a').length, 1, 'the now-loaded row remains after deselection');
+  } finally {
+    globalThis.fetch = plain;
+    await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });
+  }
+});
+
+test('Gmail Inbox type sections follow read state and stay hidden in other layouts', async () => {
+  const old = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, selectedMessageId: useStore.getState().selectedMessageId, markReadBehavior: useStore.getState().markReadBehavior, pageSize: useStore.getState().pageSize, scrollMode: useStore.getState().scrollMode };
+  const unread = { ...MESSAGE, id: 'unread', message_id: '<unread@example.invalid>', subject: 'Unread row', date: '2025-01-01', is_read: false };
+  const read = { ...MESSAGE, id: 'read', message_id: '<read@example.invalid>', subject: 'Read row', date: '2026-01-01', is_read: true };
+  try {
+    useStore.setState({ layout: 'gmail', selectedMessageId: null, pageSize: 50, scrollMode: 'infinite', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', starredFirst: false, unreadFirst: true } } });
+    await mount({ rows: [read, unread], threadedView: false });
+    assert.deepEqual([...container.querySelectorAll('.gmail-list-section')].map(el => el.textContent), ['messageList.sectionUnread', 'messageList.sectionEverythingElse']);
+    assert.deepEqual([...container.querySelectorAll('[data-msgid]')].map(el => el.dataset.msgid), ['unread', 'read']);
+    await React.act(async () => { useStore.setState({ selectedMessageId: 'read' }); });
+    assert.deepEqual([...container.querySelectorAll('[data-msgid]')].map(el => el.dataset.msgid), ['unread', 'read']);
+    await React.act(async () => { useStore.setState({ layout: 'comfortable' }); await new Promise(r => setTimeout(r, 0)); });
+    assert.equal(container.querySelectorAll('.gmail-list-section').length, 0);
+    assert.equal(useStore.getState().listSort['acct-1:INBOX'].unreadFirst, true);
+  } finally { await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(old); }); }
+});
+
+test('Gmail Inbox type is saved separately and survives changing sort in another layout', async () => {
+  const old = { layout: useStore.getState().layout, listSort: useStore.getState().listSort };
+  try {
+    useStore.setState({ layout: 'gmail', listSort: {} });
+    await mount({ rows: [MESSAGE], threadedView: false });
+    const sortButton = () => [...container.querySelectorAll('button[aria-haspopup="menu"]')].find(b => /^messageList\.sort/.test(b.getAttribute('aria-label') || ''));
+    const click = async el => { assert.equal(Boolean(el), true); await React.act(async () => { el.click(); await new Promise(r => setTimeout(r, 0)); }); };
+    const item = key => [...container.querySelectorAll('[role="menu"] button')].find(b => b.textContent.trim() === key);
+    await click(sortButton());
+    await click(item('messageList.unreadFirst'));
+    assert.equal(useStore.getState().listSort['acct-1:INBOX'].unreadFirst, true);
+    await React.act(async () => { useStore.setState({ layout: 'comfortable' }); await new Promise(r => setTimeout(r, 0)); });
+    assert.equal(Boolean(item('messageList.unreadFirst')), false);
+    if (!container.querySelector('[role="menu"]')) await click(sortButton());
+    await click(item('messageList.sortSender'));
+    assert.equal(useStore.getState().listSort['acct-1:INBOX'].unreadFirst, true);
+    assert.equal(useStore.getState().listSort['acct-1:INBOX'].sort, 'from');
+  } finally { await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(old); }); }
+});
+
+test('unread refill blocks stale paging until a successful first page', async () => {
+  const plain = globalThis.fetch;
+  const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, pageSize: useStore.getState().pageSize, scrollMode: useStore.getState().scrollMode };
+  let fail = false;
+  const offsets = [];
+  const rows = ['a', 'b', 'c'].map(id => ({ ...MESSAGE, id, subject: id }));
+  globalThis.fetch = async (url, opts = {}) => {
+    const path = String(url);
+    if (path.includes('/mail/messages?')) {
+      const p = new URL(path, 'https://mail.example.invalid').searchParams;
+      const offset = Number(p.get('offset'));
+      offsets.push(offset);
+      if (fail) throw new Error('offline');
+      const body = { messages: rows.slice(offset, offset + Number(p.get('limit'))), total: rows.length };
+      return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => body, text: async () => '' };
+    }
+    return plain(url, opts);
+  };
+  try {
+    useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } }, pageSize: 1, scrollMode: 'infinite', selectedMessageId: null });
+    await mount({ rows, threadedView: false });
+    fail = true;
+    const more = [...container.querySelectorAll('button')].find(b => b.textContent === 'messageList.loadMore');
+    assert.ok(more);
+    await React.act(async () => {
+      window.dispatchEvent(new CustomEvent('mailflow:read-committed', { detail: { updated: ['a'], changes: [{ id: 'a', accountId: 'acct-1', folder: 'INBOX', is_read: true }] } }));
+      more.click();
+      await new Promise(r => setTimeout(r, 150));
+    });
+    assert.ok(container.textContent.includes('messageList.loadMoreFailed'));
+    assert.equal(offsets.includes(1), false);
+    fail = false;
+    const retry = [...container.querySelectorAll('button')].find(b => b.textContent === 'common.retry');
+    assert.ok(retry);
+    await React.act(async () => { retry.click(); await new Promise(r => setTimeout(r, 100)); });
+    assert.equal(offsets.at(-1), 0);
+  } finally {
+    globalThis.fetch = plain;
+    await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });
+  }
+});
+
+test('unread refill discards an earlier append and bounds a burst of reads', async () => {
+  const plain = globalThis.fetch;
+  const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, pageSize: useStore.getState().pageSize, scrollMode: useStore.getState().scrollMode };
+  const calls = [];
+  let release;
+  const response = messages => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ messages, total: 1200 }), text: async () => '' });
+  globalThis.fetch = async (url, opts = {}) => {
+    const path = String(url);
+    if (path.includes('/mail/messages?')) {
+      const p = new URL(path, 'https://mail.example.invalid').searchParams;
+      const offset = Number(p.get('offset'));
+      calls.push({ offset, limit: Number(p.get('limit')) });
+      if (offset) return new Promise(resolve => { release = () => resolve(response([{ ...MESSAGE, id: 'stale' }])); });
+      return response([{ ...MESSAGE, id: 'first' }]);
+    }
+    return plain(url, opts);
+  };
+  try {
+    useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } }, pageSize: 1, scrollMode: 'infinite', selectedMessageId: null });
+    await mount({ rows: [MESSAGE], threadedView: false });
+    await React.act(async () => { useStore.setState({ messagesOffset: 1200, hasMoreMessages: true }); });
+    const more = [...container.querySelectorAll('button')].find(b => b.textContent === 'messageList.loadMore');
+    await React.act(async () => { more.click(); });
+    assert.ok(release);
+    const event = () => new CustomEvent('mailflow:read-committed', { detail: { updated: ['x'], changes: [{ id: 'x', accountId: 'acct-1', folder: 'INBOX', is_read: true }] } });
+    await React.act(async () => { window.dispatchEvent(event()); window.dispatchEvent(event()); release(); await new Promise(r => setTimeout(r, 100)); });
+    assert.equal(useStore.getState().messages.some(m => m.id === 'stale'), false);
+    assert.deepEqual(calls.slice(1), [{ offset: 1200, limit: 1 }, { offset: 0, limit: 1 }]);
+  } finally {
+    globalThis.fetch = plain;
+    await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });
+  }
+});
+
+for (const action of ['click', 'detached']) {
+  test(`unread-first ${action} reads one representative and rolls its count back on failure`, async () => {
+    const plain = globalThis.fetch;
+    const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, markReadBehavior: useStore.getState().markReadBehavior, threadMessages: useStore.getState().threadMessages, messageWindows: useStore.getState().messageWindows };
+    const row = { ...MESSAGE, id: `count-${action}`, thread_id: `thread-${action}`, message_count: 2, unread_count: 2 };
+    const threadRoute = `/mail/thread?id=${row.thread_id}&folder=INBOX`;
+    const sibling = { ...MESSAGE, id: `sibling-${action}`, thread_id: row.thread_id };
+    const copy = { ...MESSAGE, id: `copy-${action}`, account_id: 'acct-2', thread_id: row.thread_id };
+    ROUTES[threadRoute] = [200, { messages: [row, sibling, copy] }];
+    let rejectRead;
+    const readIds = [];
+    globalThis.fetch = async (url, opts = {}) => {
+      if (String(url).includes('/bulk-read')) {
+        readIds.push(...JSON.parse(opts.body).ids);
+        return new Promise((resolve, reject) => { rejectRead = reject; });
+      }
+      return plain(url, opts);
+    };
+    try {
+      useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } }, markReadBehavior: 'instant', selectedMessageId: null, threadMessages: {} });
+      await mount({ rows: [row], threadedView: true, accounts: [ACCOUNT, { ...ACCOUNT, id: 'acct-2' }] });
+      CALLS = [];
+      await React.act(async () => {
+        if (action === 'click') container.querySelector(`[data-msgid="${row.id}"] [draggable]`).click();
+        else container.querySelector(`[data-msgid="${row.id}"] [draggable]`).dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      });
+      if (action === 'detached') {
+        const item = [...document.querySelectorAll('div, button')].filter(el => el.textContent === 'contextMenu.openInNewWindow').pop();
+        assert.ok(item);
+        await React.act(async () => { item.click(); });
+      }
+      assert.equal(useStore.getState().messages.find(m => m.id === row.id)?.unread_count, 1);
+      assert.ok(rejectRead);
+      assert.deepEqual(readIds, [row.id]);
+      if (action === 'click') {
+        assert.equal(CALLS.filter(c => c.path.includes('/mail/thread?')).length, 0, 'opening does not fetch siblings');
+        await React.act(async () => { container.querySelector(`[data-msgid="${row.id}"] button[aria-expanded]`).click(); });
+        assert.deepEqual(useStore.getState().threadMessages[row.thread_id].map(m => m.id), [row.id, sibling.id, copy.id]);
+      }
+      await React.act(async () => { rejectRead(new Error('offline')); await new Promise(r => setTimeout(r, 10)); });
+      await React.act(async () => { rejectRead(new Error('offline')); await new Promise(r => setTimeout(r, 10)); });
+      assert.equal(useStore.getState().messages.find(m => m.id === row.id)?.unread_count, 2);
+    } finally {
+      globalThis.fetch = plain;
+      delete ROUTES[threadRoute];
+      await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });
+    }
+  });
+}
+
+test('a queued unread refill carries refresh claims across search', async () => {
+  const plain = globalThis.fetch;
+  const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, pageSize: useStore.getState().pageSize, scrollMode: useStore.getState().scrollMode };
+  let listCalls = 0;
+  globalThis.fetch = async (url, opts = {}) => {
+    if (String(url).includes('/mail/messages?')) listCalls++;
+    return plain(url, opts);
+  };
+  try {
+    useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } }, pageSize: 1, scrollMode: 'infinite', selectedMessageId: null });
+    await mount({ rows: [MESSAGE], threadedView: false });
+    let done = false;
+    await React.act(async () => {
+      window.dispatchEvent(new CustomEvent('mailflow:read-committed', { detail: { updated: ['x'], changes: [{ id: 'x', accountId: 'acct-1', folder: 'INBOX', is_read: true }] } }));
+      window.dispatchEvent(new CustomEvent('mailflow:refresh', { detail: { claim: () => ({ done: () => { done = true; }, fail: () => {} }) } }));
+      useStore.setState({ searchQuery: 'example' });
+    });
+    assert.equal(done, false);
+    await React.act(async () => { useStore.setState({ searchQuery: '' }); });
+    await React.act(async () => { await new Promise(r => setTimeout(r, 150)); });
+    assert.equal(done, true);
+    assert.equal(listCalls, 2);
+  } finally {
+    globalThis.fetch = plain;
+    await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });
+  }
+});
+
+describe('MessageList — the shared selection owner follows the rendered Unread first order', () => {
+  const rowOf = (id, date, is_read) => ({ ...MESSAGE, id, message_id: `<${id}@example.com>`, subject: id, date, is_read });
+  const shown = () => [...container.querySelectorAll('[data-msgid]')].map(el => el.dataset.msgid);
+  async function mountReadMoved(selected) {
+    useStore.setState({ layout: 'gmail', selectedMessageId: null, markReadBehavior: 'manual', pageSize: 50, scrollMode: 'infinite', afterRemove: 'next', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } } });
+    await mount({ rows: [rowOf('ord-a', '2026-01-03', false), rowOf('ord-b', '2026-01-02', false), rowOf('ord-c', '2026-01-01', true)], threadedView: false });
+    await React.act(async () => { useStore.setState({ markReadBehavior: 'manual', selectedMessageId: selected }); });
+    await React.act(async () => useStore.getState().updateMessage('ord-a', { is_read: true }));
+    // The store keeps a, b, c; the list shows b, then a at the top of Everything else, then c.
+    assert.deepEqual(shown(), ['ord-b', 'ord-a', 'ord-c']);
+    assert.deepEqual([...container.querySelectorAll('.gmail-list-section, [data-msgid]')].map(el => el.dataset.msgid || el.textContent), ['messageList.sectionUnread', 'ord-b', 'messageList.sectionEverythingElse', 'ord-a', 'ord-c']);
+  }
+  const old = () => { const st = useStore.getState(); return { layout: st.layout, listSort: st.listSort, selectedMessageId: st.selectedMessageId, markReadBehavior: st.markReadBehavior, pageSize: st.pageSize, scrollMode: st.scrollMode, afterRemove: st.afterRemove }; };
+  let saved;
+  beforeEach(() => { saved = old(); });
+  const cleanup = async () => { await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(saved); }); };
+
+  test('selection follows moved rows for removal, swipe, and keyboard', async () => {
+    try {
+      await mountReadMoved('ord-a');
+      await React.act(async () => { shortcutBus.emit('nextMessage'); });
+      assert.equal(useStore.getState().selectedMessageId, 'ord-b');
+      await mountReadMoved('ord-b');
+      assert.equal(adjacentRow('next')?.id, 'ord-a');
+      assert.equal(adjacentRow('prev'), null);
+      await React.act(async () => { advanceSelectionAfterRemoval('ord-b'); });
+      assert.equal(useStore.getState().selectedMessageId, 'ord-a');
+    } finally { await cleanup(); }
+  });
+});
+
+test('a failed paginated read refresh warns, then retries the current page and succeeds', async () => {
+  const plain = globalThis.fetch;
+  const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, pageSize: useStore.getState().pageSize, scrollMode: useStore.getState().scrollMode };
+  let fail = false;
+  const offsets = [];
+  const rows = ['pg-x', 'pg-y', 'pg-z', 'pg-u', 'pg-v'].map(id => ({ ...MESSAGE, id, message_id: `<${id}@example.com>`, subject: id }));
+  globalThis.fetch = async (url, opts = {}) => {
+    const path = String(url);
+    if (!path.includes('/mail/messages?')) return plain(url, opts);
+    const p = new URL(path, 'https://mail.example.invalid').searchParams;
+    const offset = Number(p.get('offset'));
+    offsets.push(offset);
+    if (fail) throw new Error('offline');
+    const body = { messages: rows.slice(offset, offset + Number(p.get('limit'))), total: rows.length };
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => body, text: async () => '' };
+  };
+  const readCommitted = () => window.dispatchEvent(new CustomEvent('mailflow:read-committed', { detail: { updated: ['pg-x'], changes: [{ id: 'pg-x', accountId: 'acct-1', folder: 'INBOX', is_read: true }] } }));
+  try {
+    useStore.setState({ layout: 'gmail', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } }, pageSize: 2, scrollMode: 'paginated', selectedMessageId: null });
+    await mount({ rows, threadedView: false });
+    const next = [...container.querySelectorAll('button')].find(b => b.textContent.includes('messageList.nextPage'));
+    await React.act(async () => { next.click(); await new Promise(r => setTimeout(r, 50)); });
+    assert.equal(offsets.at(-1), 2, 'page 2 is on screen');
+    fail = true;
+    await React.act(async () => { readCommitted(); await new Promise(r => setTimeout(r, 100)); });
+    assert.ok(container.querySelector('[role="alert"]'), 'the failed reload says so');
+    const pager = () => [...container.querySelectorAll('button')].filter(b => /messageList\.(prev|next)Page/.test(b.textContent));
+    assert.deepEqual(pager().map(b => b.disabled), [true, true], 'Prev and Next wait for the retry');
+    assert.ok(container.textContent.includes('messageList.pageOf'), 'the page number stays');
+    fail = false;
+    const retry = [...container.querySelectorAll('button')].find(b => b.textContent === 'common.retry');
+    assert.ok(retry, 'and offers a retry');
+    await React.act(async () => { retry.click(); await new Promise(r => setTimeout(r, 100)); });
+    assert.equal(offsets.at(-1), 2, 'the retry asks for the same numbered page');
+    assert.equal(container.querySelector('[role="alert"]'), null, 'and the warning clears once it lands');
+    assert.deepEqual(pager().map(b => b.disabled), [false, false], 'Prev and Next work again');
+    await React.act(async () => { pager()[0].click(); await new Promise(r => setTimeout(r, 50)); });
+    assert.equal(offsets.at(-1), 0, 'Prev goes to page 1');
+  } finally {
+    globalThis.fetch = plain;
+    await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); });
+  }
+});
+
+test('unread first range follows the selected row after it moves', async () => {
+  const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort };
+  const rows = ['range-a', 'range-b', 'range-c', 'range-d'].map((id, i) => ({ ...MESSAGE, id, message_id: `<${id}@example.com>`, subject: id, date: `2026-01-0${4-i}`, is_read: false }));
+  try {
+    useStore.setState({ layout: 'gmail', selectedMessageId: null, listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } } });
+    await mount({ rows, threadedView: false });
+    const checkbox = id => container.querySelector(`[data-msgid="${id}"] .gmail-row-controls input`);
+    assert.deepEqual([...container.querySelectorAll('[data-msgid]')].map(el => el.getAttribute('data-msgid')), ['range-a', 'range-b', 'range-c', 'range-d']);
+    await React.act(async () => { checkbox('range-b').click(); });
+    assert.deepEqual(rows.filter(m => checkbox(m.id).checked).map(m => m.id), ['range-b']);
+    await React.act(async () => { useStore.getState().updateMessage('range-b', { is_read: true }); });
+    assert.deepEqual([...container.querySelectorAll('[data-msgid]')].map(el => el.getAttribute('data-msgid')), ['range-a', 'range-c', 'range-d', 'range-b']);
+    await React.act(async () => { checkbox('range-c').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, shiftKey: true })); });
+    assert.deepEqual(rows.filter(m => checkbox(m.id).checked).map(m => m.id), ['range-b', 'range-c', 'range-d']);
+  } finally { await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); }); }
+});
+
+for (const scrollMode of ['infinite', 'paginated']) {
+  test(`empty ${scrollMode} unread refill offers retry`, async () => {
+    const plain = globalThis.fetch;
+    const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, scrollMode: useStore.getState().scrollMode };
+    let fail = false;
+    globalThis.fetch = async (url, opts) => { if (fail && String(url).includes('/mail/messages?')) throw new Error('offline'); return plain(url, opts); };
+    try {
+      useStore.setState({ layout: 'gmail', selectedMessageId: null, scrollMode, listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } } });
+      await mount({ rows: [], threadedView: false });
+      fail = true;
+      await React.act(async () => { window.dispatchEvent(new CustomEvent('mailflow:read-committed')); await new Promise(r => setTimeout(r, 150)); });
+      assert.ok([...container.querySelectorAll('button')].find(b => b.textContent === 'common.retry'));
+    } finally { globalThis.fetch = plain; await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); }); }
+  });
+}
+
+test('local removal during unread refill retries without settling newer claims early', async () => {
+  const plain = globalThis.fetch;
+  const before = { layout: useStore.getState().layout, listSort: useStore.getState().listSort, pageSize: useStore.getState().pageSize, scrollMode: useStore.getState().scrollMode, notifications: useStore.getState().notifications };
+  const rows = ['a', 'b'].map(id => ({ ...MESSAGE, id, message_id: `<${id}@example.com>`, subject: id }));
+  const pending = [];
+  let hold = false;
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).includes('/mail/messages?') && hold) return new Promise(resolve => pending.push(resolve));
+    return plain(url, opts);
+  };
+  const response = () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ messages: [rows[1]], total: 2 }), text: async () => '' });
+  try {
+    useStore.setState({ layout: 'gmail', selectedMessageId: null, pageSize: 1, scrollMode: 'infinite', listSort: { 'acct-1:INBOX': { sort: 'date', dir: 'desc', unreadFirst: true } } });
+    await mount({ rows, threadedView: false });
+    hold = true;
+    await React.act(async () => { window.dispatchEvent(new CustomEvent('mailflow:read-committed')); await new Promise(r => setTimeout(r, 100)); });
+    assert.equal(pending.length, 1);
+    await React.act(async () => { useStore.getState().setSelectedMessage('a'); });
+    await React.act(async () => { shortcutBus.emit('archive'); await new Promise(r => setTimeout(r, 100)); });
+    assert.ok(pending.length >= 2, 'removal starts a replacement refill');
+    let settled = false;
+    await React.act(async () => { window.dispatchEvent(new CustomEvent('mailflow:refresh', { detail: { claim: () => ({ done: () => { settled = true; }, fail: () => { settled = true; } }) } })); await new Promise(r => setTimeout(r, 100)); });
+    assert.ok(pending.length >= 2);
+    await React.act(async () => { pending[0](response()); await new Promise(r => setTimeout(r, 20)); });
+    assert.equal(settled, false);
+    await React.act(async () => { pending.at(-1)(response()); await new Promise(r => setTimeout(r, 30)); });
+    assert.equal(settled, true);
+    const more = [...container.querySelectorAll('button')].find(b => b.textContent === 'messageList.loadMore');
+    assert.ok(more);
+  } finally { globalThis.fetch = plain; await React.act(async () => { if (root) { root.unmount(); root = null; } useStore.setState(before); }); }
 });

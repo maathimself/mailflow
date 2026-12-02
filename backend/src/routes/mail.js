@@ -1,3 +1,5 @@
+import { provenanceHolds } from '../services/senderBimi.js';
+import { readCachedBimiLogo, domainOf } from '../services/senderBimi.js';
 import { notifyMessageRowsDeleted } from '../services/messageRowsDeleted.js';
 import { STATUS_STALE_MS } from '../services/folderStatus.js';
 import { Router } from 'express';
@@ -28,7 +30,7 @@ import { safeFetch } from '../services/safeFetch.js';
 import { safeFilename, attachmentDisposition, truncateFilename } from '../utils/contentDisposition.js';
 import { tokenize, extractFlagFeatures } from '../services/spamTokenizer.js';
 import { updateIncrementalForUser } from '../services/spamModelStore.js';
-import { findOwnedAccount, findOwnedMessage, findOwnedMessages, SIBLING_COUNT } from '../services/ownership.js';
+import { findOwnedAccount, findOwnedMessage, findOwnedMessages, SIBLING_COUNT, BIMI_HINT } from '../services/ownership.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -96,7 +98,7 @@ const RELOCATE_COPY_COLS = [
   'spam_analyzed_at', 'spam_details', 'spam_user_override', 'category', 'list_unsubscribe',
   'list_unsubscribe_post', 'unsubscribed_at', 'delivery_addresses', 'plugin_annotations',
   'sender_name', 'sender_email', 'forwarded_from_name', 'forwarded_from_email', 'forwarded_via',
-  'bcc_addresses',
+  'bcc_addresses', 'bimi_domain', 'bimi_authserv_id',
 ];
 // INSERT target list and the matching SELECT projection. account_id + the carried columns come
 // from the deleted row; uid is the UIDPLUS-mapped new uid; folder is the destination ($4).
@@ -183,11 +185,29 @@ function notifyMailMutation(rows, userId) {
 
 // Get messages (unified or per-account/folder)
 router.get('/messages', async (req, res) => {
-  const { accountId, folder = 'INBOX', limit = 50, offset = 0, unreadOnly, threaded, category, sort, dir, starredFirst } = req.query;
+  const { accountId, folder = 'INBOX', limit = 50, offset = 0, unreadOnly, threaded, category, sort, dir, starredFirst, unreadFirst, starred } = req.query;
+
+  let targets;
+  if (req.query.targets !== undefined) {
+    if (typeof req.query.targets !== 'string') return res.status(400).json({ error: 'Invalid targets' });
+    try { targets = JSON.parse(req.query.targets); } catch { return res.status(400).json({ error: 'Invalid targets' }); }
+    if (!Array.isArray(targets) || targets.some(pair => !Array.isArray(pair) || pair.length !== 2
+      || !areValidUUIDs([pair[0]]) || !isValidFolderName(pair[1]))
+      || new Set(targets.map(pair => pair[0].toLowerCase())).size !== targets.length) {
+      return res.status(400).json({ error: 'Invalid targets' });
+    }
+    targets = targets.map(([id, path]) => [id.toLowerCase(), path]);
+  }
+  if ((starred !== undefined && starred !== 'true' && starred !== 'false') || (targets !== undefined && starred === 'true')) {
+    return res.status(400).json({ error: 'Invalid aggregate scope' });
+  }
+  if ((targets !== undefined || starred === 'true') && accountId !== undefined
+    && (typeof accountId !== 'string' || !UUID_RE.test(accountId))) return res.status(400).json({ error: 'Invalid account id' });
 
   if (!isValidFolderName(folder)) return res.status(400).json({ error: 'Invalid folder name' });
   if (sort !== undefined && !LIST_SORTS.includes(sort)) return res.status(400).json({ error: 'Invalid sort' });
   if (dir !== undefined && !LIST_SORT_DIRS.includes(dir)) return res.status(400).json({ error: 'Invalid sort direction' });
+  if (unreadFirst !== undefined && unreadFirst !== 'true' && unreadFirst !== 'false') return res.status(400).json({ error: 'Invalid unreadFirst' });
 
   // Validate category param — only allow known values to prevent SQL injection via the
   // WHERE clause in listMessages (even though it uses parameterised queries, belt-and-suspenders).
@@ -206,6 +226,9 @@ router.get('/messages', async (req, res) => {
     sort,
     dir,
     starredFirst,
+    unreadFirst,
+    targets,
+    starred,
   });
 
   if (resolvedAccountId && messages.length) {
@@ -238,7 +261,7 @@ router.get('/messages/:id', async (req, res) => {
              m.list_unsubscribe, m.list_unsubscribe_post, m.unsubscribed_at, m.delivery_addresses,
              m.spam_verdict, m.spam_user_override, m.spam_score_ml,
              a.name AS account_name, a.email_address AS account_email,
-             a.color AS account_color`,
+             a.color AS account_color, ${BIMI_HINT}`,
       live: true,
     });
     if (!message) return res.status(404).json({ error: 'Message not found' });
@@ -272,7 +295,7 @@ router.get('/resolve-message', async (req, res) => {
              m.list_unsubscribe, m.list_unsubscribe_post, m.unsubscribed_at, m.delivery_addresses,
              m.spam_verdict, m.spam_user_override, m.spam_score_ml,
              a.name AS account_name, a.email_address AS account_email,
-             a.color AS account_color`;
+             a.color AS account_color, ${BIMI_HINT}`;
   try {
     // Durable match on the stable Message-ID header. When the same email exists in more
     // than one folder (e.g. INBOX + Archive), prefer the INBOX copy, then the most recent.
@@ -342,7 +365,7 @@ async function getThread(req, res, threadId) {
     // Show all non-deleted messages in the thread regardless of folder. This includes
     // Sent replies (which have distinct message_ids) alongside received messages.
     // DISTINCT ON deduplicates the same message appearing in multiple folders (e.g. Gmail's
-    // All Mail), preferring the INBOX copy.
+    // All Mail), preferring the INBOX copy unless an aggregate reader names its row's copy.
     //
     // The key is scoped to the account. One email delivered to two connected accounts is two
     // separate mailbox items sharing a Message-ID, and a bare message_id key dropped one of
@@ -356,6 +379,7 @@ async function getThread(req, res, threadId) {
         SELECT DISTINCT ON (m.account_id, m.message_id)
                m.id, m.uid, m.folder, m.message_id, m.thread_id, m.subject,
                m.from_name, m.from_email, m.to_addresses, m.cc_addresses,
+               ${BIMI_HINT},
                m.reply_to, m.in_reply_to, m.thread_references,
                m.date, m.snippet, m.is_read, m.is_starred,
                m.has_attachments, m.account_id, m.category,
@@ -372,13 +396,15 @@ async function getThread(req, res, threadId) {
           AND m.thread_key = $2
         ORDER BY m.account_id,
                  m.message_id,
+                 CASE WHEN m.account_id::text = $3 AND m.folder = $4 THEN 0 ELSE 1 END,
                  CASE WHEN m.folder = 'INBOX' THEN 0 ELSE 1 END,
                  m.date ASC
       )
       -- account_id, id break the tie: two accounts' copies of one email carry the same Date,
       -- so date alone would order them arbitrarily between requests.
       SELECT * FROM deduped ORDER BY date ASC, account_id, id
-    `, [accountIds, threadId]);
+    `, [accountIds, threadId, typeof req.query.preferAccount === 'string' ? req.query.preferAccount : '',
+      typeof req.query.preferFolder === 'string' ? req.query.preferFolder : '']);
 
     res.json({ messages: result.rows });
   } catch (err) {
@@ -982,6 +1008,27 @@ function imageRefsFor(key, stored) {
   return refs;
 }
 
+export function createBimiHandler({ queryFn = query, findMessage = findOwnedMessage, readLogo = readCachedBimiLogo } = {}) {
+  return async (req, res) => {
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cross-Origin-Resource-Policy': 'same-origin', 'Referrer-Policy': 'no-referrer' });
+    if (!UUID_RE.test(req.params.id)) return res.status(404).end();
+    const userId = req.session.userId;
+    const prefs = await queryFn('SELECT preferences FROM users WHERE id = $1', [userId]);
+    if (prefs.rows[0]?.preferences?.senderFavicons !== true) return res.status(404).end();
+    const message = await findMessage(userId, req.params.id, {
+      columns: 'm.from_email, m.bimi_domain, m.bimi_authserv_id, a.trusted_authserv_id', live: true,
+    });
+    if (!provenanceHolds(message) ||
+        !message?.bimi_domain || domainOf(message.from_email) !== message.bimi_domain) return res.status(404).end();
+    const logo = await readLogo(message.bimi_domain);
+    if (logo.kind !== 'image') return res.status(404).end();
+    return res.set({ 'Content-Type': 'image/png', 'Content-Length': String(logo.bytes.length) }).send(logo.bytes);
+  };
+}
+router.get('/messages/:id/bimi', createBimiHandler());
+
 router.get('/messages/:id/image', async (req, res) => {
   const { id } = req.params;
   const raw = typeof req.query.u === 'string' ? req.query.u : '';
@@ -1502,7 +1549,8 @@ router.post('/messages/bulk-read', async (req, res) => {
     const gtdUpdatedIds = toUpdate.filter(m => gtdAccts.has(m.account_id)).map(m => m.id);
     const siblings = gtdUpdatedIds.length ? await fanOutBulkReadToSiblings(gtdUpdatedIds, read) || [] : [];
     // Reflect the bulk read/unread change on the user's other sessions in place (no full refetch).
-    imapManager.broadcast({ type: 'message_flags', changes: toUpdate.map(m => ({ id: m.id, is_read: read })) }, req.session.userId);
+    const changes = [...toUpdate, ...siblings].map(m => ({ id: m.id, accountId: m.account_id, folder: m.folder, is_read: read }));
+    imapManager.broadcast({ type: 'message_flags', changes }, req.session.userId);
 
     // IMAP flag updates — group by account to fetch each account row once.
     const byAccount = {};
@@ -1541,7 +1589,7 @@ router.post('/messages/bulk-read', async (req, res) => {
     // Refresh GTD section data for any updated thread that carries a GTD label.
     notifyMailMutation(toUpdate, req.session.userId);
 
-    res.json({ ok: true, updated: toUpdate.map(m => m.id) });
+    res.json({ ok: true, updated: toUpdate.map(m => m.id), changes });
   } catch (err) {
     console.error('bulk-read error:', err);
     res.status(500).json({ error: 'Failed to update messages' });

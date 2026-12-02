@@ -32,7 +32,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('all-accounts Snoozed v
         reply_to jsonb, snippet text, is_read boolean DEFAULT false, is_starred boolean DEFAULT false,
         has_attachments boolean DEFAULT false, category text, list_unsubscribe text,
         list_unsubscribe_post text, delivery_addresses jsonb, spam_verdict text,
-        spam_user_override text, spam_score_ml real, flags jsonb, unsubscribed_at timestamptz);
+        spam_user_override text, spam_score_ml real, flags jsonb, unsubscribed_at timestamptz, bimi_domain text, bimi_authserv_id text);
       CREATE TEMP TABLE contacts (id uuid, user_id text, primary_email text, photo_data text);
       CREATE TEMP TABLE snoozed_messages (account_id uuid, message_id_header text,
         original_folder text, snoozed_folder text, snooze_until timestamptz)`);
@@ -100,6 +100,17 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('all-accounts Snoozed v
     const { messages, total } = await listMessages({ userId: 'owner', folder: 'Snoozed', unreadOnly: 'true' });
 
     expect(messages.map(m => m.message_id)).toEqual(['<s1@x>', '<p1@x>']);
+    expect(total).toBe(2);
+  });
+
+  it('lists only the selected account\'s snoozes at their recorded namespaced path', async () => {
+    const { messages, total } = await listMessages({ userId: 'owner', accountId: prefixed, folder: 'Snoozed' });
+
+    // Not the other account's snoozes, nor the mail filed in INBOX.Snoozed by hand (<filed@x>).
+    expect(messages.map(m => [m.message_id, m.folder, m.snoozed_folder])).toEqual([
+      ['<s1@x>', 'INBOX.Snoozed', 'INBOX.Snoozed'],
+      ['<s2@x>', 'INBOX.Snoozed', 'INBOX.Snoozed'],
+    ]);
     expect(total).toBe(2);
   });
 });

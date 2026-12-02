@@ -172,7 +172,24 @@
     "scheduledAttention": "Vyžaduje pozornost: {{n}}",
     "favorites": "Oblíbené",
     "reorderFolder": "Přetažením změníte pořadí složky",
-    "draftsTotal": "Koncepty: {{n}}"
+    "draftsTotal": "Koncepty: {{n}}",
+    "gmail": {
+      "folders": "Složky pošty",
+      "starred": "S hvězdičkou",
+      "categories": "Kategorie",
+      "more": "Více",
+      "less": "Méně",
+      "labels": "Štítky",
+      "createLabel": "Vytvořit nový štítek",
+      "createLabelIn": "Vytvořit štítek v účtu",
+      "labelName": "Název štítku",
+      "labelOptions": "Možnosti pro {{name}}",
+      "expandLabel": "Rozbalit {{name}}",
+      "collapseLabel": "Sbalit {{name}}",
+      "account": "Účet",
+      "allAccounts": "Všechny účty",
+      "draftsTitle": "Uložené koncepty"
+    }
   },
   "scheduled": {
     "refresh": "Obnovit",
@@ -304,6 +321,11 @@
     "serverReply": "Odpověď serveru: {{detail}}"
   },
   "messageList": {
+    "inboxType": "Typ doručené pošty",
+    "inboxDefault": "Výchozí",
+    "unreadFirst": "Nejdříve nepřečtené",
+    "sectionUnread": "Nepřečtené",
+    "sectionEverythingElse": "Vše ostatní",
     "replyDraftChanged": "Koncept odpovědi se změnil. Zkuste jej znovu otevřít.",
     "replyDraftKeepCurrent": "Před otevřením tohoto konceptu uložte aktuální zprávu a vyřešte její přílohy.",
     "replyDraftUnavailable": "Tento koncept odpovědi již není dostupný.",
@@ -444,6 +466,10 @@
     "changeLayout": "Změnit rozvržení",
     "layout": "Rozložení",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Doručená pošta a čtení přes celou šířku ve stylu Gmailu"
+      },
       "focused": {
         "label": "Soustředěné",
         "description": "Minimální panel se seznamem, maximum prostoru pro čtení"
@@ -492,6 +518,14 @@
     "emptyCategoryNone": "Doručená pošta je prázdná."
   },
   "message": {
+    "olderMessages_one": "{{count}} starší zpráva",
+    "olderMessages_few": "{{count}} starší zprávy",
+    "olderMessages_many": "{{count}} starší zprávy",
+    "olderMessages_other": "{{count}} starších zpráv",
+    "expandAll": "Rozbalit vše",
+    "collapseAll": "Sbalit vše",
+    "showTrimmed": "Zobrazit zkrácený obsah",
+    "hideTrimmed": "Skrýt zkrácený obsah",
     "find": {
       "title": "Hledat",
       "close": "Zavřít hledání",
@@ -1448,7 +1482,7 @@
       "antispamEnabledDesc": "Příchozí zprávy se klasifikují automaticky; spam s vysokou jistotou se přesune do složky Junk.",
       "trustedAuthservLabel": "Důvěryhodné ID Authentication-Results",
       "trustedAuthservPlaceholder": "mx.example.com",
-      "trustedAuthservDesc": "Důvěryhodné jsou pouze hlavičky Authentication-Results zapsané tímto ID. Ponechte prázdné pro ignorování všech — nedůvěryhodná hlavička může tvrdit jakýkoli výsledek, včetně pass.",
+      "trustedAuthservDesc": "Důvěryhodné jsou pouze hlavičky Authentication-Results zapsané tímto ID. Ponechte prázdné pro ignorování všech — nedůvěryhodná hlavička může tvrdit jakýkoli výsledek, včetně pass. Nastavte jej jen tehdy, pokud tento server odstraňuje nebo nahrazuje hlavičky Authentication-Results, které příchozí pošta už obsahuje. Loga odesílatelů (BIMI) vycházejí z výsledku DMARC tohoto serveru pro doménu odesílatele a z loga, které doména zveřejňuje; certifikáty značek se neověřují.",
       "trustedAuthservDetected": "Viděno ve vašich nedávných zprávách (kliknutím použijete):",
       "trustedAuthservDetectedNone": "Zatím žádná data — zprávy se kontrolují, jakmile je pro tento účet zapnutý antispam.",
       "trustedAuthservWarn": "Důvěřujte pouze ID, které znáte jako přijímající server vašeho poskytovatele.",
@@ -1673,7 +1707,7 @@
       "autosaveDraftsDesc": "Při psaní ukládat zprávu do konceptů při každé pauze a při přepnutí jinam. Když je vypnuto, zpráva se uloží jen tlačítkem „Uložit koncept“ nebo při zahájení jiné zprávy. Prohlížeč se před zavřením stránky s neuloženým textem zeptá, ale v telefonu nebo v aplikaci MailFlow se neuložená zpráva může ztratit.",
       "title": "Seznam zpráv",
       "senderFavicons": "Ikony webů odesílatelů",
-      "senderFaviconsDesc": "Zobrazovat ikony webů u odesílatelů bez fotografie kontaktu. Službě Twenty Icons se odesílá pouze doména odesílatele, nikdy celá e-mailová adresa.",
+      "senderFaviconsDesc": "Zobrazovat ikony webů u odesílatelů bez fotografie kontaktu. Službě Twenty Icons se odesílá pouze doména odesílatele, nikdy celá e-mailová adresa. U pošty, jejíž doména odesílatele projde kontrolou DMARC, server MailFlow navíc na pozadí vyhledá záznam BIMI domény a stáhne logo z adresy URL, kterou doména zveřejňuje.",
       "senderFaviconsSaveError": "Nastavení ikon odesílatelů se nepodařilo uložit.",
       "scrollingMode": "Režim posouvání",
       "infiniteScroll": "Nekonečné posouvání",

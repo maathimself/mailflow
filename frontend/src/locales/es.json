@@ -288,6 +288,12 @@
     "smtpAuthDisabled": "Microsoft ha desactivado el envío desde aplicaciones de correo (SMTP) en esta cuenta. Puedes seguir enviando desde Outlook en la web. Si es una cuenta profesional o educativa, tu administrador puede volver a activarlo."
   },
   "message": {
+    "olderMessages_one": "{{count}} mensaje anterior",
+    "olderMessages_other": "{{count}} mensajes anteriores",
+    "expandAll": "Mostrar todo",
+    "collapseAll": "Contraer todo",
+    "showTrimmed": "Mostrar contenido recortado",
+    "hideTrimmed": "Ocultar contenido recortado",
     "find": {
       "title": "Buscar",
       "close": "Cerrar búsqueda",
@@ -430,6 +436,11 @@
     }
   },
   "messageList": {
+    "inboxType": "Tipo de bandeja de entrada",
+    "inboxDefault": "Predeterminado",
+    "unreadFirst": "No leídos primero",
+    "sectionUnread": "No leídos",
+    "sectionEverythingElse": "Todo lo demás",
     "replyDraftChanged": "El borrador de respuesta ha cambiado. Intenta abrirlo de nuevo.",
     "replyDraftKeepCurrent": "Guarda el mensaje actual y resuelve sus adjuntos antes de abrir este borrador.",
     "replyDraftUnavailable": "Este borrador de respuesta ya no está disponible.",
@@ -558,6 +569,10 @@
     "changeLayout": "Cambiar diseño",
     "layout": "Diseño",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Bandeja de entrada y lectura a ancho completo al estilo de Gmail"
+      },
       "focused": {
         "label": "Enfocado",
         "description": "Panel de lista mínimo, área de lectura máxima"
@@ -670,7 +685,24 @@
     "scheduledAttention": "Requieren atención: {{n}}",
     "favorites": "Favoritos",
     "reorderFolder": "Arrastra para reordenar la carpeta",
-    "draftsTotal": "Borradores: {{n}}"
+    "draftsTotal": "Borradores: {{n}}",
+    "gmail": {
+      "folders": "Carpetas de correo",
+      "starred": "Destacados",
+      "categories": "Categorías",
+      "more": "Más",
+      "less": "Menos",
+      "labels": "Etiquetas",
+      "createLabel": "Crear etiqueta",
+      "createLabelIn": "Crear la etiqueta en",
+      "labelName": "Nombre de la etiqueta",
+      "labelOptions": "Opciones de {{name}}",
+      "expandLabel": "Expandir {{name}}",
+      "collapseLabel": "Contraer {{name}}",
+      "account": "Cuenta",
+      "allAccounts": "Todas las cuentas",
+      "draftsTitle": "Borradores guardados"
+    }
   },
   "scheduled": {
     "refresh": "Actualizar",
@@ -1254,7 +1286,7 @@
       "antispamEnabledDesc": "Los mensajes entrantes se clasifican automáticamente; el spam de alta confianza se mueve a la carpeta Junk.",
       "trustedAuthservLabel": "ID Authentication-Results de confianza",
       "trustedAuthservPlaceholder": "mx.example.com",
-      "trustedAuthservDesc": "Solo se consideran fiables las cabeceras Authentication-Results escritas por este ID. Déjalo vacío para ignorarlas todas: una cabecera no fiable puede declarar cualquier resultado, incluso un pass.",
+      "trustedAuthservDesc": "Solo se consideran fiables las cabeceras Authentication-Results escritas por este ID. Déjalo vacío para ignorarlas todas: una cabecera no fiable puede declarar cualquier resultado, incluso un pass. Configúralo solo si ese servidor elimina o reemplaza las cabeceras Authentication-Results que ya traiga el correo entrante. Los logotipos de remitente (BIMI) reflejan el resultado DMARC de este servidor para el dominio del remitente y el logotipo que publica ese dominio; no se verifican certificados de marca.",
       "trustedAuthservDetected": "Vistos en tus mensajes recientes (clic para usar):",
       "trustedAuthservDetectedNone": "Aún no hay datos: los mensajes se analizan cuando el antispam está activo en esta cuenta.",
       "trustedAuthservWarn": "Confía solo en un ID que reconozcas como servidor receptor de tu proveedor.",
@@ -1337,7 +1369,7 @@
       "autosaveDraftsDesc": "Guarda el mensaje en Borradores mientras se escribe, en cada pausa y al cambiar a otra cosa. Si está desactivado, un mensaje solo se guarda con «Guardar borrador» o al empezar otro mensaje. Un navegador pregunta antes de cerrar una página con texto sin guardar, pero en un teléfono o en la app de MailFlow un mensaje sin guardar puede perderse.",
       "title": "Lista de mensajes",
       "senderFavicons": "Favicons de remitentes",
-      "senderFaviconsDesc": "Mostrar iconos de sitios web para los remitentes sin foto de contacto. Solo se envía a Twenty Icons el dominio del remitente, nunca su dirección de correo completa.",
+      "senderFaviconsDesc": "Mostrar iconos de sitios web para los remitentes sin foto de contacto. Solo se envía a Twenty Icons el dominio del remitente, nunca su dirección de correo completa. Para el correo cuyo dominio remitente supera DMARC, el servidor de MailFlow también consulta en segundo plano el registro BIMI del dominio y descarga el logotipo desde la URL que publica.",
       "senderFaviconsSaveError": "No se pudo guardar el ajuste de favicons de remitentes.",
       "scrollingMode": "Modo de desplazamiento",
       "infiniteScroll": "Desplazamiento infinito",

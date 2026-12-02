@@ -288,6 +288,12 @@
     "smtpAuthDisabled": "Microsoft 已为此账户关闭从邮件应用（SMTP）发送。你仍可以在网页版 Outlook 中发送。如果是工作或学校账户，管理员可以重新开启。"
   },
   "message": {
+    "olderMessages_one": "{{count}} 封较早的邮件",
+    "olderMessages_other": "{{count}} 封较早的邮件",
+    "expandAll": "全部展开",
+    "collapseAll": "全部收起",
+    "showTrimmed": "显示被截断的内容",
+    "hideTrimmed": "隐藏被截断的内容",
     "find": {
       "title": "搜索",
       "close": "关闭搜索",
@@ -430,6 +436,11 @@
     }
   },
   "messageList": {
+    "inboxType": "收件箱类型",
+    "inboxDefault": "默认",
+    "unreadFirst": "未读邮件优先",
+    "sectionUnread": "未读",
+    "sectionEverythingElse": "其他邮件",
     "replyDraftChanged": "回复草稿已更改。请尝试重新打开。",
     "replyDraftKeepCurrent": "打开此草稿前，请保存当前邮件并处理其附件。",
     "replyDraftUnavailable": "此回复草稿已不可用。",
@@ -558,6 +569,10 @@
     "changeLayout": "更改布局",
     "layout": "布局",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Gmail 风格的全宽收件箱与阅读视图"
+      },
       "focused": {
         "label": "专注",
         "description": "列表面板最小，阅读区域最大"
@@ -670,7 +685,24 @@
     "scheduledAttention": "需要处理：{{n}}",
     "favorites": "收藏夹",
     "reorderFolder": "拖动以调整文件夹顺序",
-    "draftsTotal": "草稿：{{n}}"
+    "draftsTotal": "草稿：{{n}}",
+    "gmail": {
+      "folders": "邮件文件夹",
+      "starred": "已加星标",
+      "categories": "类别",
+      "more": "更多",
+      "less": "收起",
+      "labels": "标签",
+      "createLabel": "新建标签",
+      "createLabelIn": "在此账户中创建标签",
+      "labelName": "标签名称",
+      "labelOptions": "{{name}} 的选项",
+      "expandLabel": "展开 {{name}}",
+      "collapseLabel": "收起 {{name}}",
+      "account": "账户",
+      "allAccounts": "所有账户",
+      "draftsTitle": "已保存的草稿"
+    }
   },
   "scheduled": {
     "refresh": "刷新",
@@ -1254,7 +1286,7 @@
       "antispamEnabledDesc": "自动分类新邮件；高置信度的垃圾邮件将移至 Junk 文件夹。",
       "trustedAuthservLabel": "受信任的 Authentication-Results ID",
       "trustedAuthservPlaceholder": "mx.example.com",
-      "trustedAuthservDesc": "仅信任由该 ID 写入的 Authentication-Results 头。留空表示全部忽略——不可信的头可以声称任何结果，包括 pass。",
+      "trustedAuthservDesc": "仅信任由该 ID 写入的 Authentication-Results 头。留空表示全部忽略——不可信的头可以声称任何结果，包括 pass。仅当该服务器会删除或替换入站邮件中已有的 Authentication-Results 头时才设置。发件人徽标（BIMI）反映该服务器对发件人域的 DMARC 结果以及该域发布的徽标；不验证商标证书。",
       "trustedAuthservDetected": "在您最近的邮件中出现过（点击使用）：",
       "trustedAuthservDetectedNone": "暂无数据——为该账户启用反垃圾邮件后才会分析邮件。",
       "trustedAuthservWarn": "只信任您确认为邮件服务商接收服务器的 ID。",
@@ -1337,7 +1369,7 @@
       "autosaveDraftsDesc": "撰写时，在每次停顿和切换到其他内容时将邮件保存到草稿。关闭后，只有点击“保存草稿”或开始撰写另一封邮件时才会保存。浏览器会在关闭含有未保存文字的页面前询问，但在手机或 MailFlow 应用中，未保存的邮件可能会丢失。",
       "title": "邮件列表",
       "senderFavicons": "发件人网站图标",
-      "senderFaviconsDesc": "为没有联系人照片的发件人显示网站图标。只会将发件人的域名发送到 Twenty Icons，绝不会发送完整的电子邮件地址。",
+      "senderFaviconsDesc": "为没有联系人照片的发件人显示网站图标。只会将发件人的域名发送到 Twenty Icons，绝不会发送完整的电子邮件地址。对于发件人域名通过 DMARC 验证的邮件，MailFlow 服务器还会在后台查询该域名的 BIMI 记录，并从其发布的 URL 获取徽标。",
       "senderFaviconsSaveError": "无法保存发件人网站图标设置。",
       "scrollingMode": "滚动模式",
       "infiniteScroll": "无限滚动",

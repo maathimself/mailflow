@@ -763,3 +763,13 @@ body, #root {
   opacity: 1;
   font-style: italic;
 }
+
+/* Opt-in desktop list presentation. The native controls and row handlers stay in place. */
+.mail-inline-rows .mail-row-content,
+.mail-inline-rows .mail-gtd-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mail-inline-rows .mail-row-heading,
+.mail-inline-rows .mail-gtd-heading { display: contents !important; }
+.mail-inline-rows .mail-row-sender { flex: 0 1 192px !important; min-width: 0; }
+.mail-inline-rows .mail-row-subject { flex: 0 1 auto; max-width: 45%; min-width: 0; margin: 0 !important; }
+.mail-inline-rows .mail-row-snippet { flex: 1; min-width: 0; margin: 0 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-inline-rows .mail-row-date { order: 1; margin-left: auto !important; }

@@ -12,6 +12,7 @@ globalThis.localStorage = {
   removeItem: k => store_.delete(k),
 };
 const { useStore } = await import('./index.js');
+const { labelToken, roleToken, STARRED_VIEW } = await import('../utils/mailboxScope.js');
 globalThis.window = new EventTarget();
 
 const LIVE = { id: 'live', enabled: true };
@@ -29,7 +30,9 @@ test('actual store releases a selection whose account has been deleted', () => {
   s.setFolders('live', [{ path: 'INBOX' }]);
   assert.equal(useStore.getState().selectedAccountId, 'doomed');
 
+  useStore.setState({ activeCategory: 'social' });
   useStore.getState().setAccounts([LIVE]);   // the account is deleted server-side
+  assert.equal(useStore.getState().activeCategory, 'primary');
 
   const after = useStore.getState();
   assert.equal(after.selectedAccountId, null, 'falls back to the unified inbox');
@@ -58,4 +61,103 @@ test('the favicon count recovers, which is how this surfaced', () => {
   assert.equal(favicon(), 0, 'the reported symptom: no badge despite unread mail elsewhere');
   useStore.getState().setAccounts([LIVE]);
   assert.equal(favicon(), 3, 'and it comes back once the dead selection is released');
+});
+
+test('Gmail selects its sole enabled account outside All Inboxes regardless of load order', async () => {
+  globalThis.document = { documentElement: { setAttribute() {}, style: { setProperty() {} } } };
+  const excluded = { ...LIVE, include_in_unified_inbox: false };
+  const get = useStore.getState;
+  try {
+    for (const enterGmail of [
+      () => get().setLayout('gmail'),
+      () => get().loadPreferences(Promise.resolve({ layout: 'gmail' })),
+    ]) {
+      for (const accountsFirst of [true, false]) {
+        useStore.setState({ layout: 'comfortable', selectedAccountId: null, selectedFolder: 'INBOX', accounts: [] });
+        if (accountsFirst) get().setAccounts([excluded]);
+        await enterGmail();
+        if (!accountsFirst) get().setAccounts([excluded]);
+        assert.equal(get().selectedAccountId, 'live', `accounts first: ${accountsFirst}`);
+        assert.equal(localStorage.getItem('mailflow_selected_account'), 'live');
+      }
+    }
+  } finally {
+    delete globalThis.document;
+    useStore.setState({ layout: 'comfortable' });
+  }
+});
+
+test('leaving Gmail, or disabling the picked account, goes back to All Inboxes', () => {
+  globalThis.document = { documentElement: { setAttribute() {}, style: { setProperty() {} } } };
+  const A = { id: 'gm-a', enabled: true, include_in_unified_inbox: true };
+  const B = { id: 'gm-b', enabled: true, include_in_unified_inbox: true };
+  const get = useStore.getState;
+  const gmail = (extra) => useStore.setState({ layout: 'gmail', accounts: [A, B], selectedAccountId: null, selectedFolder: 'INBOX', ...extra });
+  try {
+    gmail({ selectedFolder: labelToken('Focus') });
+    get().setLayout('comfortable');
+    assert.deepEqual([get().selectedAccountId, get().selectedFolder], [null, 'INBOX']);
+
+    gmail({ selectedAccountId: 'gm-b', selectedFolder: 'Sent Items' });
+    get().setAccounts([A, { ...B, enabled: false }]);
+    assert.deepEqual([get().selectedAccountId, get().selectedFolder], [null, 'INBOX']);
+  } finally {
+    delete globalThis.document;
+    useStore.setState({ layout: 'comfortable' });
+  }
+});
+
+test('legacy token-shaped folder paths survive navigation and layout changes', () => {
+  globalThis.document = { documentElement: { setAttribute() {}, style: { setProperty() {} } } };
+  try {
+    for (const folder of ['__starred__', '__role:sent__']) {
+      useStore.getState().setSelectedAccount('live', folder);
+      useStore.getState().setLayout('gmail');
+      useStore.getState().setLayout('comfortable');
+      assert.equal(useStore.getState().selectedFolder, folder);
+      assert.equal(localStorage.getItem('mailflow_selected_folder'), folder);
+    }
+  } finally {
+    delete globalThis.document;
+  }
+});
+
+test('a live aggregate label resets only when a known account target is replaced', () => {
+  const A = { id: 'a', enabled: true, include_in_unified_inbox: true };
+  const B = { id: 'b', enabled: true, include_in_unified_inbox: true };
+  const token = labelToken('Work');
+  useStore.setState({ accounts: [A, B], folders: {}, selectedAccountId: null, selectedFolder: token });
+  const get = useStore.getState;
+  get().setFolders('b', [{ path: 'Work', delimiter: '.' }]);
+  get().setFolders('a', [{ path: 'INBOX.Work', delimiter: '.' }]);
+  assert.equal(get().selectedFolder, token, 'partial loads keep the view');
+  get().setFolders('a', []);
+  assert.equal(get().selectedFolder, token, 'a removed target keeps the view');
+  get().setFolders('a', [{ path: 'INBOX.Work', delimiter: '.' }]);
+  get().setFolders('a', [{ path: 'INBOX.Work', delimiter: '.' }, { path: 'Work', delimiter: '.' }]);
+  assert.deepEqual([get().selectedAccountId, get().selectedFolder], [null, 'INBOX']);
+  assert.equal(localStorage.getItem('mailflow_selected_account'), '');
+  assert.equal(localStorage.getItem('mailflow_selected_folder'), 'INBOX');
+});
+
+test('only stable Gmail tokens restore on reload', async () => {
+  globalThis.document = Object.assign(new EventTarget(), { documentElement: { setAttribute() {}, style: { setProperty() {} } } });
+  try {
+  for (const [index, layout, account, token, expected] of [
+    [0, 'gmail', '', labelToken('Work'), 'INBOX'],
+    [1, 'gmail', '', roleToken('sent'), roleToken('sent')],
+    [2, 'gmail', '', STARRED_VIEW, STARRED_VIEW],
+    [3, 'comfortable', '', roleToken('sent'), 'INBOX'],
+    [4, 'comfortable', '', STARRED_VIEW, 'INBOX'],
+    [5, 'gmail', 'live', roleToken('important'), 'INBOX'],
+  ]) {
+    localStorage.setItem('mailflow_layout', layout);
+    localStorage.setItem('mailflow_selected_account', account);
+    localStorage.setItem('mailflow_selected_folder', token);
+    const { useStore: restored } = await import(`./index.js?restoreToken=${index}`);
+    assert.equal(restored.getState().selectedFolder, expected);
+    assert.equal(restored.getState().selectedAccountId, null);
+    assert.equal(localStorage.getItem('mailflow_selected_folder'), expected);
+  }
+  } finally { delete globalThis.document; }
 });

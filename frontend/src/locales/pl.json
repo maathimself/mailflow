@@ -288,6 +288,14 @@
     "smtpAuthDisabled": "Microsoft wyłączył wysyłanie z aplikacji pocztowych (SMTP) dla tego konta. Nadal możesz wysyłać z Outlooka w przeglądarce. W przypadku konta służbowego lub szkolnego administrator może je ponownie włączyć."
   },
   "message": {
+    "olderMessages_one": "{{count}} starsza wiadomość",
+    "olderMessages_few": "{{count}} starsze wiadomości",
+    "olderMessages_many": "{{count}} starszych wiadomości",
+    "olderMessages_other": "{{count}} starszych wiadomości",
+    "expandAll": "Rozwiń wszystkie",
+    "collapseAll": "Zwiń wszystkie",
+    "showTrimmed": "Pokaż przyciętą treść",
+    "hideTrimmed": "Ukryj przyciętą treść",
     "find": {
       "title": "Wyszukiwanie",
       "close": "Zamknij wyszukiwanie",
@@ -432,6 +440,11 @@
     }
   },
   "messageList": {
+    "inboxType": "Typ skrzynki odbiorczej",
+    "inboxDefault": "Domyślny",
+    "unreadFirst": "Najpierw nieprzeczytane",
+    "sectionUnread": "Nieprzeczytane",
+    "sectionEverythingElse": "Pozostałe",
     "replyDraftChanged": "Szkic odpowiedzi się zmienił. Spróbuj otworzyć go ponownie.",
     "replyDraftKeepCurrent": "Zapisz bieżącą wiadomość i rozwiąż problemy z jej załącznikami przed otwarciem tego szkicu.",
     "replyDraftUnavailable": "Ten szkic odpowiedzi nie jest już dostępny.",
@@ -572,6 +585,10 @@
     "changeLayout": "Zmień układ",
     "layout": "Układ",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Skrzynka odbiorcza i widok czytania na pełnej szerokości w stylu Gmaila"
+      },
       "focused": {
         "label": "Skupiony",
         "description": "Minimalny panel listy, maksymalny obszar czytania"
@@ -686,7 +703,24 @@
     "scheduledAttention": "Wymaga uwagi: {{n}}",
     "favorites": "Ulubione",
     "reorderFolder": "Przeciągnij, aby zmienić kolejność folderu",
-    "draftsTotal": "Szkice: {{n}}"
+    "draftsTotal": "Szkice: {{n}}",
+    "gmail": {
+      "folders": "Foldery poczty",
+      "starred": "Oznaczone gwiazdką",
+      "categories": "Kategorie",
+      "more": "Więcej",
+      "less": "Mniej",
+      "labels": "Etykiety",
+      "createLabel": "Utwórz nową etykietę",
+      "createLabelIn": "Utwórz etykietę na koncie",
+      "labelName": "Nazwa etykiety",
+      "labelOptions": "Opcje dla {{name}}",
+      "expandLabel": "Rozwiń {{name}}",
+      "collapseLabel": "Zwiń {{name}}",
+      "account": "Konto",
+      "allAccounts": "Wszystkie konta",
+      "draftsTitle": "Zapisane wersje robocze"
+    }
   },
   "scheduled": {
     "refresh": "Odśwież",
@@ -1270,7 +1304,7 @@
       "antispamEnabledDesc": "Przychodzące wiadomości są klasyfikowane automatycznie; spam o wysokiej pewności jest przenoszony do folderu Junk.",
       "trustedAuthservLabel": "Zaufany identyfikator Authentication-Results",
       "trustedAuthservPlaceholder": "mx.example.com",
-      "trustedAuthservDesc": "Uwzględniane są tylko nagłówki Authentication-Results zapisane przez ten identyfikator. Pozostaw puste, aby ignorować wszystkie — niezaufany nagłówek może twierdzić dowolny wynik, także pass.",
+      "trustedAuthservDesc": "Uwzględniane są tylko nagłówki Authentication-Results zapisane przez ten identyfikator. Pozostaw puste, aby ignorować wszystkie — niezaufany nagłówek może twierdzić dowolny wynik, także pass. Ustaw go tylko wtedy, gdy ten serwer usuwa lub zastępuje nagłówki Authentication-Results obecne już w poczcie przychodzącej. Logo nadawców (BIMI) odzwierciedla wynik DMARC tego serwera dla domeny nadawcy i logo publikowane przez tę domenę; certyfikaty znaków nie są weryfikowane.",
       "trustedAuthservDetected": "Widziane w ostatnich wiadomościach (kliknij, aby użyć):",
       "trustedAuthservDetectedNone": "Brak danych — wiadomości są analizowane, gdy antyspam jest włączony dla tego konta.",
       "trustedAuthservWarn": "Ufaj tylko identyfikatorowi, który rozpoznajesz jako serwer odbierający Twojego dostawcy.",
@@ -1353,7 +1387,7 @@
       "autosaveDraftsDesc": "Podczas pisania zapisuj wiadomość w wersjach roboczych przy każdej przerwie i po przełączeniu się gdzie indziej. Po wyłączeniu wiadomość jest zapisywana tylko przyciskiem „Zapisz wersję roboczą” lub po rozpoczęciu innej wiadomości. Przeglądarka pyta przed zamknięciem strony z niezapisanym tekstem, ale na telefonie lub w aplikacji MailFlow niezapisana wiadomość może zostać utracona.",
       "title": "Lista wiadomości",
       "senderFavicons": "Ikony witryn nadawców",
-      "senderFaviconsDesc": "Pokazuj ikony witryn nadawców bez zdjęcia kontaktu. Do pobrania ikony wysyłana jest tylko domena nadawcy, nigdy jego pełny adres e-mail.",
+      "senderFaviconsDesc": "Pokazuj ikony witryn nadawców bez zdjęcia kontaktu. Do pobrania ikony wysyłana jest tylko domena nadawcy, nigdy jego pełny adres e-mail. W przypadku poczty, której domena nadawcy przechodzi weryfikację DMARC, serwer MailFlow dodatkowo w tle sprawdza rekord BIMI domeny i pobiera logo z opublikowanego przez nią adresu URL.",
       "senderFaviconsSaveError": "Nie udało się zapisać ustawienia ikony nadawcy.",
       "scrollingMode": "Tryb przewijania",
       "infiniteScroll": "Przewijanie ciągłe",

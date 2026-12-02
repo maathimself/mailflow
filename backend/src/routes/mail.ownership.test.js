@@ -169,7 +169,7 @@ const cases = [
 const MESSAGE_VIEW = `m.id, m.uid, m.folder, m.message_id, m.subject, m.from_name, m.from_email, m.to_addresses, m.cc_addresses,
   m.reply_to, m.in_reply_to, m.thread_references, m.date, m.snippet, m.is_read, m.is_starred,
   m.has_attachments, m.account_id, m.category, m.list_unsubscribe, m.list_unsubscribe_post, m.unsubscribed_at, m.delivery_addresses,
-  m.spam_verdict, m.spam_user_override, m.spam_score_ml, a.name AS account_name, a.email_address AS account_email, a.color AS account_color`;
+  m.spam_verdict, m.spam_user_override, m.spam_score_ml, a.name AS account_name, a.email_address AS account_email, a.color AS account_color, (m.bimi_domain IS NOT NULL AND m.bimi_authserv_id IS NOT NULL) AS has_bimi`;
 const WITH_SIBLINGS = `m.*, a.user_id, CASE WHEN m.message_id IS NULL THEN 1 ELSE (SELECT COUNT(*) FROM messages s
   WHERE s.account_id = m.account_id AND s.message_id = m.message_id) END AS sibling_count`;
 const account_ = (opts) => ['findOwnedAccount', ACCOUNT_ID, opts];

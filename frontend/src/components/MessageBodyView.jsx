@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { frameListenersRun, returnFocusFromFrame } from '../utils/frameFocus.js';
 import { measureContentHeight, createHeightController, forceEagerImages, pinFrameRoot, createScrollExpander } from '../utils/emailFrameHeight.js';
 import { forwardIframeKeydown } from '../utils/iframeKeys.js';
-import { buildFrameDoc, DARK_DEFAULTS, SCALE_WRAPPER } from '../utils/emailFrameDoc.js';
+import { buildFrameDoc, foldQuotedHistory, DARK_DEFAULTS, SCALE_WRAPPER } from '../utils/emailFrameDoc.js';
 import { applyDarkBody, restoreBody } from '../utils/darkBody.js';
 import { loadImagesNearView } from '../utils/frameLazyImages.js';
 import { fitEmailToFrame, contentOverflows, createFitGuard, FIT_TOLERANCE_PX } from '../utils/emailFrameFit.js';
@@ -55,8 +55,16 @@ let frameDocCount = 0;
 //
 // The experimental div renderer (VITE_EMAIL_DIV_RENDER) is deliberately NOT here: it is off
 // by default and untested, and moving it would double the size of this change.
-function MessageBodyView({ body, messageId, emailScaleRef, hasNativeContextTarget, onContextMenu, iframeRef, dark = false, onDarkResult }) {
+// `foldQuoted` (the Gmail layout) folds the email's trailing quoted history behind a "•••" toggle
+// (utils/emailFrameDoc.js foldQuotedHistory); `subject` tells a forward, which is shown whole.
+function MessageBodyView({ body, messageId, emailScaleRef, hasNativeContextTarget, onContextMenu, iframeRef, dark = false, onDarkResult, foldQuoted = false, subject = '' }) {
   const { t } = useTranslation();
+  // Parsed once per email, not on every render: the frame's document is rebuilt on each.
+  const showLabel = t('message.showTrimmed');
+  const hideLabel = t('message.hideTrimmed');
+  const html = useMemo(() => (foldQuoted
+    ? foldQuotedHistory(body?.html, { subject, labels: { show: showLabel, hide: hideLabel } })
+    : body?.html), [body?.html, foldQuoted, subject, showLabel, hideLabel]);
   // Holds the ResizeObserver watching the frame's document, so the effect can disconnect the
   // previous one before observing a new document.
   const roRef = useRef(null);
@@ -86,7 +94,7 @@ function MessageBodyView({ body, messageId, emailScaleRef, hasNativeContextTarge
   const shownDocRef = useRef(null);
   // A new key for each email shown in the frame (see onLoaded).
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new key whenever the email changes
-  const docKey = useMemo(() => String(++frameDocCount), [body?.html, messageId]);
+  const docKey = useMemo(() => String(++frameDocCount), [html, messageId]);
 
   function showDarkOrNot(doc) {
     let outcome = 'light';
@@ -429,7 +437,7 @@ function MessageBodyView({ body, messageId, emailScaleRef, hasNativeContextTarge
 
   // The frame's document (utils/emailFrameDoc.js): the email as sent, carrying the theme's dark
   // colors and the sender's own dark design switched off until showDarkOrNot uses them.
-  const srcDoc = buildFrameDoc({ html: body.html, palette, darkCss: body.darkCss, remoteImagesBlocked: body.remoteImagesBlocked, remoteImagesProxied: body.remoteImagesProxied, docKey });
+  const srcDoc = buildFrameDoc({ html, palette, darkCss: body.darkCss, remoteImagesBlocked: body.remoteImagesBlocked, remoteImagesProxied: body.remoteImagesProxied, docKey });
 
   return (
     <iframe

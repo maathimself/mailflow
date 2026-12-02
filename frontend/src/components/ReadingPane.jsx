@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { useStore } from '../store/index.js';
 import { resolveConversationMode } from '../utils/conversationMode.js';
 import { resolveConversationSelection, shouldUseConversationPane } from '../utils/conversation.js';
+import { parseScopeToken } from '../utils/mailboxScope.js';
 import ConversationPane from './ConversationPane.jsx';
 import ReplyDraftIndicator from './ReplyDraftIndicator.jsx';
 import MessagePane from './MessagePane.jsx';
@@ -53,13 +54,17 @@ export default function ReadingPane() {
   shownRef.current = selected;
 
   // A message with no thread of its own is just a message, and a search deliberately shows
-  // the one matched message rather than its conversation.
+  // the one matched message rather than its conversation. A Gmail sidebar mailbox (Sent, a label,
+  // Starred: utils/mailboxScope.js) lists flat rows from several accounts and folders. The
+  // conversation opens in that row's account and folder, so actions retain its scope.
+  const flatView = parseScopeToken(selectedFolder) !== null;
   const pane = !shouldUseConversationPane({ mode, searchQuery, message: selected }) ? <MessagePane /> : (
 
     <ConversationPane
       threadId={selected.thread_id}
-      folder={selectedFolder}
+      folder={flatView ? selected.folder : selectedFolder}
       unified={!selectedAccountId}
+      flatView={flatView}
       // The account whose copies the conversation's actions take. In a single-account view a list
       // row speaks for its own account, as the list's actions on it do: the selected account,
       // except for another account's message that an undone or failed action added to the list.
@@ -69,16 +74,16 @@ export default function ReadingPane() {
       // account. A unified-inbox row stands for every unified account's copies, so null there, for
       // a parked message too: a refresh can list it at any moment, and what the same buttons act
       // on must not change when it does.
-      accountId={selectedAccountId ? (listed || parked ? selected.account_id : selectedAccountId) : null}
+      accountId={flatView ? selected.account_id : selectedAccountId ? (listed || parked ? selected.account_id : selectedAccountId) : null}
       // Which message the reader picked. Selecting a different message inside the same
       // thread does not change threadId, so without this the pane had no way to know a
       // click had happened and nothing opened.
       selectedMessageId={selectedMessageId}
       // A row of the list opens the conversation as a whole, on its newest message (#707).
-      openedFromRow={listed}
+      openedFromRow={listed && !flatView}
     />
   );
-  return <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, height: '100%', minHeight: 0 }}>
+  return <div className="mail-reading-pane" style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, height: '100%', minHeight: 0 }}>
     {selectedFolder?.toUpperCase() === 'INBOX' && (replyDraft?.exists || replyDraft?.error) && <div style={{ flexShrink: 0, padding: '4px 12px' }}><ReplyDraftIndicator message={selected} /></div>}
     <div style={{ display: 'flex', flex: 1, minWidth: 0, minHeight: 0 }}>{pane}</div>
   </div>;

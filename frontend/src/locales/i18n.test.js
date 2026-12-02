@@ -125,6 +125,13 @@ const SAME_VALUE_ALLOWED = {
   'templates.variables.fullName': [['it', 'ptBR']],
   'templates.variables.givenName': [['it', 'ptBR']],
 
+  'messageList.layouts.gmail.label': 'any', // Gmail is a product name in every locale.
+  // Gmail layout sidebar (#781): shared words.
+  'sidebar.gmail.account':     [['de', 'pl'], ['en', 'it']], // Konto / Account
+  'sidebar.gmail.categories':  [['cs', 'pl']],               // Kategorie
+  'sidebar.gmail.expandLabel': [['es', 'ptBR']],             // Expandir {{name}}
+  'sidebar.gmail.labels':      [['de', 'en']],               // Labels
+  'sidebar.gmail.less':        [['es', 'ptBR']],             // Menos
   // ── List sort menu (#528) ───────────────────────────────────────────────────
   'messageList.sortSummary':                'any', // "{{sort}}, {{dir}}": only the placeholders and a comma
   'messageList.sortDate':                   [['en', 'fr'], ['it', 'ptBR', 'pl'], ['cs', 'de']], // Date / Data / Datum
@@ -624,6 +631,7 @@ const SAME_VALUE_ALLOWED = {
 // to carry unused keys. Existing locale files may also define their own forms.
 const LOCALE_SPECIFIC_KEYS_BY_LOCALE = {
   cs: new Set([
+    'message.olderMessages_few', 'message.olderMessages_many',
     'admin.session.days_few', 'admin.session.days_many',
     'admin.session.default_few', 'admin.session.default_many',
     'message.attachment_few', 'message.attachment_many',
@@ -639,10 +647,12 @@ const LOCALE_SPECIFIC_KEYS_BY_LOCALE = {
     'admin.messageList.markReadDelaySeconds_many',
   ]),
   ru: new Set([
+    'message.olderMessages_few', 'message.olderMessages_many',
     'admin.session.days_few', 'admin.session.days_many',
     'admin.session.default_few', 'admin.session.default_many',
   ]),
   pl: new Set([
+    'message.olderMessages_few', 'message.olderMessages_many',
     'admin.session.days_few', 'admin.session.days_many',
     'admin.session.default_few', 'admin.session.default_many',
     'message.attachment_few', 'message.attachment_many',
@@ -732,6 +742,7 @@ const I18N_ATTRS = ['title', 'placeholder', 'aria-label', 'alt'];
 // Plain strings that are intentionally NOT translated (technical terms,
 // brand names, format placeholders). Add with a comment explaining why.
 const HARDCODED_OK = new Set([
+  'MailFlow', // Application brand in the Gmail-inspired header.
   // CSS/DOM placeholder for a variable-name input field — not a sentence
   'value',
   // Tooltip label for a rich-text editor colour input — purely visual affordance,

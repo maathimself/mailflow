@@ -18,6 +18,7 @@ import {
   hasRenderedInbox,
   existingHiddenPaths,
   moveHiddenPaths,
+  normalizeFolderOrder,
   resolveFolderOrderDrop,
   splitMessageDrop,
 } from '../utils/sidebar.js';
@@ -30,6 +31,10 @@ import { SCHEDULED_VIEW } from '../utils/scheduledCompose.js';
 import { SendLaterIcon } from './SendLater.jsx';
 import { describeAccountError, needsSignIn } from '../utils/accountErrors.js';
 import { holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
+import {
+  AGGREGATE_ROLES, STARRED_VIEW, accountLabels, accountRoles, aggregateAccounts, aggregateTargets, combinedBadge, labelKeyDisplay,
+  labelToken, mergedLabelTree, parseScopeToken, roleToken, targetFolders,
+} from '../utils/mailboxScope.js';
 
 const ICONS = {
   snoozed: (
@@ -290,7 +295,7 @@ export default function Sidebar() {
   const {
     accounts, unreadCounts, selectedAccountId, selectedFolder,
     setSelectedAccount, setShowAdmin, setAdminTab, setAccountsIntent, openCompose,
-    folders, setFolders, setAccounts, user, signOut, lockScreen, sidebarCollapsed: sidebarCollapsedPref, toggleSidebar,
+    folders, setFolders, folderLoadErrors, setFolderLoadError, setAccounts, user, signOut, lockScreen, sidebarCollapsed: sidebarCollapsedPref, toggleSidebar,
     blockRemoteImages, setBlockRemoteImages, setMobileSidebarOpen, addNotification,
     searchAllFolders, setSearchAllFolders,
     hiddenFolders, setHiddenFolders,
@@ -307,6 +312,9 @@ export default function Sidebar() {
   const isMobile = useMobile();
   // On mobile the sidebar is always expanded (shown as an overlay drawer)
   const sidebarCollapsed = isMobile ? false : sidebarCollapsedPref;
+  // Gmail's own sidebar on a desktop (#781); a phone keeps MailFlow's drawer.
+  const gmailNav = useStore(s => s.layout === 'gmail') && !isMobile;
+  const [gmailMenu, setGmailMenu] = useState(null);
 
   // Close the mobile drawer whenever the user navigates to a different folder/account
   useEffect(() => {
@@ -526,6 +534,21 @@ export default function Sidebar() {
     setHiddenFolders(updated);
   }, [folders, setHiddenFolders]);
 
+  // Share pending requests across the native tree and Gmail navigation.
+  const folderLoads = useRef(new Map());
+  const loadFolders = useCallback((id) => {
+    if (folderLoads.current.has(id)) return folderLoads.current.get(id);
+    const request = api.getFolders(id).then(data => {
+      setFolders(id, data);
+      setFolderLoadError(id, null);
+    }).catch(err => {
+      console.error('Failed to load folders:', err.message);
+      setFolderLoadError(id, err.message);
+    }).finally(() => folderLoads.current.delete(id));
+    folderLoads.current.set(id, request);
+    return request;
+  }, [setFolders, setFolderLoadError]);
+
   // Loading state for folder ops
   const [folderOpLoading, setFolderOpLoading] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState(null); // { message, onConfirm }
@@ -533,7 +556,7 @@ export default function Sidebar() {
   const toggleAccount = (id) => {
     setExpandedAccounts(prev => ({ ...prev, [id]: !prev[id] }));
     if (!expandedAccounts[id] && !folders[id]) {
-      api.getFolders(id).then(f => setFolders(id, f)).catch(console.error);
+      loadFolders(id);
     }
   };
 
@@ -547,10 +570,22 @@ export default function Sidebar() {
       const needsFolders = (expandedAccounts[account.id] || favoriteFolders.some(f => f.accountId === account.id))
         && !folders[account.id];
       if (needsFolders) {
-        api.getFolders(account.id).then(f => setFolders(account.id, f)).catch(console.error);
+        loadFolders(account.id);
       }
     });
   }, [accountsReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Desktop Gmail needs all accounts for its switcher; a restored mobile aggregate needs
+  // only the accounts it covers. The parent stays mounted on both layouts.
+  useEffect(() => {
+    if (!accountsReady) return;
+    const token = parseScopeToken(selectedFolder);
+    const needed = gmailNav ? accounts.filter(a => a.enabled)
+      : token && token.kind !== 'starred' ? aggregateAccounts(accounts) : [];
+    for (const account of needed) {
+      if (!folders[account.id] && !folderLoadErrors[account.id]) loadFolders(account.id);
+    }
+  }, [accountsReady, accounts, gmailNav, selectedFolder, folders, folderLoadErrors, loadFolders]);
 
   // Update-available check (#261). Reads the cached server-side status; the browser
   // never contacts GitHub. Silent on any failure.
@@ -896,144 +931,8 @@ export default function Sidebar() {
     return items;
   };
 
-  return (
-    <div style={{
-      width: sidebarCollapsed ? 60 : sidebarWidth,
-      minWidth: sidebarCollapsed ? 60 : sidebarWidth,
-      height: isMobile ? '100%' : '100%',
-      background: 'var(--bg-secondary)',
-      borderRight: '1px solid var(--border-subtle)',
-      display: 'flex',
-      flexDirection: 'column',
-      transition: isSidebarResizing ? 'none' : 'width 0.2s ease, min-width 0.2s ease',
-      overflow: 'hidden',
-    }}>
-      {/* Header */}
-      <div style={{
-        paddingTop: 'calc(var(--sat) + 16px)',
-        paddingBottom: 'calc(16px - var(--sat-trim))', paddingLeft: 12, paddingRight: 12,
-        display: 'flex', alignItems: 'center',
-        justifyContent: 'space-between', borderBottom: '1px solid var(--border-subtle)',
-        minHeight: 56, flexShrink: 0,
-      }}>
-        {!sidebarCollapsed && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-            <LogoMark size={24} />
-            <span style={{ display: 'flex', alignItems: 'baseline', gap: 0 }}>
-              <span style={{
-                fontFamily: "'Syne', sans-serif",
-                fontSize: 17, fontWeight: 700,
-                color: 'var(--text-primary)',
-                letterSpacing: '-0.02em', whiteSpace: 'nowrap',
-              }}>
-                Mail
-              </span>
-              <span style={{
-                fontFamily: "'Syne', sans-serif",
-                fontSize: 17, fontWeight: 600,
-                color: 'var(--accent)',
-                letterSpacing: '-0.02em', whiteSpace: 'nowrap',
-              }}>
-                Flow
-              </span>
-            </span>
-          </div>
-        )}
-        <button
-          onClick={isMobile ? () => setMobileSidebarOpen(false) : toggleSidebar}
-          title={t('sidebar.toggleSidebar')}
-          className="btn-press"
-          style={{
-            background: 'transparent', border: '1px solid transparent', color: 'var(--text-secondary)',
-            cursor: 'pointer', padding: 6, borderRadius: 6, transition: 'all 0.1s',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            marginLeft: sidebarCollapsed ? 'auto' : 0,
-          }}
-          onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-tertiary)'; e.currentTarget.style.borderColor = 'var(--border)'; }}
-          onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = 'transparent'; }}
-        >
-          {isMobile ? (
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          ) : (
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
-              <line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>
-            </svg>
-          )}
-        </button>
-      </div>
-
-      {/* Compose button */}
-      <div style={{ padding: '12px 10px' }}>
-        <button
-          onClick={() => openCompose({})}
-          className="btn-press"
-          style={{
-            width: '100%', padding: sidebarCollapsed ? '10px' : '10px 14px',
-            background: 'var(--accent)', border: 'none', borderRadius: 8,
-            color: 'var(--accent-text)', fontSize: 13, fontWeight: 500,
-            cursor: 'pointer', display: 'flex', alignItems: 'center',
-            justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
-            gap: 8, transition: 'opacity 0.15s',
-          }}
-          onMouseEnter={e => e.currentTarget.style.opacity = '0.85'}
-          onMouseLeave={e => e.currentTarget.style.opacity = '1'}
-        >
-          {ICONS.compose}
-          {!sidebarCollapsed && t('sidebar.compose')}
-        </button>
-      </div>
-
-      {/* Nav */}
-      <nav data-mailbox-sidebar="" style={{ flex: 1, overflow: 'hidden auto', padding: '4px 8px' }}>
-        {/* Unified Inbox — only shown with 2+ enabled accounts */}
-        {accounts.filter(a => a.enabled).length >= 2 && (
-          <NavItem
-            mailboxRow
-            icon={ICONS.inbox}
-            label={t('sidebar.allInboxes')}
-            active={isUnified && selectedFolder !== SNOOZED_FOLDER && !isScheduledView && !showContacts}
-            collapsed={sidebarCollapsed}
-            badge={unreadCounts.total}
-            badgeStale={!unreadCounts.complete}
-            onClick={() => setSelectedAccount(null, 'INBOX')}
-          />
-        )}
-
-        {/* Snoozed (#269): every account's snoozed mail in one place, soonest back first. Shown
-            while something is snoozed, and while it is open, so unsnoozing the last message does
-            not pull it away from under the reader. */}
-        {(snoozedCount > 0 || (isUnified && selectedFolder === SNOOZED_FOLDER)) && (
-          <NavItem
-            mailboxRow
-            icon={ICONS.snoozed}
-            label={t('sidebar.snoozed')}
-            active={isUnified && selectedFolder === SNOOZED_FOLDER && !showContacts}
-            collapsed={sidebarCollapsed}
-            onClick={() => setSelectedAccount(null, SNOOZED_FOLDER)}
-          />
-        )}
-
-        {/* Scheduled (#543, design 5.2): every account's scheduled messages. Shown, like Snoozed,
-            while there is any (pending or needing attention) and while it is open. The badge is the
-            pending count; a red dot and the tooltip say how many need attention. */}
-        {(scheduledCount > 0 || scheduledAttention > 0 || isScheduledView) && (
-          <NavItem
-            mailboxRow
-            icon={<SendLaterIcon size={16} />}
-            label={t('sidebar.scheduled')}
-            active={isScheduledView && !showContacts}
-            collapsed={sidebarCollapsed}
-            badge={scheduledCount}
-            badgeTitle={t('sidebar.scheduledPending', { n: scheduledCount })}
-            alert={scheduledAttention > 0 ? t('sidebar.scheduledAttention', { n: scheduledAttention }) : null}
-            onClick={() => setSelectedAccount(null, SCHEDULED_VIEW)}
-          />
-        )}
-
-        {/* Favorites section */}
-        {!sidebarCollapsed && favoriteFolders.length > 0 && (() => {
+  // Favorites (#784): the same section in every layout.
+  const favoritesSection = !sidebarCollapsed && favoriteFolders.length > 0 && (() => {
           const visibleFaves = favoriteFolders.filter(({ accountId }) => accounts.some(a => a.id === accountId && a.enabled));
           if (!visibleFaves.length) return null;
           return (
@@ -1244,7 +1143,176 @@ export default function Sidebar() {
               <div style={{ height: 1, background: 'var(--border-subtle)', margin: '4px 4px 4px' }} />
             </>
           );
-        })()}
+        })();
+
+  const renameInput = () => (
+    <input
+      ref={renameInputRef}
+      value={renamingFolder.value}
+      onChange={e => setRenamingFolder(prev => ({ ...prev, value: e.target.value }))}
+      onKeyDown={e => {
+        if (e.key === 'Enter') handleRenameSubmit();
+        if (e.key === 'Escape') setRenamingFolder(null);
+        e.stopPropagation();
+      }}
+      onClick={e => e.stopPropagation()}
+      style={{
+        flex: 1, fontSize: 12, background: 'var(--bg-primary)',
+        border: '1px solid var(--accent)', borderRadius: 4,
+        color: 'var(--text-primary)', padding: '2px 6px', outline: 'none', minWidth: 0,
+      }}
+    />
+  );
+
+  // The Gmail layout's desktop navigation (GmailNav) uses the tree's own create, menu and drop.
+  const gmailNative = {
+    loadFolders, folderLoadErrors,
+    creatingFolder, setCreatingFolder, createName, setCreateName, createInputRef,
+    handleStartCreateFolder, handleCreateFolderSubmit, openFolderCtxMenu, handleMsgDrop, openAccountRow,
+    msgDragTarget, setMsgDragTarget, renamingFolder, renameInput,
+    openMenu: (menu) => { setFolderCtxMenu(null); setAccountCtxMenu(null); setGmailMenu(menu); },
+  };
+
+  return (
+    <div className={gmailNav ? `mail-sidebar gmail-sidebar${sidebarCollapsed ? ' gmail-sidebar-collapsed' : ''}` : 'mail-sidebar'} style={{
+      width: sidebarCollapsed ? 60 : sidebarWidth,
+      minWidth: sidebarCollapsed ? 60 : sidebarWidth,
+      height: isMobile ? '100%' : '100%',
+      background: 'var(--bg-secondary)',
+      borderRight: '1px solid var(--border-subtle)',
+      display: 'flex',
+      flexDirection: 'column',
+      transition: isSidebarResizing ? 'none' : 'width 0.2s ease, min-width 0.2s ease',
+      overflow: 'hidden',
+    }}>
+      {/* Header (the Gmail layout has its own across the top, GmailHeader) */}
+      {!gmailNav && <div style={{
+        paddingTop: 'calc(var(--sat) + 16px)',
+        paddingBottom: 'calc(16px - var(--sat-trim))', paddingLeft: 12, paddingRight: 12,
+        display: 'flex', alignItems: 'center',
+        justifyContent: 'space-between', borderBottom: '1px solid var(--border-subtle)',
+        minHeight: 56, flexShrink: 0,
+      }}>
+        {!sidebarCollapsed && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+            <LogoMark size={24} />
+            <span style={{ display: 'flex', alignItems: 'baseline', gap: 0 }}>
+              <span style={{
+                fontFamily: "'Syne', sans-serif",
+                fontSize: 17, fontWeight: 700,
+                color: 'var(--text-primary)',
+                letterSpacing: '-0.02em', whiteSpace: 'nowrap',
+              }}>
+                Mail
+              </span>
+              <span style={{
+                fontFamily: "'Syne', sans-serif",
+                fontSize: 17, fontWeight: 600,
+                color: 'var(--accent)',
+                letterSpacing: '-0.02em', whiteSpace: 'nowrap',
+              }}>
+                Flow
+              </span>
+            </span>
+          </div>
+        )}
+        <button
+          onClick={isMobile ? () => setMobileSidebarOpen(false) : toggleSidebar}
+          title={t('sidebar.toggleSidebar')}
+          className="btn-press"
+          style={{
+            background: 'transparent', border: '1px solid transparent', color: 'var(--text-secondary)',
+            cursor: 'pointer', padding: 6, borderRadius: 6, transition: 'all 0.1s',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            marginLeft: sidebarCollapsed ? 'auto' : 0,
+          }}
+          onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-tertiary)'; e.currentTarget.style.borderColor = 'var(--border)'; }}
+          onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = 'transparent'; }}
+        >
+          {isMobile ? (
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          ) : (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
+              <line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+          )}
+        </button>
+      </div>}
+
+      {gmailNav ? (
+        <GmailNav collapsed={sidebarCollapsed} native={gmailNative}>{favoritesSection}</GmailNav>
+      ) : (<>
+      {/* Compose button */}
+      <div style={{ padding: '12px 10px' }}>
+        <button
+          onClick={() => openCompose({})}
+          className="btn-press"
+          style={{
+            width: '100%', padding: sidebarCollapsed ? '10px' : '10px 14px',
+            background: 'var(--accent)', border: 'none', borderRadius: 8,
+            color: 'var(--accent-text)', fontSize: 13, fontWeight: 500,
+            cursor: 'pointer', display: 'flex', alignItems: 'center',
+            justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
+            gap: 8, transition: 'opacity 0.15s',
+          }}
+          onMouseEnter={e => e.currentTarget.style.opacity = '0.85'}
+          onMouseLeave={e => e.currentTarget.style.opacity = '1'}
+        >
+          {ICONS.compose}
+          {!sidebarCollapsed && t('sidebar.compose')}
+        </button>
+      </div>
+
+      {/* Nav */}
+      <nav data-mailbox-sidebar="" style={{ flex: 1, overflow: 'hidden auto', padding: '4px 8px' }}>
+        {/* Unified Inbox — only shown with 2+ enabled accounts */}
+        {accounts.filter(a => a.enabled).length >= 2 && (
+          <NavItem
+            mailboxRow
+            icon={ICONS.inbox}
+            label={t('sidebar.allInboxes')}
+            active={isUnified && selectedFolder !== SNOOZED_FOLDER && !isScheduledView && !showContacts}
+            collapsed={sidebarCollapsed}
+            badge={unreadCounts.total}
+            badgeStale={!unreadCounts.complete}
+            onClick={() => setSelectedAccount(null, 'INBOX')}
+          />
+        )}
+
+        {/* Snoozed (#269): every account's snoozed mail in one place, soonest back first. Shown
+            while something is snoozed, and while it is open, so unsnoozing the last message does
+            not pull it away from under the reader. */}
+        {(snoozedCount > 0 || (isUnified && selectedFolder === SNOOZED_FOLDER)) && (
+          <NavItem
+            mailboxRow
+            icon={ICONS.snoozed}
+            label={t('sidebar.snoozed')}
+            active={isUnified && selectedFolder === SNOOZED_FOLDER && !showContacts}
+            collapsed={sidebarCollapsed}
+            onClick={() => setSelectedAccount(null, SNOOZED_FOLDER)}
+          />
+        )}
+
+        {/* Scheduled (#543, design 5.2): every account's scheduled messages. Shown, like Snoozed,
+            while there is any (pending or needing attention) and while it is open. The badge is the
+            pending count; a red dot and the tooltip say how many need attention. */}
+        {(scheduledCount > 0 || scheduledAttention > 0 || isScheduledView) && (
+          <NavItem
+            mailboxRow
+            icon={<SendLaterIcon size={16} />}
+            label={t('sidebar.scheduled')}
+            active={isScheduledView && !showContacts}
+            collapsed={sidebarCollapsed}
+            badge={scheduledCount}
+            badgeTitle={t('sidebar.scheduledPending', { n: scheduledCount })}
+            alert={scheduledAttention > 0 ? t('sidebar.scheduledAttention', { n: scheduledAttention }) : null}
+            onClick={() => setSelectedAccount(null, SCHEDULED_VIEW)}
+          />
+        )}
+
+        {favoritesSection}
 
         {/* Per-account */}
         {accounts.filter(account => account.enabled).map(account => {
@@ -1589,22 +1657,7 @@ export default function Sidebar() {
                         </span>
 
                         {isRenaming ? (
-                          <input
-                            ref={renameInputRef}
-                            value={renamingFolder.value}
-                            onChange={e => setRenamingFolder(prev => ({ ...prev, value: e.target.value }))}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter') handleRenameSubmit();
-                              if (e.key === 'Escape') setRenamingFolder(null);
-                              e.stopPropagation();
-                            }}
-                            onClick={e => e.stopPropagation()}
-                            style={{
-                              flex: 1, fontSize: 12, background: 'var(--bg-primary)',
-                              border: '1px solid var(--accent)', borderRadius: 4,
-                              color: 'var(--text-primary)', padding: '2px 6px', outline: 'none', minWidth: 0,
-                            }}
-                          />
+                          renameInput()
                         ) : (
                           <span style={{
                             fontSize: 12, color: 'var(--text-secondary)',
@@ -1713,6 +1766,7 @@ export default function Sidebar() {
           );
         })}
       </nav>
+      </>)}
 
       {/* Bottom — mobile: inline user section; desktop: user menu button */}
       {isMobile ? (
@@ -1936,7 +1990,7 @@ export default function Sidebar() {
         </div>
       ) : (
         <>
-          <div style={{ padding: '4px 8px', display: 'flex', justifyContent: sidebarCollapsed ? 'center' : 'flex-start' }}>
+          <div className="mail-sidebar-footer" style={{ padding: '4px 8px', display: 'flex', justifyContent: sidebarCollapsed ? 'center' : 'flex-start' }}>
             <button
               onClick={() => { setShowContacts(!showContacts); if (isMobile) setMobileSidebarOpen(false); }}
               title={t('contacts.title')}
@@ -1954,7 +2008,7 @@ export default function Sidebar() {
               {ICONS.contacts}
             </button>
           </div>
-          <div style={{ padding: '8px', borderTop: '1px solid var(--border-subtle)' }}>
+          <div className="mail-sidebar-footer" style={{ padding: '8px', borderTop: '1px solid var(--border-subtle)' }}>
           <div
             ref={userMenuBtnRef}
             onClick={openUserMenu}
@@ -2139,6 +2193,15 @@ export default function Sidebar() {
           onClose={() => setAccountCtxMenu(null)}
         />
       )}
+      {gmailMenu && (
+        <SidebarCtxMenu
+          x={gmailMenu.x}
+          y={gmailMenu.y}
+          title={gmailMenu.title}
+          items={gmailMenu.items}
+          onClose={() => setGmailMenu(null)}
+        />
+      )}
       {showProfile && <ProfileModal onClose={() => setShowProfile(false)} />}
 
       {confirmDialog && (
@@ -2180,6 +2243,381 @@ export default function Sidebar() {
 }
 
 // `alert` (the Scheduled entry's "2 need attention") adds a red dot and is said with the label.
+const GMAIL_ICONS = {
+  archive: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
+      <rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v10a1 1 0 001 1h14a1 1 0 001-1V9"/><line x1="10" y1="13" x2="14" y2="13"/>
+    </svg>
+  ),
+  label: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
+      <path d="M3 6a2 2 0 012-2h10.6a2 2 0 011.5.7L21 12l-3.9 7.3a2 2 0 01-1.5.7H5a2 2 0 01-2-2z"/>
+    </svg>
+  ),
+  labelFilled: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+      <path d="M3 6a2 2 0 012-2h10.6a2 2 0 011.5.7L21 12l-3.9 7.3a2 2 0 01-1.5.7H5a2 2 0 01-2-2z"/>
+    </svg>
+  ),
+  caret: (
+    <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M8 5l9 7-9 7z"/></svg>
+  ),
+  chevron: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+  ),
+  plus: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+  ),
+  more: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+  ),
+};
+
+// Inbox's Categories in the Gmail sidebar: every category but Primary, which is Inbox itself.
+const GMAIL_CATEGORIES = ['social', 'promotion', 'newsletter', 'automated'];
+
+// The Gmail layout's desktop navigation (#781), arranged as mail-view's Gmail sidebar: Compose,
+// then (with several enabled accounts) an account switcher, Inbox, Starred, Snoozed, Sent,
+// Drafts, Categories, More, and Labels. With one account picked every row is that account's own
+// folder, so the rest of the app sees ordinary navigation; with All accounts a row is a token
+// (utils/mailboxScope.js) that lists and counts every All Inboxes account's folder of that kind.
+// Rows, counts, create, rename, delete and drop are MailFlow's own, reached through `native`.
+const accountOptionLabel = (account) => (account.name ? `${account.name} (${account.email_address})` : account.email_address);
+
+function GmailNav({ collapsed, native, children }) {
+  const { t } = useTranslation();
+  const {
+    accounts, folders, selectedAccountId, selectedFolder, setSelectedAccount,
+    unreadCounts, snoozedCount, scheduledCount, scheduledAttention, showContacts,
+    categorizationEnabled, categoryCounts, activeCategory, setActiveCategory,
+    hiddenFolders, folderOrder, collapsedFolders, toggleCollapsedFolder, openCompose,
+  } = useStore();
+  const [more, setMore] = useState(false);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [moreLabels, setMoreLabels] = useState(false);
+  const {
+    loadFolders, folderLoadErrors,
+    creatingFolder, setCreatingFolder, createName, setCreateName, createInputRef,
+    handleStartCreateFolder, handleCreateFolderSubmit, openFolderCtxMenu, openMenu,
+    handleMsgDrop, msgDragTarget, setMsgDragTarget, renamingFolder, renameInput, openAccountRow,
+  } = native;
+
+  const enabled = accounts.filter(a => a.enabled);
+  // One enabled account is the whole install: its rows are its own, with no switcher.
+  const scopeAccount = selectedAccountId
+    ? enabled.find(a => a.id === selectedAccountId) || null
+    : (enabled.length === 1 ? enabled[0] : null);
+  const allMode = !scopeAccount;
+  const covered = allMode ? aggregateAccounts(accounts) : [scopeAccount];
+
+  const onView = (accountId, folder) => !showContacts && selectedAccountId === accountId && selectedFolder === folder;
+  const scopeId = scopeAccount && selectedAccountId ? scopeAccount.id : null;
+  // A single-account install may sit on All Inboxes (no account selected): that is its Inbox.
+  const isAt = (folder) => onView(scopeId, folder) || (scopeAccount && onView(null, folder) && folder === 'INBOX');
+
+  const go = (folder) => setSelectedAccount(allMode ? null : scopeAccount.id, folder);
+  const selectedRoles = scopeAccount ? accountRoles(scopeAccount, folders[scopeAccount.id]) : null;
+  const roleRow = (role) => {
+    if (allMode) {
+      const pairs = aggregateTargets(roleToken(role), accounts, folders);
+      return pairs.length ? { folder: roleToken(role), folders: targetFolders(pairs, folders) } : null;
+    }
+    const folder = selectedRoles[role];
+    return folder ? { folder: folder.path, folders: [folder] } : null;
+  };
+
+  // ── Rows ────────────────────────────────────────────────────────────────────
+  const row = ({ id, label, icon, active, onClick, badge = null, dropPath = null }) => (
+    <button
+      key={id}
+      type="button"
+      data-nav-id={id}
+      data-mailbox-row=""
+      className={`gmail-nav-item${active ? ' gmail-nav-item-active' : ''}${badge && !badge.total ? ' gmail-nav-item-unread' : ''}${dropClass(dropPath)}`}
+      aria-current={active ? 'page' : undefined}
+      title={collapsed ? label : undefined}
+      aria-label={collapsed ? label : undefined}
+      onClick={onClick}
+      {...dropProps(dropPath)}
+    >
+      <span className="gmail-nav-icon">{icon}</span>
+      <span className="gmail-nav-text">{label}</span>
+      {badge && <span className="gmail-nav-count" title={badge.title}>{badge.text}</span>}
+    </button>
+  );
+
+  // A folder row of the picked account takes dropped mail, as its tree row does.
+  const dropKey = (path) => (!allMode && path ? `${scopeAccount.id}:${path}` : null);
+  const dropClass = (path) => (dropKey(path) && msgDragTarget === dropKey(path) ? ' gmail-nav-item-drop' : '');
+  const dropProps = (path) => (dropKey(path) ? {
+    onDragOver: (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setMsgDragTarget(dropKey(path)); },
+    onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMsgDragTarget(null); },
+    onDrop: (e) => handleMsgDrop(e, scopeAccount.id, path),
+  } : {});
+
+  const inboxBadge = (() => {
+    if (allMode) return unreadBadge({ count: unreadCounts.total, stale: !unreadCounts.complete, max: 9999 });
+    const snapshot = unreadCounts.snapshots?.[scopeAccount.id];
+    const count = unreadCounts.byAccount[scopeAccount.id];
+    return unreadBadge({ count, known: Number.isFinite(count) && snapshot?.known !== false, stale: snapshot?.stale, observedAt: snapshot?.observedAt, max: 9999 });
+  })();
+  const categoriesOn = categorizationEnabled || (!allMode && scopeAccount.categorization_enabled);
+  const inInbox = isAt('INBOX');
+
+  const sent = roleRow('sent');
+  const drafts = roleRow('drafts');
+  const spam = roleRow('spam');
+  const trash = roleRow('trash');
+  const archive = roleRow('archive');
+  const snoozedVisible = snoozedCount > 0 || isAt(SNOOZED_FOLDER);
+  const scheduledVisible = scheduledCount > 0 || scheduledAttention > 0 || onView(null, SCHEDULED_VIEW);
+
+  // ── Labels ──────────────────────────────────────────────────────────────────
+  const hiddenPaths = (accountId) => existingHiddenPaths(hiddenFolders[accountId], folders[accountId]);
+  const isHidden = (accountId, path) => hiddenPaths(accountId).includes(path);
+  const rank = allMode ? null : new Map(normalizeFolderOrder(folders[scopeAccount.id] || [], folderOrder[scopeAccount.id]).map((path, i) => [path, i]));
+  const tree = mergedLabelTree(covered, folders, { isHidden, rank });
+  const anyHidden = (nodes) => nodes.some(node => node.hidden || anyHidden(node.children));
+  const collapseOwner = allMode ? 'all' : scopeAccount.id;
+
+  const createInput = (depth) => (
+    <div className="gmail-label-create" style={{ paddingLeft: 16 + depth * 12 }}>
+      {allMode && creatingFolder && (
+        <AccountMark accountId={creatingFolder.accountId} color={accounts.find(a => a.id === creatingFolder.accountId)?.color} size={6} />
+      )}
+      <input
+        ref={createInputRef}
+        value={createName}
+        aria-label={creatingFolder?.parentPath ? t('sidebar.subfolderPh') : t('sidebar.gmail.labelName')}
+        placeholder={creatingFolder?.parentPath ? t('sidebar.subfolderPh') : t('sidebar.gmail.labelName')}
+        onChange={e => setCreateName(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Enter') handleCreateFolderSubmit();
+          if (e.key === 'Escape') { setCreatingFolder(null); setCreateName(''); }
+          e.stopPropagation();
+        }}
+      />
+      <button type="button" aria-label={t('common.save')} onClick={handleCreateFolderSubmit}>✓</button>
+      <button type="button" aria-label={t('common.cancel')} onClick={() => { setCreatingFolder(null); setCreateName(''); }}>✕</button>
+    </div>
+  );
+
+  const labelRows = (node, depth) => {
+    const visibleChildren = node.children.filter(child => moreLabels || !child.hidden);
+    const collapseKey = `${collapseOwner}:${allMode ? node.key : (node.members[0]?.path ?? node.key)}`;
+    const open = !collapsedFolders.includes(collapseKey);
+    const member = node.members[0];
+    // A real \Noselect container has no mail to open but keeps the folder menu and subfolder create.
+    const owner = member || node.containers[0];
+    const selectable = node.members.some(m => !m.folder.no_select);
+    const folderPath = allMode ? labelToken(node.key) : member?.path;
+    const active = selectable && (allMode ? onView(null, folderPath) : isAt(folderPath));
+    // The badge counts only what the row opens: the node's own folders (members are already the
+    // selectable ones). Folded children keep their own rows, so counting them here would overstate.
+    const badge = combinedBadge(node.members.map(member => member.folder), { max: 9999 });
+    const fullName = labelKeyDisplay(node.key);
+    return (
+      <div className="gmail-label-branch" key={node.key}>
+        <div
+          className={`gmail-label-row${active ? ' gmail-nav-item-active' : ''}${node.hidden ? ' gmail-label-hidden' : ''}${dropClass(member?.path)}`}
+          style={{ '--gmail-label-depth': depth }}
+          onContextMenu={!allMode && owner ? (e) => openFolderCtxMenu(e, scopeAccount.id, owner.folder) : undefined}
+          {...dropProps(member?.path)}
+        >
+          {visibleChildren.length > 0 && !collapsed && (
+            <button type="button" className="gmail-label-caret" tabIndex={-1}
+              aria-expanded={open}
+              aria-label={t(open ? 'sidebar.gmail.collapseLabel' : 'sidebar.gmail.expandLabel', { name: node.name })}
+              onClick={() => toggleCollapsedFolder(collapseOwner, collapseKey.slice(collapseOwner.length + 1))}>
+              <span style={{ display: 'flex', transform: open ? 'rotate(90deg)' : 'none' }}>{GMAIL_ICONS.caret}</span>
+            </button>
+          )}
+          {!allMode && owner && renamingFolder?.accountId === scopeAccount.id && renamingFolder?.path === owner.path ? renameInput() : <button
+            type="button"
+            className="gmail-label-link"
+            data-nav-id={`label:${node.key}`}
+            title={fullName}
+            aria-current={active ? 'page' : undefined}
+            disabled={!selectable}
+            onClick={() => selectable && go(folderPath)}
+          >
+            <span className="gmail-label-icon">{GMAIL_ICONS.labelFilled}</span>
+            <span className="gmail-nav-text">{node.name}</span>
+            {badge && <span className="gmail-nav-count" title={badge.title}>{badge.text}</span>}
+          </button>}
+          {!collapsed && !allMode && owner && (
+            <button type="button" className="gmail-label-more" tabIndex={-1}
+              aria-label={t('sidebar.gmail.labelOptions', { name: node.name })}
+              title={t('sidebar.gmail.labelOptions', { name: node.name })}
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                openFolderCtxMenu({ preventDefault() {}, stopPropagation() {}, clientX: rect.left, clientY: rect.bottom }, scopeAccount.id, owner.folder);
+              }}>
+              {GMAIL_ICONS.more}
+            </button>
+          )}
+        </div>
+        {open && !collapsed && visibleChildren.map(child => labelRows(child, depth + 1))}
+        {!allMode && owner && creatingFolder?.accountId === scopeAccount.id && creatingFolder?.parentPath === owner.path && createInput(depth + 1)}
+      </div>
+    );
+  };
+
+  const startCreate = (e) => {
+    if (!allMode) { handleStartCreateFolder(scopeAccount.id); return; }
+    const candidates = enabled;
+    if (candidates.length === 1) { handleStartCreateFolder(candidates[0].id); return; }
+    const rect = e.currentTarget.getBoundingClientRect();
+    openMenu({
+      x: rect.left, y: rect.bottom,
+      title: t('sidebar.gmail.createLabelIn'),
+      items: candidates.map(account => ({
+        label: account.name || account.email_address,
+        icon: <AccountMark accountId={account.id} color={account.color} size={8} />,
+        action: () => handleStartCreateFolder(account.id),
+      })),
+    });
+  };
+
+  // ── Account switcher ────────────────────────────────────────────────────────
+  // Keeps the kind of mailbox on show: Sent in one account is Sent in the next, or All accounts.
+  const switchAccount = (nextId) => {
+    let target = null;
+    if (selectedFolder === 'INBOX' || selectedFolder === SNOOZED_FOLDER || parseScopeToken(selectedFolder)) target = selectedFolder;
+    else if (scopeAccount) {
+      const role = ['inbox', ...AGGREGATE_ROLES].find(role => selectedRoles[role]?.path === selectedFolder);
+      const label = accountLabels(scopeAccount, folders[scopeAccount.id] || []).find(l => l.folder.path === selectedFolder);
+      target = role === 'inbox' ? 'INBOX' : role ? roleToken(role) : label ? labelToken(label.key) : null;
+    }
+    // A role or label resolves to the next account's own folder; Inbox, Snoozed and Starred stay.
+    const path = nextId && target !== STARRED_VIEW && parseScopeToken(target)
+      ? aggregateTargets(target, accounts.filter(a => a.id === nextId), folders, { includeAll: true })[0]?.[1]
+      : target;
+    setSelectedAccount(nextId, path || 'INBOX');
+  };
+
+  return (
+    <>
+      <div className="gmail-compose-wrap">
+        <button type="button" className="gmail-compose-button" onClick={() => openCompose({})}
+          title={collapsed ? t('sidebar.compose') : undefined} aria-label={collapsed ? t('sidebar.compose') : undefined}>
+          <span className="gmail-compose-icon">{ICONS.compose}</span>
+          <span className="gmail-compose-text">{t('sidebar.compose')}</span>
+        </button>
+      </div>
+      {enabled.length >= 2 && (
+        <label className="gmail-account-switcher">
+          <span className="gmail-account-switcher-mark">
+            {scopeAccount ? <AccountMark accountId={scopeAccount.id} color={scopeAccount.color} size={8} /> : ICONS.contacts}
+          </span>
+          {/* A long name cuts the address off; the title shows the whole of it. Collapsed, the mark
+              is the whole control and the select fills it, so the switcher stays reachable there. */}
+          <select aria-label={t('sidebar.gmail.account')} title={scopeAccount ? accountOptionLabel(scopeAccount) : t('sidebar.gmail.allAccounts')}
+            value={scopeAccount?.id || ''} onChange={e => switchAccount(e.target.value || null)}>
+            <option value="">{t('sidebar.gmail.allAccounts')}</option>
+            {enabled.map(account => (
+              <option key={account.id} value={account.id}>{accountOptionLabel(account)}</option>
+            ))}
+          </select>
+          {GMAIL_ICONS.chevron}
+        </label>
+      )}
+      <div className="gmail-sidebar-scroll">
+        {enabled.filter(account => folderLoadErrors[account.id]).map(account => (
+          <div key={account.id} role="alert" style={{ padding: 8 }}>
+            {account.name || account.email_address}: {folderLoadErrors[account.id]}{' '}
+            <button type="button" onClick={() => loadFolders(account.id)}>{t('common.retry')}</button>
+          </div>
+        ))}
+        {enabled.filter(account => account.sync_error).map(account => (
+          <div key={account.id} data-account-recovery={account.id} style={{ padding: 8 }}>
+            <AccountMark accountId={account.id} color={account.color} size={8} style={{ boxShadow: '0 0 0 2px rgba(248,113,113,0.4)' }} />{' '}
+            {account.name || account.email_address}{' '}
+            <button type="button" title={t('accountErrors.label.openRow')} onClick={() => openAccountRow(account)}
+              style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--red)', textDecoration: 'underline dotted' }}>
+              {t(describeAccountError(account).labelKey)}
+            </button>
+          </div>
+        ))}
+        <nav className="gmail-navigation" aria-label={t('sidebar.gmail.folders')}>
+          {row({
+            id: 'inbox', label: t('folders.inbox'), icon: ICONS.inbox,
+            active: inInbox && (activeCategory || 'primary') === 'primary',
+            badge: inboxBadge,
+            onClick: () => go('INBOX'),
+            dropPath: 'INBOX',
+          })}
+          {row({ id: 'starred', label: t('sidebar.gmail.starred'), icon: ICONS.star, active: isAt(STARRED_VIEW), onClick: () => go(STARRED_VIEW) })}
+          {snoozedVisible && row({ id: 'snoozed', label: t('sidebar.snoozed'), icon: ICONS.snoozed, active: isAt(SNOOZED_FOLDER), onClick: () => go(SNOOZED_FOLDER) })}
+          {sent && row({ id: 'sent', label: t('folders.sent'), icon: ICONS.sent, active: isAt(sent.folder), onClick: () => go(sent.folder), dropPath: sent.folder })}
+          {drafts && row({ id: 'drafts', label: t('folders.drafts'), icon: ICONS.drafts, active: isAt(drafts.folder), onClick: () => go(drafts.folder),
+            badge: (() => { const b = combinedBadge(drafts.folders, { kind: 'total' }); return b && { ...b, title: t('sidebar.gmail.draftsTitle') }; })() })}
+          {categoriesOn && (
+            <>
+              <button type="button" className="gmail-nav-item gmail-category-toggle" data-nav-id="categories"
+                aria-expanded={categoriesOpen} onClick={() => setCategoriesOpen(v => !v)}
+                title={collapsed ? t('sidebar.gmail.categories') : undefined} aria-label={collapsed ? t('sidebar.gmail.categories') : undefined}>
+                <span className="gmail-category-caret" style={{ transform: categoriesOpen ? 'rotate(90deg)' : 'none' }}>{GMAIL_ICONS.caret}</span>
+                <span className="gmail-nav-icon">{GMAIL_ICONS.label}</span>
+                <span className="gmail-nav-text">{t('sidebar.gmail.categories')}</span>
+              </button>
+              {categoriesOpen && (
+                <div className="gmail-category-items">
+                  {GMAIL_CATEGORIES.map(cat => row({
+                    id: `category:${cat}`, label: t(`messageList.categories.${cat}`), icon: GMAIL_ICONS.label,
+                    active: inInbox && activeCategory === cat,
+                    badge: unreadBadge({ count: categoryCounts[cat], known: Number.isFinite(categoryCounts[cat]), max: 9999 }),
+                    onClick: () => { go('INBOX'); setActiveCategory(cat); },
+                  }))}
+                </div>
+              )}
+            </>
+          )}
+          {more && (
+            <>
+              {scheduledVisible && row({
+                id: 'scheduled', label: t('sidebar.scheduled'), icon: <SendLaterIcon size={16} />,
+                active: onView(null, SCHEDULED_VIEW), onClick: () => setSelectedAccount(null, SCHEDULED_VIEW),
+                badge: unreadBadge({ count: scheduledCount }),
+              })}
+              {spam && row({ id: 'spam', label: t('folders.spam'), icon: ICONS.spam, active: isAt(spam.folder), onClick: () => go(spam.folder),
+                badge: combinedBadge(spam.folders, { max: 9999 }), dropPath: spam.folder })}
+              {trash && row({ id: 'trash', label: t('folders.trash'), icon: ICONS.trash, active: isAt(trash.folder), onClick: () => go(trash.folder), dropPath: trash.folder })}
+              {archive && row({ id: 'archive', label: t('folders.archive'), icon: GMAIL_ICONS.archive, active: isAt(archive.folder), onClick: () => go(archive.folder), dropPath: archive.folder })}
+            </>
+          )}
+          <button type="button" className="gmail-nav-item" data-nav-id="more" aria-expanded={more} onClick={() => setMore(v => !v)}
+            title={collapsed ? t(more ? 'sidebar.gmail.less' : 'sidebar.gmail.more') : undefined}
+            aria-label={collapsed ? t(more ? 'sidebar.gmail.less' : 'sidebar.gmail.more') : undefined}>
+            <span className={`gmail-nav-icon${more ? ' gmail-chevron-up' : ''}`}>{GMAIL_ICONS.chevron}</span>
+            <span className="gmail-nav-text">{t(more ? 'sidebar.gmail.less' : 'sidebar.gmail.more')}</span>
+          </button>
+        </nav>
+        <section className="gmail-labels" aria-label={t('sidebar.gmail.labels')}>
+          <div className="gmail-labels-heading">
+            <h2>{t('sidebar.gmail.labels')}</h2>
+            <button type="button" className="gmail-create-label" aria-label={t('sidebar.gmail.createLabel')} title={t('sidebar.gmail.createLabel')}
+              onClick={startCreate}>
+              {GMAIL_ICONS.plus}
+            </button>
+          </div>
+          {creatingFolder && !creatingFolder.parentPath && (allMode || creatingFolder.accountId === scopeAccount.id) && createInput(0)}
+          {tree.filter(node => moreLabels || !node.hidden).map(node => labelRows(node, 0))}
+          {anyHidden(tree) && (
+            <button type="button" className="gmail-nav-item gmail-labels-more" data-nav-id="more-labels" aria-expanded={moreLabels}
+              onClick={() => setMoreLabels(v => !v)}
+              title={collapsed ? t(moreLabels ? 'sidebar.gmail.less' : 'sidebar.gmail.more') : undefined}>
+              <span className={`gmail-nav-icon${moreLabels ? ' gmail-chevron-up' : ''}`}>{GMAIL_ICONS.chevron}</span>
+              <span className="gmail-nav-text">{t(moreLabels ? 'sidebar.gmail.less' : 'sidebar.gmail.more')}</span>
+            </button>
+          )}
+        </section>
+        {children && <div className="gmail-favorites">{children}</div>}
+      </div>
+    </>
+  );
+}
+
 function NavItem({ icon, label, active, collapsed, badge, badgeStale = false, badgeTitle, alert = null, onClick, mailboxRow = false }) {
   const navBadge = unreadBadge({ count: badge, stale: badgeStale, max: 999 });
   // The name says what the badge and the dot show: "Scheduled, Waiting to be sent: 1, Need

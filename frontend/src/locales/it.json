@@ -288,6 +288,12 @@
     "smtpAuthDisabled": "Microsoft ha disattivato l'invio dalle app di posta (SMTP) per questo account. Puoi comunque inviare da Outlook sul web. Per un account aziendale o scolastico, l'amministratore può riattivarlo."
   },
   "message": {
+    "olderMessages_one": "{{count}} messaggio meno recente",
+    "olderMessages_other": "{{count}} messaggi meno recenti",
+    "expandAll": "Espandi tutto",
+    "collapseAll": "Comprimi tutto",
+    "showTrimmed": "Mostra contenuto tagliato",
+    "hideTrimmed": "Nascondi contenuto tagliato",
     "find": {
       "title": "Cerca",
       "close": "Chiudi ricerca",
@@ -430,6 +436,11 @@
     }
   },
   "messageList": {
+    "inboxType": "Tipo di posta in arrivo",
+    "inboxDefault": "Predefinito",
+    "unreadFirst": "Non letti prima",
+    "sectionUnread": "Non letti",
+    "sectionEverythingElse": "Tutto il resto",
     "replyDraftChanged": "La bozza di risposta è cambiata. Prova ad aprirla di nuovo.",
     "replyDraftKeepCurrent": "Salva il messaggio attuale e gestisci i suoi allegati prima di aprire questa bozza.",
     "replyDraftUnavailable": "Questa bozza di risposta non è più disponibile.",
@@ -558,6 +569,10 @@
     "changeLayout": "Cambia disposizione",
     "layout": "Layout",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Posta in arrivo e lettura a tutta larghezza in stile Gmail"
+      },
       "focused": {
         "label": "Concentrato",
         "description": "Pannello elenco minimo, area di lettura massima"
@@ -670,7 +685,24 @@
     "scheduledAttention": "Richiedono attenzione: {{n}}",
     "favorites": "Preferiti",
     "reorderFolder": "Trascina per riordinare la cartella",
-    "draftsTotal": "Bozze: {{n}}"
+    "draftsTotal": "Bozze: {{n}}",
+    "gmail": {
+      "folders": "Cartelle di posta",
+      "starred": "Speciali",
+      "categories": "Categorie",
+      "more": "Altro",
+      "less": "Meno",
+      "labels": "Etichette",
+      "createLabel": "Crea nuova etichetta",
+      "createLabelIn": "Crea l’etichetta in",
+      "labelName": "Nome etichetta",
+      "labelOptions": "Opzioni per {{name}}",
+      "expandLabel": "Espandi {{name}}",
+      "collapseLabel": "Comprimi {{name}}",
+      "account": "Account",
+      "allAccounts": "Tutti gli account",
+      "draftsTitle": "Bozze salvate"
+    }
   },
   "scheduled": {
     "refresh": "Aggiorna",
@@ -1254,7 +1286,7 @@
       "antispamEnabledDesc": "I nuovi messaggi vengono classificati automaticamente; lo spam ad alta confidenza viene spostato nella cartella Junk.",
       "trustedAuthservLabel": "ID Authentication-Results attendibile",
       "trustedAuthservPlaceholder": "mx.example.com",
-      "trustedAuthservDesc": "Sono considerati attendibili solo gli header Authentication-Results scritti da questo ID. Lascia vuoto per ignorarli tutti: un header non attendibile può dichiarare qualsiasi risultato, anche un pass.",
+      "trustedAuthservDesc": "Sono considerati attendibili solo gli header Authentication-Results scritti da questo ID. Lascia vuoto per ignorarli tutti: un header non attendibile può dichiarare qualsiasi risultato, anche un pass. Impostalo solo se quel server rimuove o sostituisce gli header Authentication-Results già presenti nella posta in arrivo. I loghi dei mittenti (BIMI) riflettono il risultato DMARC di questo server per il dominio del mittente e il logo pubblicato da quel dominio; i certificati di marchio non vengono verificati.",
       "trustedAuthservDetected": "Visti sui messaggi recenti (clicca per usare):",
       "trustedAuthservDetectedNone": "Nessun dato ancora: i messaggi vengono esaminati quando l'antispam è attivo per questo account.",
       "trustedAuthservWarn": "Considera attendibile solo un ID che riconosci come il server di ricezione del tuo provider.",
@@ -1337,7 +1369,7 @@
       "autosaveDraftsDesc": "Salva il messaggio nelle Bozze durante la scrittura, a ogni pausa e quando si passa ad altro. Se disattivato, un messaggio viene salvato solo con «Salva bozza» o quando si inizia un altro messaggio. Un browser chiede conferma prima di chiudere una pagina con testo non salvato, ma su un telefono o nell'app MailFlow un messaggio non salvato può andare perso.",
       "title": "Elenco messaggi",
       "senderFavicons": "Favicon dei mittenti",
-      "senderFaviconsDesc": "Mostra le icone dei siti web per i mittenti senza foto del contatto. A Twenty Icons viene inviato solo il dominio del mittente, mai l'indirizzo email completo.",
+      "senderFaviconsDesc": "Mostra le icone dei siti web per i mittenti senza foto del contatto. A Twenty Icons viene inviato solo il dominio del mittente, mai l'indirizzo email completo. Per i messaggi il cui dominio del mittente supera DMARC, il server MailFlow cerca anche in background il record BIMI del dominio e scarica il logo dall'URL che pubblica.",
       "senderFaviconsSaveError": "Impossibile salvare l'impostazione delle favicon dei mittenti.",
       "scrollingMode": "Modalità di scorrimento",
       "infiniteScroll": "Scorrimento infinito",
