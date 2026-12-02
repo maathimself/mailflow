@@ -1903,6 +1903,8 @@ describe('MessageList — opening a conversation reads all of it', () => {
     assert.equal(useStore.getState().messages[0].unread_count, 0);
     await React.act(async () => { useStore.getState().setSelectedMessage(null); });
   });
+});
+
 test('the Gmail layout\'s inline rows opt in only on desktop and retain native row interactions', async () => {
   try {
     for (const [row, threadedView] of [[MESSAGE, false], [THREAD, true]]) {

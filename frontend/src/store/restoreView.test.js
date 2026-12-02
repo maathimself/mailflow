@@ -165,6 +165,8 @@ test('a list of messages takes back every message of a conversation', () => {
   open(null, 'Snoozed', [newer]);
   useStore.getState().restoreMessages([older]);
   assert.deepEqual(ids(), ['f-2', 'f-1']);
+});
+
 test('undo restores an unread row into the Gmail Inbox unread section', () => {
   const unread = { id: 'undo-unread', account_id: 'a', folder: 'INBOX', is_read: false, date: '2025-01-01' };
   const read = { id: 'undo-read', account_id: 'a', folder: 'INBOX', is_read: true, date: '2026-01-01' };
