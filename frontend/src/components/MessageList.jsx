@@ -2897,8 +2897,7 @@ function MailboxList({ searchTarget }) {
     api.getMessageBody(message.id).catch(() => {});
     selectListedMessage(useStore, message.id);
     listRef.current?.focus({ preventScroll: true });
-    if (isThreadListRow(message)) setTimeout(() => markMessageReadOnOpen(message), 0);
-    else markMessageReadOnOpen(message);
+    if (!isThreadListRow(message)) markMessageReadOnOpen(message);
   };
 
   // An advance after a delete, archive or move anywhere (the panes included) opens the next row
