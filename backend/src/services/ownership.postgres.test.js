@@ -33,7 +33,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('ownership lookups Post
     await database.client.query(`
       CREATE TEMP TABLE email_accounts (id uuid PRIMARY KEY, user_id text, enabled boolean,
         protocol text, email_address text, folder_mappings jsonb);
-      CREATE TEMP TABLE messages (id uuid PRIMARY KEY, account_id uuid, subject text,
+      CREATE TEMP TABLE messages (id uuid PRIMARY KEY, account_id uuid, subject text, bimi_domain text, bimi_authserv_id text,
         is_deleted boolean DEFAULT false);
       CREATE TEMP TABLE account_aliases (id uuid PRIMARY KEY, account_id uuid, email text);
       CREATE TEMP TABLE address_books (id uuid PRIMARY KEY, user_id text, source text);

@@ -234,7 +234,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('sent Watch through rea
         is_bulk boolean, read_changed_at timestamptz, star_changed_at timestamptz,
         spam_score_sa real, spam_score_ml real, spam_verdict text, spam_analyzed_at timestamptz,
         spam_details jsonb, spam_user_override text, category text, list_unsubscribe text,
-        list_unsubscribe_post text, unsubscribed_at timestamptz, delivery_addresses jsonb,
+        list_unsubscribe_post text, unsubscribed_at timestamptz, bimi_domain text, bimi_authserv_id text, delivery_addresses jsonb,
         sender_name text, sender_email text, forwarded_from_name text, forwarded_from_email text,
         forwarded_via text, provider_msgid text, plugin_annotations jsonb DEFAULT '{"gtd":{"gist":"Synthetic waiting"}}',
         UNIQUE(account_id,uid,folder));
