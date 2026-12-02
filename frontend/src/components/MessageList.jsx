@@ -2913,7 +2913,7 @@ function MailboxList({ searchTarget }) {
   // Mark a message read when it is opened, honoring the manual/delay/instant setting.
   // Shared by the main-pane selection (handleSelect) and the detached-window open
   // path (#219) so both routes behave identically.
-  const markMessageReadOnOpen = (message) => {
+  const markMessageReadOnOpen = (message, { readThread = true } = {}) => {
     cancelScheduledMarkRead(autoMarkReadTimerRef.current);
     autoMarkReadTimerRef.current = null;
     if (markReadBehavior === 'manual') return;
@@ -2933,7 +2933,7 @@ function MailboxList({ searchTarget }) {
           ? Math.max(0, (Number(prevUnread) || 0) - (message.is_read ? 0 : 1))
           : 0,
       });
-      if (othersUnread) {
+      if (othersUnread && readThread) {
         resolveMessagesForThreadAction(message).then(msgs => {
           const tid = message.thread_id || message.id;
           setThreadMessages(tid, msgs.map(m => m.id === message.id ? { ...m, is_read: representativeRead } : m));
@@ -2969,7 +2969,7 @@ function MailboxList({ searchTarget }) {
     if (!message || isMobile) return;
     openMessageWindow(message.id);
     api.getMessageBody(message.id).catch(() => {});
-    markMessageReadOnOpen(message);
+    markMessageReadOnOpen(message, { readThread: false });
     const unreadCount = Number(message.unread_count);
     if (message.thread_id && unreadCount > 1) {
       setTimeout(() => {
