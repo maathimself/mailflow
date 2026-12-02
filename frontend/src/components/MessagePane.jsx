@@ -1225,8 +1225,20 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       const result = await api.unsubscribeMessage(msg.id);
       const succeeded = result.type === 'one-click' || result.type === 'url' || result.type === 'mailto';
       if (!succeeded) { setUnsubscribeStatus('error'); return; }
-      if (result.type === 'url' && result.url) window.open(result.url, '_blank', 'noopener,noreferrer');
-      else if (result.type === 'mailto' && result.mailto) window.open(result.mailto, '_blank', 'noopener,noreferrer');
+      // Only a one-click POST unsubscribes on the server. For a URL or mailto the user has to
+      // finish it in the page or mail client that opens, so this is not reported as done.
+      if (result.type !== 'one-click') {
+        const target = result.type === 'url' ? result.url : result.mailto;
+        const win = target ? window.open(target, '_blank', 'noopener,noreferrer') : null;
+        setUnsubscribeStatus(null);
+        if (win || result.type === 'mailto') {
+          addNotification({ title: t('message.unsubscribe.manual') });
+        } else {
+          setUnsubscribeStatus('error');
+          addNotification({ type: 'error', title: t('message.unsubscribe.error') });
+        }
+        return;
+      }
       setUnsubscribeStatus('done');
       addNotification({
         title: t('message.unsubscribe.done'),

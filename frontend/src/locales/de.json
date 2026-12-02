@@ -390,6 +390,7 @@
       "button": "Abmelden",
       "done": "Erfolgreich abgemeldet.",
       "error": "Abmeldung fehlgeschlagen.",
+      "manual": "Abmeldeseite geöffnet. Bitte dort die Abmeldung bestätigen.",
       "moveToTrash": "In den Papierkorb verschieben"
     },
     "aiClassify": {

@@ -390,6 +390,7 @@
       "button": "取消订阅",
       "done": "取消订阅成功。",
       "error": "取消订阅失败。",
+      "manual": "已打开退订页面，请在该页面确认。",
       "moveToTrash": "移至垃圾箱"
     },
     "aiClassify": {

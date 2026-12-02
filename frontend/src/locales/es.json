@@ -390,6 +390,7 @@
       "button": "Darse de baja",
       "done": "Dado de baja correctamente.",
       "error": "Error al darse de baja.",
+      "manual": "Se abrió la página de baja. Confírmala allí.",
       "moveToTrash": "Mover a la papelera"
     },
     "aiClassify": {

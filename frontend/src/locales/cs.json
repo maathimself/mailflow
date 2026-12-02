@@ -596,6 +596,7 @@
       "button": "Odhlásit odběr",
       "done": "Odběr byl úspěšně odhlášen.",
       "error": "Odběr se nepodařilo odhlásit.",
+      "manual": "Stránka odhlášení se otevřela. Potvrďte odhlášení tam.",
       "moveToTrash": "Přesunout do koše"
     },
     "aiClassify": {
