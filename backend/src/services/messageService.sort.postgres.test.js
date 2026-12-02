@@ -25,7 +25,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('list sort PostgreSQL',
         include_in_unified_inbox boolean, name text, email_address text, color text,
         folder_mappings jsonb);
       CREATE TEMP TABLE folders (account_id uuid, path text, name text, delimiter text,
-        special_use text, total_count integer DEFAULT 0, unread_count integer DEFAULT 0);
+        special_use text, total_count integer DEFAULT 0, unread_count integer DEFAULT 0, no_select boolean DEFAULT false);
       CREATE TEMP TABLE messages (id uuid PRIMARY KEY, account_id uuid, folder text,
         uid bigint, message_id text, in_reply_to text, thread_references text,
         thread_id text, thread_key text, date timestamptz, is_deleted boolean DEFAULT false,
@@ -34,6 +34,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('list sort PostgreSQL',
         has_attachments boolean DEFAULT false, category text, list_unsubscribe text,
         list_unsubscribe_post text, delivery_addresses jsonb, spam_verdict text,
         spam_user_override text, spam_score_ml real, flags jsonb, unsubscribed_at timestamptz,
+        bimi_domain text, bimi_authserv_id text,
         normalized_subject text GENERATED ALWAYS AS (
           lower(trim(regexp_replace(coalesce(subject, ''), '^(re|fw|fwd)[[:space:]]*:[[:space:]]*', '', 'i')))
         ) STORED);
@@ -122,6 +123,27 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('list sort PostgreSQL',
     await insert({ subject: 'archive read', folder: 'Archive', date: '2026-01-01T10:00Z' });
     await database.query("UPDATE messages SET is_read = true WHERE subject = 'archive read'");
     expect(await subjects({ folder: 'Archive', unreadFirst: true })).toEqual(['archive read', 'archive unread']);
+  it('carries each represented message BIMI hint into list and deep-link readers', async () => {
+    const first = id(), mid = id(), plain = id();
+    await database.query(`INSERT INTO messages(id,account_id,folder,uid,message_id,thread_id,thread_key,date,subject,from_email,bimi_domain,bimi_authserv_id)
+      VALUES ($1,$4,'INBOX',1,'<first@example.com>','<bimi@example.com>','<bimi@example.com>','2026-01-01','Synthetic','first@example.com',NULL,NULL),
+             ($2,$4,'INBOX',2,'<bimi@example.com>','<bimi@example.com>','<bimi@example.com>','2026-01-02','Synthetic','x@brand.example','brand.example','mx.example'),
+             ($3,$4,'INBOX',3,'<plain@example.com>','<plain@example.com>','<plain@example.com>','2026-01-03','Plain','plain@example.com',NULL,NULL)`, [first, mid, plain, account]);
+    const flat = await listMessages({ userId: 'owner', accountId: account, folder: 'INBOX' });
+    expect(flat.messages.find(row => row.id === mid)?.has_bimi).toBe(true);
+    expect(flat.messages.find(row => row.id === first)?.has_bimi).toBe(false);
+    expect(flat.messages.find(row => row.id === plain)?.has_bimi).toBe(false);
+    const grouped = await listMessages({ userId: 'owner', accountId: account, folder: 'INBOX', threaded: 'true' });
+    expect(grouped.messages.find(row => row.id === mid)?.has_bimi).toBe(true);
+    expect(grouped.messages.find(row => row.id === plain)?.has_bimi).toBe(false);
+    for (const [ref, expected] of [['<bimi@example.com>', true], ['<plain@example.com>', false]]) {
+      const deep = await fetch(`${base}/api/mail/resolve-message?ref=${encodeURIComponent(ref)}`);
+      expect((await deep.json()).has_bimi).toBe(expected);
+    }
+    const thread = await fetch(`${base}/api/mail/thread?id=${encodeURIComponent('<bimi@example.com>')}`);
+    const messages = (await thread.json()).messages;
+    expect(messages.find(row => row.id === first)?.has_bimi).toBe(false);
+    expect(messages.find(row => row.id === mid)?.has_bimi).toBe(true);
   });
 
   it('keeps newest first when no order is given', async () => {

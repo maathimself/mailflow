@@ -169,6 +169,8 @@ function reconcileGmailNavigation(get, layout) {
 }
 
 export const useStore = create((set, get) => ({
+  bimiRevision: 0,
+  bumpBimiRevision: () => set(state => ({ bimiRevision: state.bimiRevision + 1 })),
   // Auth
   user: null,
   setUser: (user) => {

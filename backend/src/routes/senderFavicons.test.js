@@ -45,6 +45,16 @@ describe('createSenderFaviconHandler', () => {
     expect(deps.getFavicon).toHaveBeenCalledWith('example.com');
   });
 
+  it('uses only cache for a cache-only request', async () => {
+    const deps = dependencies();
+    deps.readCached = vi.fn(async () => ({ kind: 'miss' }));
+    const res = response();
+    await createSenderFaviconHandler(deps)({ ...request(), query: { cacheOnly: '1' } }, res);
+    expect(res.statusCode).toBe(404);
+    expect(deps.readCached).toHaveBeenCalledWith('example.com');
+    expect(deps.getFavicon).not.toHaveBeenCalled();
+  });
+
   it('returns 400 for an invalid domain before rate limiting', async () => {
     const deps = dependencies();
     const res = response();

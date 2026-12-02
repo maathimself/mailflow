@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dmarcPassFor,
   parseAuthResults,
   extractAuthResultHeaders,
   extractAuthservId,
@@ -216,5 +217,26 @@ describe('authserv-id trust gate', () => {
     };
     expect(parseAuthResults(headers, { trustedAuthservIds: 'mx.example.com' }))
       .toEqual({ dkim: 'pass', spf: 'pass', dmarc: null });
+  });
+});
+
+describe('dmarcPassFor', () => {
+  it('requires trusted, uncontested DMARC proof and rejects opaque forgeries', () => {
+    const check = value => dmarcPassFor({ 'authentication-results': value }, 'mx.example', 'brand.example');
+    expect(check('mx.example; spf=pass smtp.mailfrom="sender@example.com"; dmarc=pass header.from=brand.example')).toBe(true);
+    expect(check('mx.example; spf=pass smtp.mailfrom="a\\"; dmarc=fail header.from=brand.example"; dmarc=pass header.from=brand.example')).toBe(true);
+    expect(check('mx.example; spf=pass smtp.mailfrom="; dmarc=pass header.from=brand.example"')).toBe(false);
+    expect(check('mx.example; dmarc=pass header.from="brand.example"')).toBe(false);
+    expect(check('mx.example; dmarc=pass header.from=brand.example"suffix"')).toBe(false);
+    expect(check('mx.example; dmarc=pass header.from="prefix"brand.example')).toBe(false);
+    expect(check('mx.example; dmarc=pass header.from=brand.example; spf=pass smtp.mailfrom="unterminated')).toBe(false);
+    expect(check('mx.example; dmarc=pass header.from=brand.example; dmarc=fail header.from=brand.example reason="x"')).toBe(false);
+    const pass = 'mx.example; dmarc=pass (verified) header.from=brand.example';
+    expect(dmarcPassFor({ 'authentication-results': pass }, 'mx.example', 'brand.example')).toBe(true);
+    expect(dmarcPassFor({ 'authentication-results': pass }, '', 'brand.example')).toBe(false);
+    expect(dmarcPassFor({ 'authentication-results': pass }, 'other', 'brand.example')).toBe(false);
+    expect(dmarcPassFor({ 'authentication-results': pass }, 'mx.example', 'other.example')).toBe(false);
+    expect(dmarcPassFor({ 'authentication-results': 'mx.example; spf=pass (note; dmarc=pass header.from=brand.example)' }, 'mx.example', 'brand.example')).toBe(false);
+    expect(dmarcPassFor({ 'authentication-results': `${pass}\nmx.example; dmarc=fail header.from=brand.example` }, 'mx.example', 'brand.example')).toBe(false);
   });
 });

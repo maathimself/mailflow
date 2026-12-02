@@ -52,6 +52,7 @@ export function rowOwnMessage(row) {
     ...row,
     from_email: row.reply_from_email,
     from_name: row.reply_from_name,
+    ...(Object.hasOwn(row, 'reply_has_contact_photo') ? { has_contact_photo: row.reply_has_contact_photo } : {}),
     ...(Object.hasOwn(row, 'reply_subject') ? { subject: row.reply_subject } : {}),
   };
 }

@@ -1,3 +1,5 @@
+import { normalizeSenderDomain } from './senderFavicon.js';
+
 // Authentication-Results header parser (v0.2).
 //
 // Parses the `Authentication-Results:` header per RFC 7601 (updated by
@@ -224,4 +226,59 @@ function splitResultSegments(payload) {
     segments.push(stripped);
   }
   return segments;
+}
+
+// Require a domain-specific pass and reject conflicting trusted results.
+export function dmarcPassFor(headers, trustedIds, domain) {
+  const trusted = trustedSet(trustedIds);
+  const target = normalizeSenderDomain(domain);
+  if (!target || !trusted.size) return false;
+  let pass = false;
+  for (const payload of extractAuthResultHeaders(headers)) {
+    if (!trusted.has(extractAuthservId(payload))) continue;
+    const clean = stripBimiComments(payload);
+    if (clean === null) return false;
+    for (const segment of splitResultSegments(clean)) {
+      const result = /^dmarc\s*=\s*([a-z0-9_]+)(?=\s|$)/i.exec(segment);
+      if (!result) continue;
+      const domains = [...segment.matchAll(/(?:^|\s)header\.from\s*=\s*([^\s;]+)/gi)];
+      if (!domains.some(match => normalizeSenderDomain(match[1]) === target)) continue;
+      if (domains.length !== 1) return false;
+      if (result[1].toLowerCase() !== 'pass') return false;
+      pass = true;
+    }
+  }
+  return pass;
+}
+
+// Mask comments and quoted values before splitting so their contents cannot
+// introduce methods or properties. Malformed input cannot establish trust.
+function stripBimiComments(payload) {
+  let depth = 0;
+  let quoted = false;
+  let escaped = false;
+  let clean = '';
+  for (let index = 0; index < payload.length; index++) {
+    const char = payload[index];
+    if (quoted) {
+      if (char.charCodeAt(0) < 32 && char !== '\t') return null;
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') {
+        if (payload[index + 1] && !/[\s;(]/.test(payload[index + 1])) return null;
+        quoted = false;
+      }
+      clean += '!';
+      continue;
+    }
+    if (char === "\\") return null;
+    if (char === '"' && !depth) {
+      if (!/=\s*$/.test(clean)) return null;
+      quoted = true; clean += '!'; continue;
+    }
+    if (char === '(') { depth++; clean += ' '; }
+    else if (char === ')') { if (!depth) return null; depth--; clean += ' '; }
+    else clean += depth ? ' ' : char;
+  }
+  return depth || quoted ? null : clean;
 }

@@ -1,3 +1,5 @@
+import { bimiProvenance } from './senderBimi.js';
+import { kickBimiSweep } from './bimiSweep.js';
 import { notifyMessageRowsDeleted } from './messageRowsDeleted.js';
 import { FolderStatusMonitor, checkpointFolderStatus } from './folderStatus.js';
 import { extractImapError } from './imapError.js';
@@ -1525,7 +1527,7 @@ export async function insertCopiedSibling(accountId, uid, fromFolder, toFolder, 
       read_changed_at, star_changed_at, spam_score_sa, spam_score_ml,
       spam_verdict, spam_analyzed_at, spam_details, spam_user_override,
       category, list_unsubscribe, list_unsubscribe_post, unsubscribed_at, delivery_addresses, sender_name, sender_email,
-      forwarded_from_name, forwarded_from_email, forwarded_via, bcc_addresses, plugin_annotations, provider_msgid
+      forwarded_from_name, forwarded_from_email, forwarded_via, bcc_addresses, plugin_annotations, provider_msgid, bimi_domain, bimi_authserv_id
     )
     SELECT
       account_id, $4, $5, message_id, subject,
@@ -1536,7 +1538,7 @@ export async function insertCopiedSibling(accountId, uid, fromFolder, toFolder, 
       read_changed_at, star_changed_at, spam_score_sa, spam_score_ml,
       spam_verdict, spam_analyzed_at, spam_details, spam_user_override,
       category, list_unsubscribe, list_unsubscribe_post, unsubscribed_at, delivery_addresses, sender_name, sender_email,
-      forwarded_from_name, forwarded_from_email, forwarded_via, bcc_addresses, plugin_annotations, provider_msgid
+      forwarded_from_name, forwarded_from_email, forwarded_via, bcc_addresses, plugin_annotations, provider_msgid, bimi_domain, bimi_authserv_id
     FROM messages
     WHERE account_id = $1 AND folder = $2 AND uid = $3
     ON CONFLICT (account_id, uid, folder) DO NOTHING
@@ -5056,6 +5058,7 @@ export class ImapManager {
               } catch { /* non-fatal — leave category NULL */ }
             }
 
+            const bimiProof = bimiProvenance(account, parsed);
             const result = await query(`
               INSERT INTO messages (
                 account_id, uid, folder, message_id, subject,
@@ -5066,10 +5069,12 @@ export class ImapManager {
                 thread_references, thread_id, is_bulk, category,
                 list_unsubscribe, list_unsubscribe_post, delivery_addresses,
                 sender_name, sender_email,
-                forwarded_from_name, forwarded_from_email, forwarded_via, provider_msgid
-              ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33)
+                forwarded_from_name, forwarded_from_email, forwarded_via, provider_msgid, bimi_domain, bimi_authserv_id
+              ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35)
               ON CONFLICT (account_id, uid, folder) DO UPDATE
-              SET provider_msgid = COALESCE(EXCLUDED.provider_msgid, messages.provider_msgid),
+              SET bimi_domain = CASE WHEN $36 THEN EXCLUDED.bimi_domain ELSE messages.bimi_domain END,
+                  bimi_authserv_id = CASE WHEN $36 THEN EXCLUDED.bimi_authserv_id ELSE messages.bimi_authserv_id END,
+                  provider_msgid = COALESCE(EXCLUDED.provider_msgid, messages.provider_msgid),
                   subject = CASE
                     WHEN EXCLUDED.subject IS NOT NULL
                          AND EXCLUDED.subject != ''
@@ -5148,7 +5153,9 @@ export class ImapManager {
               sanitizeStr(parsed.senderName), sanitizeStr(parsed.senderEmail),
               sanitizeStr(parsed.forwardedFromName), sanitizeStr(parsed.forwardedFromEmail), sanitizeStr(parsed.forwardedVia),
               providerProfile(account).labelStore ? parsed.providerMsgid || null : null,
+              ...bimiProof, Boolean(msg.headers?.length),
             ]);
+            if (result.rows[0]?.is_new && bimiProof[0]) kickBimiSweep();
             // A message a move dropped the row of, filed again here: it gets back what MailFlow
             // knew about it and is not new mail, as a move with a known uid is not
             // (services/movedRowCarry.js).
@@ -5790,6 +5797,7 @@ export class ImapManager {
                   } catch { /* non-fatal */ }
                 }
 
+                const bimiProof = bimiProvenance(account, parsed);
                 const bfInsert = await query(`
                   INSERT INTO messages (
                     account_id, uid, folder, message_id, subject,
@@ -5800,10 +5808,12 @@ export class ImapManager {
                     thread_references, thread_id, is_bulk, category,
                     list_unsubscribe, list_unsubscribe_post, delivery_addresses,
                     sender_name, sender_email,
-                    forwarded_from_name, forwarded_from_email, forwarded_via, provider_msgid
-                  ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33)
+                    forwarded_from_name, forwarded_from_email, forwarded_via, provider_msgid, bimi_domain, bimi_authserv_id
+                  ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35)
                   ON CONFLICT (account_id, uid, folder) DO UPDATE
-                  SET provider_msgid = COALESCE(EXCLUDED.provider_msgid, messages.provider_msgid),
+                  SET bimi_domain = CASE WHEN $36 THEN EXCLUDED.bimi_domain ELSE messages.bimi_domain END,
+                  bimi_authserv_id = CASE WHEN $36 THEN EXCLUDED.bimi_authserv_id ELSE messages.bimi_authserv_id END,
+                  provider_msgid = COALESCE(EXCLUDED.provider_msgid, messages.provider_msgid),
                       subject = CASE
                         WHEN EXCLUDED.subject IS NOT NULL
                              AND EXCLUDED.subject != ''
@@ -5880,7 +5890,9 @@ export class ImapManager {
                   sanitizeStr(parsed.senderName), sanitizeStr(parsed.senderEmail),
                   sanitizeStr(parsed.forwardedFromName), sanitizeStr(parsed.forwardedFromEmail), sanitizeStr(parsed.forwardedVia),
                   providerProfile(account).labelStore ? parsed.providerMsgid || null : null,
+                  ...bimiProof, Boolean(msg.headers?.length),
                 ]);
+                if (bfInsert.rows[0]?.is_new && bimiProof[0]) kickBimiSweep();
                 backfilledRows++;
                 // v0.2 antispam: classify genuinely-new rows — the same hook the
                 // sync path uses, so a manual reindex (or the initial population
@@ -6674,13 +6686,15 @@ export class ImapManager {
           AND f.uid_validity::text = $18)`;
     // All fields come from this live FETCH. Reusing a UID after UIDVALIDITY changes must
     // never pair the new headers with an old body's cache or an old recipient list.
+    const bimiProof = bimiProvenance(account, parsed);
     const { rows } = await query(`
       INSERT INTO messages (account_id, uid, folder, message_id, subject, from_name, from_email,
         to_addresses, cc_addresses, bcc_addresses, in_reply_to, thread_references, thread_id,
-        date, flags, has_attachments, attachments, is_read, provider_msgid)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11,$12,$13,$14,$15::jsonb,$16,$17::jsonb,true,$20)
+        date, flags, has_attachments, attachments, is_read, provider_msgid, bimi_domain, bimi_authserv_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10::jsonb,$11,$12,$13,$14,$15::jsonb,$16,$17::jsonb,true,$20,$21,$22)
       ON CONFLICT (account_id, uid, folder) DO UPDATE SET
         provider_msgid = EXCLUDED.provider_msgid,
+        bimi_domain = EXCLUDED.bimi_domain, bimi_authserv_id = EXCLUDED.bimi_authserv_id,
         message_id = EXCLUDED.message_id, subject = EXCLUDED.subject,
         from_name = EXCLUDED.from_name, from_email = EXCLUDED.from_email,
         to_addresses = EXCLUDED.to_addresses, cc_addresses = EXCLUDED.cc_addresses,
@@ -6695,12 +6709,14 @@ export class ImapManager {
         attachments = EXCLUDED.attachments,
         body_html = CASE WHEN ${sameIdentity} THEN messages.body_html ELSE NULL END,
         body_text = CASE WHEN ${sameIdentity} THEN messages.body_text ELSE NULL END, is_deleted = false
-      RETURNING id, thread_id`, [account.id, uid, folder, parsed.messageId, parsed.subject || '(no subject)',
+      RETURNING id, thread_id, (xmax = 0) AS is_new`, [account.id, uid, folder, parsed.messageId, parsed.subject || '(no subject)',
       parsed.fromName || '', parsed.fromEmail || '', JSON.stringify(parsed.to || []),
       JSON.stringify(parsed.cc || []), JSON.stringify(bcc), parsed.inReplyTo || null,
       parsed.references || null, threadId || null, safeDate(parsed.date),
       JSON.stringify(parsed.flags || []), parsed.hasAttachments, JSON.stringify(structure.attachments),
-      uidValidity, validIdentity, providerProfile(account).labelStore ? parsed.providerMsgid || null : null]);
+      uidValidity, validIdentity, providerProfile(account).labelStore ? parsed.providerMsgid || null : null,
+      ...bimiProof]);
+    if (rows[0]?.is_new && bimiProof[0]) kickBimiSweep();
     if (!rows.length) throw new Error('Draft ingestion did not persist a row');
     return { id: rows[0].id, account_id: account.id, uid, folder, message_id: parsed.messageId,
       subject: parsed.subject || '', from_email: parsed.fromEmail, from_name: parsed.fromName,

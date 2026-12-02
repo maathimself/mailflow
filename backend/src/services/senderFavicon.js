@@ -94,13 +94,13 @@ function ttlFor(result) {
   return result.reason === 'transient' ? TRANSIENT_TTL : DEFINITIVE_TTL;
 }
 
-function serialize(result) {
+export function serialize(result) {
   return JSON.stringify(result.kind === 'image'
     ? { v: 1, kind: 'image', pngBase64: result.bytes.toString('base64') }
     : { v: 1, kind: 'miss', reason: result.reason });
 }
 
-function parseCached(value) {
+export function parseCached(value, maxDimension = MAX_DIMENSION) {
   const entry = JSON.parse(value);
   if (entry?.v !== 1) throw new Error('Unknown favicon cache version');
   if (entry.kind === 'miss' && ['not-found', 'invalid-image', 'transient'].includes(entry.reason)) {
@@ -108,7 +108,7 @@ function parseCached(value) {
   }
   if (entry.kind === 'image' && typeof entry.pngBase64 === 'string') {
     const bytes = Buffer.from(entry.pngBase64, 'base64');
-    if (bytes.length <= MAX_BYTES && validateSquarePng(bytes, MAX_DIMENSION)) {
+    if (bytes.length <= MAX_BYTES && validateSquarePng(bytes, maxDimension)) {
       return { kind: 'image', bytes, source: 'cache' };
     }
   }
@@ -205,4 +205,14 @@ export async function getSenderFavicon(domain, {
   const normalized = normalizeSenderDomain(domain);
   if (!normalized) return miss('invalid-image');
   return resolveDomain(normalized, { cache, fetchImpl, timeoutMs, maxBytes });
+}
+
+// Rendering may consult the shared cache without scheduling provider lookups or writes.
+export async function readCachedSenderFavicon(domain, { cache = kv } = {}) {
+  const normalized = normalizeSenderDomain(domain);
+  if (!normalized) return miss('invalid-image');
+  try {
+    const value = await cache.get(cacheKey(normalized));
+    return value == null ? miss('not-found') : parseCached(value);
+  } catch { return miss('cache-unavailable'); }
 }
