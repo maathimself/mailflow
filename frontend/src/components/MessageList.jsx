@@ -2937,12 +2937,6 @@ function MailboxList({ searchTarget }) {
           .catch(e => console.error('Failed to load the conversation to mark it read:', e.message));
       }
       if (message.is_read) return;
-=======
-    if (message.is_read) return;
-    const prevUnread = message.unread_count;
-    const doMarkRead = () => {
-      updateMessage(message.id, listOrder.unreadFirst ? { is_read: true } : { is_read: true, unread_count: 0 });
->>>>>>> 84a8f3a (fix(inbox): preserve conversation cache on open)
       decrementUnread(message.account_id, inboxShare(message));
       adjustCategoryCount(message.category, -inboxShare(message));
       const token = setPending(message.id, message.account_id);
