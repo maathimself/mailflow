@@ -43,7 +43,7 @@ import { listRowKey, uniqueListRows } from '../utils/listRows.js';
 import { advanceSelectionAfterRemoval, registerRowOpener } from '../utils/listSelection.js';
 import { pickMessageReplyAlias, resolveReplyRecipients, openReplyFromMessage, openForwardFromMessage, openForwardAsAttachmentFromMessage } from '../utils/composeFromMessage.js';
 import { selectedMessage, markMessageUnread } from '../utils/messageHotkeys.js';
-import { cancelScheduledMarkRead, cancelScheduledMarkReadFor, scheduleMarkReadTimer } from '../utils/markRead.js';
+import { applyMarkRead, cancelScheduledMarkRead, cancelScheduledMarkReadFor, scheduleMarkReadTimer } from '../utils/markRead.js';
 import { saveSenderCategory } from '../utils/senderCategory.js';
 import SenderAvatarImage from './SenderAvatarImage.jsx';
 import FolderPathLabel from './FolderPathLabel.jsx';
@@ -2935,7 +2935,7 @@ function MailboxList({ searchTarget }) {
         resolveMessagesForThreadAction(message).then(msgs => {
           const tid = message.thread_id || message.id;
           setThreadMessages(tid, msgs.map(m => m.id === message.id ? { ...m, is_read: representativeRead } : m));
-          msgs.filter(m => m.id !== message.id && !m.is_read).forEach(m => { void setMessagesReadState(m, true); });
+          msgs.filter(m => m.id !== message.id && !m.is_read).forEach(m => applyMarkRead(m));
         })
           .catch(e => console.error('Failed to load the conversation to mark it read:', e.message));
       }
