@@ -2927,7 +2927,10 @@ function MailboxList({ searchTarget }) {
     const prevUnread = message.unread_count;
     const doMarkRead = () => {
       let representativeRead = true;
-      updateMessage(message.id, { is_read: true, unread_count: 0 });
+      updateMessage(message.id, {
+        is_read: true,
+        unread_count: listOrder.unreadFirst ? Math.max(0, (Number(prevUnread) || 0) - (message.is_read ? 0 : 1)) : 0,
+      });
       if (othersUnread) {
         resolveMessagesForThreadAction(message).then(msgs => {
           const tid = message.thread_id || message.id;
