@@ -390,6 +390,7 @@
       "button": "Annulla iscrizione",
       "done": "Iscrizione annullata con successo.",
       "error": "Annullamento iscrizione fallito.",
+      "manual": "Pagina di annullamento iscrizione aperta. Conferma lì.",
       "moveToTrash": "Sposta nel cestino"
     },
     "aiClassify": {

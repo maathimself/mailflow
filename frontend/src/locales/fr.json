@@ -390,6 +390,7 @@
       "button": "Se désabonner",
       "done": "Désabonnement réussi.",
       "error": "Échec du désabonnement.",
+      "manual": "Page de désinscription ouverte. Veuillez confirmer là-bas.",
       "moveToTrash": "Déplacer vers la corbeille"
     },
     "aiClassify": {

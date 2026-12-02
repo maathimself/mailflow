@@ -392,6 +392,7 @@
       "button": "Wypisz się",
       "done": "Pomyślnie wypisano z listy mailingowej.",
       "error": "Nie udało się wypisać z listy mailingowej.",
+      "manual": "Otwarto stronę wypisania. Potwierdź tam.",
       "moveToTrash": "Przenieś do kosza"
     },
     "aiClassify": {
