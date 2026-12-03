@@ -289,6 +289,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
     || newestConversationMessage(inAccount(messages, accountId));
   const headerContext = { message: headerMessage, account: accounts.find(account => account.id === headerMessage?.account_id) };
   const hasBackBar = isMobile || listFirst;
+  const threadSubject = newestConversationMessage(messages)?.subject;
   const mobileBackBar = hasBackBar && (
     <div style={{
       display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8,
@@ -313,7 +314,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
         fontSize: 14, fontWeight: 500, color: 'var(--text-primary)',
         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
       }}>
-        {newestConversationMessage(messages)?.subject || ''}
+        {threadSubject || ''}
       </div>
       {headerMessage && <PluginSlot name="message-header-meta" ctx={headerContext} />}
     </div>
@@ -371,6 +372,17 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
           <TrashIcon />
         </ActionBtn>
       </div>
+
+      {/* The phone's back bar already carries the subject. */}
+      {!hasBackBar && (
+        <h2 style={{
+          margin: 0, padding: '12px 16px', borderBottom: '1px solid var(--border-subtle)', flexShrink: 0,
+          fontSize: 17, fontWeight: 600, lineHeight: 1.3, fontFamily: 'var(--font-display)',
+          color: 'var(--text-primary)', overflowWrap: 'anywhere', background: 'var(--bg-primary)',
+        }}>
+          {threadSubject && threadSubject !== '(no subject)' ? threadSubject : t('message.noSubject')}
+        </h2>
+      )}
 
       {picker && (
         <ContextMenu
