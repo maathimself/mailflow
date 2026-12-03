@@ -120,19 +120,29 @@ export const FTS_BODY_CHAR_CAP = 600000;
 export const SEARCH_BODY_SQL = `coalesce(m.body_text,
           (SELECT ms.body_text FROM message_search ms WHERE ms.message_id = m.id), '')`;
 
+// Scripts written without spaces between words. Postgres's parser keeps a whole run of them
+// as one token, so FTS only finds the full run, never a word inside it: the body needs a
+// substring match for these, and one character is already a word.
+export const UNSPACED_SCRIPT_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
+
 // Builds the per-term free-text OR-condition: a term matches if it appears in
 // the sender, the subject, the stored search_vector, or the length-capped body.
 // Extracted so the body cap is a single, testable source of truth.
-export function freeTextTermCondition(likeIdx, ftsIdx) {
+export function freeTextTermCondition(likeIdx, ftsIdx, bodySubstring = false) {
+  // The substring match finds everything FTS would for such a term, so it replaces FTS
+  // rather than adding a second full scan of the bodies.
+  const bodyCond = bodySubstring
+    ? `${SEARCH_BODY_SQL} ILIKE $${likeIdx}`
+    : `CASE WHEN numnode(plainto_tsquery('english', $${ftsIdx})) > 0
+          THEN to_tsvector('english', LEFT(${SEARCH_BODY_SQL}, ${FTS_BODY_CHAR_CAP})) @@ plainto_tsquery('english', $${ftsIdx})
+          ELSE to_tsvector('simple', LEFT(${SEARCH_BODY_SQL}, ${FTS_BODY_CHAR_CAP})) @@ plainto_tsquery('simple', $${ftsIdx})
+        END`;
   return `(
         m.from_name ILIKE $${likeIdx}
         OR m.from_email ILIKE $${likeIdx}
         OR m.subject ILIKE $${likeIdx}
         OR m.search_vector @@ plainto_tsquery('english', $${ftsIdx})
-        OR CASE WHEN numnode(plainto_tsquery('english', $${ftsIdx})) > 0
-          THEN to_tsvector('english', LEFT(${SEARCH_BODY_SQL}, ${FTS_BODY_CHAR_CAP})) @@ plainto_tsquery('english', $${ftsIdx})
-          ELSE to_tsvector('simple', LEFT(${SEARCH_BODY_SQL}, ${FTS_BODY_CHAR_CAP})) @@ plainto_tsquery('simple', $${ftsIdx})
-        END
+        OR ${bodyCond}
       )`;
 }
 
@@ -211,14 +221,15 @@ router.get('/', searchLimiter, async (req, res) => {
   const positiveTextConds = [];
   const positiveTerms = [];
   for (const term of terms.slice(0, 10)) {
-    if (term.value.length < 2) continue; // single-char terms are too broad and expensive
+    const unspaced = UNSPACED_SCRIPT_RE.test(term.value);
+    if (term.value.length < 2 && !unspaced) continue; // single-char terms are too broad and expensive
     params.push(`%${term.value}%`); // ILIKE pattern
     const likeIdx = p++;
 
     params.push(term.value); // raw term for plainto_tsquery
     const ftsIdx = p++;
 
-    const cond = freeTextTermCondition(likeIdx, ftsIdx);
+    const cond = freeTextTermCondition(likeIdx, ftsIdx, unspaced);
     if (term.negate) conditions.push(negateCond(cond));
     else { positiveTextConds.push(cond); positiveTerms.push(term.value); }
   }
