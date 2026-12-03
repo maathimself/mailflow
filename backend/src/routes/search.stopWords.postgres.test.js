@@ -108,6 +108,22 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('stop-word body search 
     }
   });
 
+  it('finds a word inside an unspaced CJK run of body text, down to one character', async () => {
+    await database.query(`INSERT INTO messages(id,body_text) VALUES ('cjk','今天的會議記錄已經準備好'),
+      ('cjk-hello','你好世界'), ('kana','会議の資料を送ります'), ('hangul','회의를 시작합니다'), ('cjk-html',NULL);
+      INSERT INTO message_search VALUES ('cjk-html','請查閱附件中的會議記錄')`);
+    try {
+      expect(await search('會議記錄')).toEqual(['cjk', 'cjk-html']);
+      expect(await search('好')).toEqual(['cjk', 'cjk-hello']);
+      expect(await search('會議記錄 -附件')).toEqual(['cjk']);
+      expect(await search('資料')).toEqual(['kana']);
+      expect(await search('회의')).toEqual(['hangul']);
+    } finally {
+      await database.query(`DELETE FROM messages WHERE id IN ('cjk','cjk-hello','kana','hangul','cjk-html');
+        DELETE FROM message_search WHERE message_id = 'cjk-html'`);
+    }
+  });
+
   it('keeps English stemming when a term contains both stop words and significant words', async () => {
     const result = await database.query(`SELECT ${freeTextTermCondition(1, 2)} AS matched FROM
       (SELECT ''::text AS from_name, ''::text AS from_email, ''::text AS subject,
