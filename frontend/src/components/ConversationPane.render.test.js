@@ -143,6 +143,14 @@ describe('conversation pane', () => {
     assert.equal(pane.style.overflow, 'hidden', 'and it shrinks to its share of a column');
   });
 
+  test('the conversation\'s subject heads the pane, below the thread actions', () => {
+    const heading = document.querySelector('#root h2');
+    assert.equal(heading?.textContent, 'Re: Welcome', 'the newest message\'s subject, as the phone\'s back bar shows');
+    assert.ok(
+      document.querySelector('#root button[aria-label="message.archive"]').compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      'under the toolbar, pinned above the cards');
+  });
+
   test('the opened message actually renders its body, not a permanent skeleton', async () => {
     // The request going out is not enough. An earlier version listed the loading flag in
     // the fetch effect's dependencies, so setLoading re-ran the effect and its cleanup
@@ -854,6 +862,7 @@ describe('conversation pane on a phone', () => {
       assert.ok(
         back.parentElement.compareDocumentPosition(actionsRow) & Node.DOCUMENT_POSITION_FOLLOWING,
         'and they sit below the bar, not under the status bar');
+      assert.equal(container.querySelector('h2'), null, 'the back bar carries the subject, so no second heading');
     } finally {
       await React.act(async () => mobileRoot.unmount());
       container.remove();
