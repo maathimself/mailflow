@@ -125,16 +125,32 @@ export const SEARCH_BODY_SQL = `coalesce(m.body_text,
 // substring match for these, and one character is already a word.
 export const UNSPACED_SCRIPT_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
 
+// message_search keeps an HTML-only body's text for FTS only up to this length: its index
+// (migration 0082) builds the tsvector on every body write, and crafted text can reach ~6
+// bytes of tsvector per character, so this stays far below the 1MB limit a write would hit.
+export const HTML_BODY_FTS_CHAR_CAP = 100000;
+
+// The English body match, through indexes looked up once per query: body_text through
+// idx_messages_body, an HTML-only body through idx_message_search_body_fts. Building a
+// tsvector for every row instead made an all-account search outrun the 30s statement
+// timeout. A message_search row exists only while body_text is NULL, as SEARCH_BODY_SQL reads.
+export function englishBodyCondition(ftsIdx) {
+  const q = `plainto_tsquery('english', $${ftsIdx})`;
+  return `(m.id IN (SELECT b.id FROM messages b WHERE to_tsvector('english', coalesce(b.body_text, '')) @@ ${q})
+          OR m.id IN (SELECT ms.message_id FROM message_search ms
+                      WHERE to_tsvector('english', LEFT(ms.body_text, ${HTML_BODY_FTS_CHAR_CAP})) @@ ${q}))`;
+}
+
 // Builds the per-term free-text OR-condition: a term matches if it appears in
-// the sender, the subject, the stored search_vector, or the length-capped body.
-// Extracted so the body cap is a single, testable source of truth.
+// the sender, the subject, the stored search_vector, or the body.
 export function freeTextTermCondition(likeIdx, ftsIdx, bodySubstring = false) {
   // The substring match finds everything FTS would for such a term, so it replaces FTS
-  // rather than adding a second full scan of the bodies.
+  // rather than adding a second scan of the bodies.
   const bodyCond = bodySubstring
-    ? `${SEARCH_BODY_SQL} ILIKE $${likeIdx}`
+    ? `(m.id IN (SELECT b.id FROM messages b WHERE b.body_text ILIKE $${likeIdx})
+          OR m.id IN (SELECT ms.message_id FROM message_search ms WHERE ms.body_text ILIKE $${likeIdx}))`
     : `CASE WHEN numnode(plainto_tsquery('english', $${ftsIdx})) > 0
-          THEN to_tsvector('english', LEFT(${SEARCH_BODY_SQL}, ${FTS_BODY_CHAR_CAP})) @@ plainto_tsquery('english', $${ftsIdx})
+          THEN ${englishBodyCondition(ftsIdx)}
           ELSE to_tsvector('simple', LEFT(${SEARCH_BODY_SQL}, ${FTS_BODY_CHAR_CAP})) @@ plainto_tsquery('simple', $${ftsIdx})
         END`;
   return `(

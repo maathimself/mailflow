@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import pg from 'pg';
 import express from 'express';
+import { readFileSync } from 'node:fs';
 
 vi.mock('../services/db.js', () => ({ query: vi.fn() }));
 vi.mock('../middleware/auth.js', () => ({ requireAuth: (req, _res, next) => { req.session = { userId: 'owner' }; next(); } }));
 vi.mock('../services/gmailServerSearch.js', () => ({ gmailServerMatches: vi.fn(async () => null) }));
-import routes, { freeTextTermCondition } from './search.js';
+import routes, { freeTextTermCondition, englishBodyCondition } from './search.js';
 import { query } from '../services/db.js';
 import { gmailServerMatches } from '../services/gmailServerSearch.js';
 
@@ -125,11 +126,33 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('stop-word body search 
   });
 
   it('keeps English stemming when a term contains both stop words and significant words', async () => {
-    const result = await database.query(`SELECT ${freeTextTermCondition(1, 2)} AS matched FROM
-      (SELECT ''::text AS from_name, ''::text AS from_email, ''::text AS subject,
-        ''::tsvector AS search_vector, 'runs swiftly'::text AS body_text, NULL::text AS id) m`,
-    ['%the running%', 'the running']);
-    expect(result.rows[0].matched).toBe(true);
+    await database.query(`INSERT INTO messages(id,body_text) VALUES ('stem','runs swiftly')`);
+    try {
+      const result = await database.query(`SELECT ${freeTextTermCondition(1, 2)} AS matched FROM
+        (SELECT ''::text AS from_name, ''::text AS from_email, ''::text AS subject,
+          ''::tsvector AS search_vector, 'runs swiftly'::text AS body_text, 'stem'::text AS id) m`,
+      ['%the running%', 'the running']);
+      expect(result.rows[0].matched).toBe(true);
+    } finally {
+      await database.query(`DELETE FROM messages WHERE id = 'stem'`);
+    }
+  });
+
+  it('looks English body matches up through the real body indexes', async () => {
+    const migration = name => readFileSync(new URL(`../../migrations/${name}`, import.meta.url), 'utf8');
+    const bodyIndex = migration('0001_baseline.sql').match(/CREATE INDEX IF NOT EXISTS idx_messages_body ON[^;]+;/)[0];
+    await database.query('BEGIN');
+    try {
+      await database.query(bodyIndex); // the temp tables shadow the real ones
+      await database.query(migration('0082_message_search_fts_index.sql'));
+      await database.query('ANALYZE messages; ANALYZE message_search; SET LOCAL enable_seqscan = off');
+      const plan = (await database.query(`EXPLAIN SELECT id FROM messages m WHERE ${englishBodyCondition(1)}`,
+        ['orion'])).rows.map(row => row['QUERY PLAN']).join('\n');
+      expect(plan).toContain('idx_messages_body');
+      expect(plan).toContain('idx_message_search_body_fts');
+    } finally {
+      await database.query('ROLLBACK');
+    }
   });
 
   it('caps simple-dictionary matching at the same character boundary as English', async () => {
