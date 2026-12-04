@@ -145,9 +145,13 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('stop-word body search 
     try {
       await database.query(bodyIndex); // the temp tables shadow the real ones
       await database.query(migration('0082_message_search_fts_index.sql'));
-      await database.query('ANALYZE messages; ANALYZE message_search; SET LOCAL enable_seqscan = off');
-      const plan = (await database.query(`EXPLAIN SELECT id FROM messages m WHERE ${englishBodyCondition(1)}`,
-        ['orion'])).rows.map(row => row['QUERY PLAN']).join('\n');
+      // The real table's primary key, and enough rows that an index beats reading the table.
+      await database.query(`CREATE UNIQUE INDEX ON messages (id);
+        INSERT INTO messages(id) SELECT 'filler' || g FROM generate_series(1, 3000) g;
+        INSERT INTO message_search SELECT 'filler' || g, 'filler text ' || g FROM generate_series(1, 3000) g`);
+      await database.query('ANALYZE messages; ANALYZE message_search');
+      const plan = (await database.query(`EXPLAIN SELECT id FROM messages m WHERE ${englishBodyCondition(1, 2)}`,
+        ['orion', ['main']])).rows.map(row => row['QUERY PLAN']).join('\n');
       expect(plan).toContain('idx_messages_body');
       expect(plan).toContain('idx_message_search_body_fts');
     } finally {

@@ -170,6 +170,12 @@ describe('freeTextTermCondition (oversized-body crash hotfix)', () => {
     for (const term of ['會議記錄', '錢', 'の', '회의', 'Q3會議']) expect(UNSPACED_SCRIPT_RE.test(term), term).toBe(true);
     for (const term of ['invoice', 'café', 'Привет']) expect(UNSPACED_SCRIPT_RE.test(term), term).toBe(false);
   });
+  it('keeps the body lookups to the searched accounts when given their parameter', () => {
+    for (const cond of [freeTextTermCondition(3, 4, false, 1), freeTextTermCondition(3, 4, true, 1)]) {
+      expect(cond.match(/b\.account_id = ANY\(\$1\)/g)).toHaveLength(2); // messages and message_search
+    }
+    expect(freeTextTermCondition(3, 4)).not.toContain('account_id');
+  });
   it('selects the simple dictionary only for an empty English body query', () => {
     const cond = freeTextTermCondition(3, 4);
     expect(cond).toContain("CASE WHEN numnode(plainto_tsquery('english', $4)) > 0");
