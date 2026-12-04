@@ -536,6 +536,13 @@
       "before": "날짜 이전",
       "tip": "연산자를 키워드와 결합합니다. 예:"
     },
+    "searchChips": {
+      "unread": "읽지 않음",
+      "starred": "별표 표시됨",
+      "attachment": "첨부파일",
+      "last30Days": "최근 30일",
+      "groupLabel": "검색 필터"
+    },
     "searchFailed": "검색 실패",
     "emptyInbox": "모두 확인했습니다",
     "foldersHeading": "폴더",

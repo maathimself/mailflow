@@ -452,3 +452,105 @@ describe('MessageList replaced results and Load more failures (#742)', () => {
     assert.deepEqual(useStore.getState().searchResults.map(m => m.id), ['x', 'y']);
   });
 });
+
+describe('MessageList search filter chips and operator hints', () => {
+  const chipGroup = () => container().querySelector('[role="group"][aria-label="messageList.searchChips.groupLabel"]');
+  const chipButton = (key) => chipGroup()?.querySelectorAll('button')
+    ? [...chipGroup().querySelectorAll('button')].find(b => b.textContent === `messageList.searchChips.${key}`)
+    : null;
+  const searchInput = () => container().querySelector('input[placeholder="messageList.search"]');
+  const click = (el) => React.act(async () => {
+    el.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  });
+
+  for (const mobile of [false, true]) {
+    test(`shows chips when focused or query is non-empty on ${mobile ? 'mobile' : 'desktop'}`, async () => {
+      await mount({ mobile });
+      assert.equal(chipGroup(), null, 'hidden when unfocused and empty');
+
+      await React.act(async () => { searchInput().focus(); });
+      assert.ok(chipGroup(), 'shown while focused');
+      assert.equal(chipGroup().querySelectorAll('button').length, 4);
+
+      await React.act(async () => { searchInput().blur(); });
+      assert.equal(chipGroup(), null, 'hides on blur when empty');
+
+      await search('invoice');
+      assert.ok(chipGroup(), 'stays visible when query is non-empty even without focus');
+    });
+  }
+
+  test('clicking Starred on empty query searches with is:starred and lists results', async () => {
+    await mount();
+    await React.act(async () => { searchInput().focus(); });
+    const starred = chipButton('starred');
+    assert.equal(starred.getAttribute('aria-pressed'), 'false');
+
+    await click(starred);
+    assert.equal(useStore.getState().searchQuery, 'is:starred');
+    assert.equal(chipButton('starred').getAttribute('aria-pressed'), 'true');
+    assert.equal(document.activeElement, searchInput(), 'keeps focus on the search input');
+
+    await settle();
+    const url = await respond({ messages: [{ ...hit('starred-1'), is_starred: true }] });
+    assert.match(url, /q=is%3Astarred/);
+    assert.match(text(), /Synthetic search example starred-1/);
+
+    await click(chipButton('starred'));
+    assert.equal(useStore.getState().searchQuery, '');
+    assert.equal(chipButton('starred').getAttribute('aria-pressed'), 'false');
+  });
+
+  test('combines keywords and multiple chips, and positions operator hints below chips', async () => {
+    await mount();
+    await React.act(async () => { searchInput().focus(); });
+    const group = chipGroup();
+    const hints = [...container().querySelectorAll('div')]
+      .find(d => d.textContent === 'messageList.searchHelp.title')?.parentElement;
+    assert.ok(group && hints, 'both chip row and operator hints are shown on focus with empty query');
+    assert.equal(hints.style.top, 'calc(100% + 6px)');
+    assert.ok(group.parentElement === hints.parentElement, 'popover sits below the outer wrapper that contains the chips in flow');
+    assert.ok(Boolean(group.compareDocumentPosition(hints) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING));
+
+    await search('invoice');
+    await click(chipButton('unread'));
+    await click(chipButton('attachment'));
+    await click(chipButton('last30Days'));
+    const q = useStore.getState().searchQuery;
+    assert.match(q, /^invoice is:unread has:attachment after:\d{4}-\d{2}-\d{2}$/);
+    assert.equal(chipButton('unread').getAttribute('aria-pressed'), 'true');
+    assert.equal(chipButton('attachment').getAttribute('aria-pressed'), 'true');
+    assert.equal(chipButton('last30Days').getAttribute('aria-pressed'), 'true');
+  });
+
+  test('operator hints insert full fixed-value ops with space and key prefix for value ops', async () => {
+    await mount();
+    await React.act(async () => { searchInput().focus(); });
+
+    const hintRow = (op) => [...container().querySelectorAll('code')]
+      .find(c => c.textContent === op)?.parentElement;
+
+    for (const op of ['has:attachment', 'is:unread', 'is:starred', 'in:all']) {
+      await search('');
+      await React.act(async () => { searchInput().focus(); });
+      const row = hintRow(op);
+      assert.ok(row, `hint row for ${op} exists`);
+      await React.act(async () => {
+        row.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      });
+      assert.equal(useStore.getState().searchQuery, `${op} `);
+    }
+
+    for (const [op, expected] of [['from:amazon', 'from:'], ['subject:invoice', 'subject:'], ['after:2024-01-01', 'after:'], ['-from:amazon', '-from:']]) {
+      await search('');
+      await React.act(async () => { searchInput().focus(); });
+      const row = hintRow(op);
+      assert.ok(row, `hint row for ${op} exists`);
+      await React.act(async () => {
+        row.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      });
+      assert.equal(useStore.getState().searchQuery, expected);
+    }
+  });
+});

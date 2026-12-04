@@ -537,6 +537,13 @@
       "negate": "Excluir (prefijo -)",
       "tip": "Combine operadores con palabras clave · ej."
     },
+    "searchChips": {
+      "unread": "No leídos",
+      "starred": "Destacados",
+      "attachment": "Adjunto",
+      "last30Days": "Últimos 30 días",
+      "groupLabel": "Filtros de búsqueda"
+    },
     "emptyInbox": "Todo al día",
     "emptyInboxDesc": "No hay mensajes sin leer",
     "composeAriaLabel": "Redactar nuevo mensaje",

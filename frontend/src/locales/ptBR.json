@@ -537,6 +537,13 @@
       "negate": "Excluir (prefixo -)",
       "tip": "Combine operadores com palavras-chave · ex.:"
     },
+    "searchChips": {
+      "unread": "Não lidas",
+      "starred": "Com estrela",
+      "attachment": "Anexo",
+      "last30Days": "Últimos 30 dias",
+      "groupLabel": "Filtros de pesquisa"
+    },
     "emptyInbox": "Tudo em dia",
     "emptyInboxDesc": "Nenhuma mensagem não lida aqui",
     "composeAriaLabel": "Escrever nova mensagem",
