@@ -130,27 +130,34 @@ export const UNSPACED_SCRIPT_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=K
 // bytes of tsvector per character, so this stays far below the 1MB limit a write would hit.
 export const HTML_BODY_FTS_CHAR_CAP = 100000;
 
-// The English body match, through indexes looked up once per query: body_text through
-// idx_messages_body, an HTML-only body through idx_message_search_body_fts. Building a
-// tsvector for every row instead made an all-account search outrun the 30s statement
-// timeout. A message_search row exists only while body_text is NULL, as SEARCH_BODY_SQL reads.
-export function englishBodyCondition(ftsIdx) {
+// A body lookup runs once per query rather than per row: m.id IN a set built from messages
+// (body_text) and message_search (an HTML-only body). A message_search row exists only while
+// body_text is NULL, as SEARCH_BODY_SQL reads. accountsIdx, the parameter holding the searched
+// account ids, keeps the set to those accounts instead of every user's mail.
+function bodyLookup(messagesMatch, searchMatch, accountsIdx) {
+  const scope = accountsIdx ? ` AND b.account_id = ANY($${accountsIdx})` : '';
+  return `(m.id IN (SELECT b.id FROM messages b WHERE ${messagesMatch}${scope})
+          OR m.id IN (SELECT ms.message_id FROM message_search ms JOIN messages b ON b.id = ms.message_id
+                      WHERE ${searchMatch}${scope}))`;
+}
+
+// The English body match, through idx_messages_body and idx_message_search_body_fts. Building
+// a tsvector for every row instead made an all-account search outrun the 30s statement timeout.
+export function englishBodyCondition(ftsIdx, accountsIdx) {
   const q = `plainto_tsquery('english', $${ftsIdx})`;
-  return `(m.id IN (SELECT b.id FROM messages b WHERE to_tsvector('english', coalesce(b.body_text, '')) @@ ${q})
-          OR m.id IN (SELECT ms.message_id FROM message_search ms
-                      WHERE to_tsvector('english', LEFT(ms.body_text, ${HTML_BODY_FTS_CHAR_CAP})) @@ ${q}))`;
+  return bodyLookup(`to_tsvector('english', coalesce(b.body_text, '')) @@ ${q}`,
+    `to_tsvector('english', LEFT(ms.body_text, ${HTML_BODY_FTS_CHAR_CAP})) @@ ${q}`, accountsIdx);
 }
 
 // Builds the per-term free-text OR-condition: a term matches if it appears in
 // the sender, the subject, the stored search_vector, or the body.
-export function freeTextTermCondition(likeIdx, ftsIdx, bodySubstring = false) {
+export function freeTextTermCondition(likeIdx, ftsIdx, bodySubstring = false, accountsIdx = null) {
   // The substring match finds everything FTS would for such a term, so it replaces FTS
   // rather than adding a second scan of the bodies.
   const bodyCond = bodySubstring
-    ? `(m.id IN (SELECT b.id FROM messages b WHERE b.body_text ILIKE $${likeIdx})
-          OR m.id IN (SELECT ms.message_id FROM message_search ms WHERE ms.body_text ILIKE $${likeIdx}))`
+    ? bodyLookup(`b.body_text ILIKE $${likeIdx}`, `ms.body_text ILIKE $${likeIdx}`, accountsIdx)
     : `CASE WHEN numnode(plainto_tsquery('english', $${ftsIdx})) > 0
-          THEN ${englishBodyCondition(ftsIdx)}
+          THEN ${englishBodyCondition(ftsIdx, accountsIdx)}
           ELSE to_tsvector('simple', LEFT(${SEARCH_BODY_SQL}, ${FTS_BODY_CHAR_CAP})) @@ plainto_tsquery('simple', $${ftsIdx})
         END`;
   return `(
@@ -245,7 +252,7 @@ router.get('/', searchLimiter, async (req, res) => {
     params.push(term.value); // raw term for plainto_tsquery
     const ftsIdx = p++;
 
-    const cond = freeTextTermCondition(likeIdx, ftsIdx, unspaced);
+    const cond = freeTextTermCondition(likeIdx, ftsIdx, unspaced, 1); // $1: the searched account ids
     if (term.negate) conditions.push(negateCond(cond));
     else { positiveTextConds.push(cond); positiveTerms.push(term.value); }
   }
