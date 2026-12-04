@@ -11,6 +11,9 @@ import {
   shouldExcludeTrashFromSearch,
   trashFolderExclusionCondition,
   freeTextTermCondition,
+  englishBodyCondition,
+  HTML_BODY_FTS_CHAR_CAP,
+  UNSPACED_SCRIPT_RE,
   FTS_BODY_CHAR_CAP,
   SEARCH_BODY_SQL,
 } from './search.js';
@@ -133,15 +136,14 @@ describe('parseSearchQuery', () => {
 });
 
 describe('freeTextTermCondition (oversized-body crash hotfix)', () => {
-  it('caps the body tsvector so a multi-megabyte email cannot exceed the 1MB tsvector limit', () => {
+  it('matches English body text through the body indexes, not a tsvector built per row', () => {
     const cond = freeTextTermCondition(3, 4);
-    // The body text is fed to to_tsvector through LEFT(..., FTS_BODY_CHAR_CAP).
-    // Without this cap a single oversized body raises SQLSTATE 54000 and 500s search.
-    expect(cond).toContain(
-      `to_tsvector('english', LEFT(${SEARCH_BODY_SQL}, ${FTS_BODY_CHAR_CAP}))`
-    );
-    // Guard against a regression back to the uncapped expression.
-    expect(cond).not.toContain(`to_tsvector('english', ${SEARCH_BODY_SQL}) @@`);
+    // Per-row to_tsvector over every cached body timed out an all-account search.
+    expect(cond).toContain(`THEN ${englishBodyCondition(4)}`);
+    expect(cond).not.toContain(`to_tsvector('english', LEFT(${SEARCH_BODY_SQL}`);
+    // message_search's index caps the text, so a crafted body can't fail the write that indexes it.
+    expect(englishBodyCondition(4)).toContain(`LEFT(ms.body_text, ${HTML_BODY_FTS_CHAR_CAP})`);
+    expect(HTML_BODY_FTS_CHAR_CAP).toBe(100000);
   });
 
   it('reads the HTML-only body text from message_search when there is no body_text (D#320)', () => {
@@ -159,6 +161,20 @@ describe('freeTextTermCondition (oversized-body crash hotfix)', () => {
     expect(cond).toContain('m.from_email ILIKE $3');
     expect(cond).toContain('m.subject ILIKE $3');
     expect(cond).toContain("m.search_vector @@ plainto_tsquery('english', $4)");
+  });
+  it('swaps body FTS for a substring match only for terms in unspaced scripts', () => {
+    expect(freeTextTermCondition(3, 4, true)).toContain('b.body_text ILIKE $3');
+    expect(freeTextTermCondition(3, 4, true)).toContain('ms.body_text ILIKE $3');
+    expect(freeTextTermCondition(3, 4, true)).not.toContain('to_tsvector'); // one body scan, not two
+    expect(freeTextTermCondition(3, 4)).not.toContain('body_text ILIKE');
+    for (const term of ['會議記錄', '錢', 'の', '회의', 'Q3會議']) expect(UNSPACED_SCRIPT_RE.test(term), term).toBe(true);
+    for (const term of ['invoice', 'café', 'Привет']) expect(UNSPACED_SCRIPT_RE.test(term), term).toBe(false);
+  });
+  it('keeps the body lookups to the searched accounts when given their parameter', () => {
+    for (const cond of [freeTextTermCondition(3, 4, false, 1), freeTextTermCondition(3, 4, true, 1)]) {
+      expect(cond.match(/b\.account_id = ANY\(\$1\)/g)).toHaveLength(2); // messages and message_search
+    }
+    expect(freeTextTermCondition(3, 4)).not.toContain('account_id');
   });
   it('selects the simple dictionary only for an empty English body query', () => {
     const cond = freeTextTermCondition(3, 4);
