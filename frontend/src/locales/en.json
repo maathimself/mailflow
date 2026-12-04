@@ -537,6 +537,13 @@
       "negate": "Exclude (prefix with -)",
       "tip": "Combine operators with keywords · e.g."
     },
+    "searchChips": {
+      "unread": "Unread",
+      "starred": "Starred",
+      "attachment": "Attachment",
+      "last30Days": "Last 30 days",
+      "groupLabel": "Search filters"
+    },
     "emptyInbox": "All caught up",
     "emptyInboxDesc": "No unread messages here",
     "composeAriaLabel": "Compose new message",

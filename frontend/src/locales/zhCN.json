@@ -537,6 +537,13 @@
       "negate": "排除（前缀 -）",
       "tip": "将操作符与关键词组合使用 · 例如"
     },
+    "searchChips": {
+      "unread": "未读",
+      "starred": "已加星标",
+      "attachment": "有附件",
+      "last30Days": "最近30天",
+      "groupLabel": "搜索筛选"
+    },
     "emptyInbox": "全部已读",
     "emptyInboxDesc": "这里没有未读邮件",
     "composeAriaLabel": "撰写新邮件",

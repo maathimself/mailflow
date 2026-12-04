@@ -551,6 +551,13 @@
       "negate": "Wyklucz (użyj prefiksu -)",
       "tip": "Połącz operatory ze słowami kluczowymi, np."
     },
+    "searchChips": {
+      "unread": "Nieprzeczytane",
+      "starred": "Oznaczone gwiazdką",
+      "attachment": "Załącznik",
+      "last30Days": "Ostatnie 30 dni",
+      "groupLabel": "Filtry wyszukiwania"
+    },
     "emptyInbox": "Wszystko przeczytane",
     "emptyInboxDesc": "Brak nieprzeczytanych wiadomości",
     "composeAriaLabel": "Napisz nową wiadomość",
