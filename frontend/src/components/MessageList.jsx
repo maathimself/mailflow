@@ -59,6 +59,7 @@ import { createLatestRequest } from '../utils/latestRequest.js';
 import { refreshListWindow, createTrailingRefresh, hasMoreRows, fetchListWindow, fetchPageOrLast } from '../utils/listRefresh.js';
 import { applyReadGuard as guardReads, clearReadGuard, failMarkRead, setPending, settleMarkRead } from '../utils/pendingReads.js';
 import { applyDeleteGuard, clearDeleteGuard, clearPendingDelete, setCompletedDelete, setPendingDelete, threadDeleteGuardKey } from '../utils/pendingDeletes.js';
+import { SEARCH_OPERATOR_PATTERN, last30DaysToken, searchTokenActive, toggleSearchToken } from '../utils/searchQuery.js';
 import {
   archiveInChunks,
   archiveTargetGroupsForRows,
@@ -155,13 +156,59 @@ export default function MessageList() {
 // Whether the query names its own folder scope. The server's search route lets an in: operator
 // (in:sent, in:all) win over the folder param, so a note naming the open folder would mislead
 // then. The operator pattern is the route's own.
-const SEARCH_OPERATOR_PATTERN = /(-?)\b(from|to|subject|has|is|after|before|in):("([^"]*)"|(\S+))/gi;
 function queryNamesSearchFolder(query) {
   for (const match of String(query || '').matchAll(SEARCH_OPERATOR_PATTERN)) {
     const value = (match[4] !== undefined ? match[4] : match[5] || '').trim();
     if (match[2].toLowerCase() === 'in' && value) return true;
   }
   return false;
+}
+
+function SearchFilterChips({ searchQuery, onChangeQuery, t }) {
+  const chips = [
+    { key: 'unread',     token: 'is:unread',       label: t('messageList.searchChips.unread') },
+    { key: 'starred',    token: 'is:starred',      label: t('messageList.searchChips.starred') },
+    { key: 'attachment', token: 'has:attachment',  label: t('messageList.searchChips.attachment') },
+    { key: 'last30Days', token: last30DaysToken(), label: t('messageList.searchChips.last30Days') },
+  ];
+
+  return (
+    <div
+      role="group"
+      aria-label={t('messageList.searchChips.groupLabel')}
+      style={{
+        display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6,
+        marginTop: 8,
+      }}
+    >
+      {chips.map(({ key, token, label }) => {
+        const active = searchTokenActive(searchQuery, token);
+        return (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={active}
+            onMouseDown={e => e.preventDefault()}
+            onClick={() => onChangeQuery(toggleSearchToken(searchQuery, token))}
+            style={{
+              background: active ? 'var(--accent-dim)' : 'none',
+              border: `1px solid ${active ? 'var(--accent)' : 'var(--border)'}`,
+              borderRadius: 12,
+              padding: '3px 10px',
+              color: active ? 'var(--accent)' : 'var(--text-tertiary)',
+              cursor: 'pointer',
+              fontSize: 12,
+              fontWeight: 500,
+              lineHeight: 1.3,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 // Whether the server leaves the open folder out of an all-folder search. The search route drops
@@ -281,6 +328,7 @@ function MailboxList() {
   const lastSyncDoneAtRef = useRef(0);
   const [contextMenu, setContextMenu] = useState(null); // { x, y, message, defaultMoveView?, defaultSnoozeView? }
   const [searchFocused, setSearchFocused] = useState(false);
+  const showSearchChips = searchFocused || Boolean(searchQuery);
   const [searchHasMore, setSearchHasMore] = useState(false);
   const [searchLoadingMore, setSearchLoadingMore] = useState(false);
   // A Load more that failed: the button stays, as a retry, with a line saying so (#742).
@@ -3452,43 +3500,49 @@ function MailboxList() {
 
         {/* Search */}
         <div style={{ position: 'relative' }}>
-          <div style={{
-            position: 'absolute', left: 10, top: '50%',
-            transform: 'translateY(-50%)', color: 'var(--text-tertiary)',
-            pointerEvents: 'none',
-          }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-          </div>
-          <input
-            ref={searchInputRef}
-            type="text"
-            placeholder={t('messageList.search')}
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            style={{
-              width: '100%', padding: '8px 10px 8px 32px',
-              background: 'var(--bg-tertiary)', border: '1px solid var(--border)',
-              borderRadius: 8, color: 'var(--text-primary)', fontSize: 13,
-              outline: 'none', boxSizing: 'border-box',
-            }}
-            onFocus={e => { e.target.style.borderColor = 'var(--accent)'; setSearchFocused(true); }}
-            onBlur={e => { e.target.style.borderColor = 'var(--border)'; setSearchFocused(false); }}
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              style={{
-                position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)',
-                background: 'none', border: 'none', color: 'var(--text-tertiary)',
-                cursor: 'pointer', padding: 2, display: 'flex',
-              }}
-            >
+          <div style={{ position: 'relative' }}>
+            <div style={{
+              position: 'absolute', left: 10, top: '50%',
+              transform: 'translateY(-50%)', color: 'var(--text-tertiary)',
+              pointerEvents: 'none',
+            }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
               </svg>
-            </button>
+            </div>
+            <input
+              ref={searchInputRef}
+              type="text"
+              placeholder={t('messageList.search')}
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              style={{
+                width: '100%', padding: '8px 10px 8px 32px',
+                background: 'var(--bg-tertiary)', border: '1px solid var(--border)',
+                borderRadius: 8, color: 'var(--text-primary)', fontSize: 13,
+                outline: 'none', boxSizing: 'border-box',
+              }}
+              onFocus={e => { e.target.style.borderColor = 'var(--accent)'; setSearchFocused(true); }}
+              onBlur={e => { e.target.style.borderColor = 'var(--border)'; setSearchFocused(false); }}
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                style={{
+                  position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)',
+                  background: 'none', border: 'none', color: 'var(--text-tertiary)',
+                  cursor: 'pointer', padding: 2, display: 'flex',
+                }}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+              </button>
+            )}
+          </div>
+
+          {showSearchChips && (
+            <SearchFilterChips searchQuery={searchQuery} onChangeQuery={setSearchQuery} t={t} />
           )}
 
           {/* Operator hints — shown when focused with an empty query */}
@@ -3505,20 +3559,20 @@ function MailboxList() {
                 {t('messageList.searchHelp.title')}
               </div>
               {[
-                { op: 'from:amazon',      desc: t('messageList.searchHelp.from') },
-                { op: 'subject:invoice',  desc: t('messageList.searchHelp.subject') },
-                { op: 'to:john',          desc: t('messageList.searchHelp.to') },
-                { op: 'has:attachment',   desc: t('messageList.searchHelp.hasAttachment') },
-                { op: 'is:unread',        desc: t('messageList.searchHelp.isUnread') },
-                { op: 'is:starred',       desc: t('messageList.searchHelp.isStarred') },
-                { op: 'after:2024-01-01', desc: t('messageList.searchHelp.after') },
-                { op: 'before:2024-12-31',desc: t('messageList.searchHelp.before') },
-                { op: 'in:all',           desc: t('messageList.searchHelp.inAll') },
-                { op: '-from:amazon',     desc: t('messageList.searchHelp.negate') },
-              ].map(({ op, desc }) => (
+                { op: 'from:amazon',       insert: 'from:',           desc: t('messageList.searchHelp.from') },
+                { op: 'subject:invoice',   insert: 'subject:',        desc: t('messageList.searchHelp.subject') },
+                { op: 'to:john',           insert: 'to:',             desc: t('messageList.searchHelp.to') },
+                { op: 'has:attachment',    insert: 'has:attachment ', desc: t('messageList.searchHelp.hasAttachment') },
+                { op: 'is:unread',         insert: 'is:unread ',      desc: t('messageList.searchHelp.isUnread') },
+                { op: 'is:starred',        insert: 'is:starred ',     desc: t('messageList.searchHelp.isStarred') },
+                { op: 'after:2024-01-01',  insert: 'after:',          desc: t('messageList.searchHelp.after') },
+                { op: 'before:2024-12-31', insert: 'before:',         desc: t('messageList.searchHelp.before') },
+                { op: 'in:all',            insert: 'in:all ',         desc: t('messageList.searchHelp.inAll') },
+                { op: '-from:amazon',      insert: '-from:',          desc: t('messageList.searchHelp.negate') },
+              ].map(({ op, insert, desc }) => (
                 <div
                   key={op}
-                  onMouseDown={e => { e.preventDefault(); setSearchQuery(op.endsWith(':') ? op : op.split(':')[0] + ':'); searchInputRef.current?.focus(); }}
+                  onMouseDown={e => { e.preventDefault(); setSearchQuery(insert); searchInputRef.current?.focus(); }}
                   style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     padding: '3px 0', cursor: 'pointer', borderRadius: 4,
@@ -3561,8 +3615,8 @@ function MailboxList() {
                 borderRadius: 8, color: 'var(--text-primary)', fontSize: 13,
                 outline: 'none', boxSizing: 'border-box',
               }}
-              onFocus={e => e.target.style.borderColor = 'var(--accent)'}
-              onBlur={e => e.target.style.borderColor = 'var(--border)'}
+              onFocus={e => { e.target.style.borderColor = 'var(--accent)'; setSearchFocused(true); }}
+              onBlur={e => { e.target.style.borderColor = 'var(--border)'; setSearchFocused(false); }}
             />
             {searchQuery && (
               <button
@@ -3579,6 +3633,9 @@ function MailboxList() {
               </button>
             )}
           </div>
+          {showSearchChips && (
+            <SearchFilterChips searchQuery={searchQuery} onChangeQuery={setSearchQuery} t={t} />
+          )}
         </div>
       )}
 

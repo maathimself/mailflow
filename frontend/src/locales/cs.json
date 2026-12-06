@@ -423,6 +423,13 @@
       "negate": "Vyloučit (přidejte předponu -)",
       "tip": "Kombinujte operátory s klíčovými slovy · např."
     },
+    "searchChips": {
+      "unread": "Nepřečtené",
+      "starred": "S hvězdičkou",
+      "attachment": "Příloha",
+      "last30Days": "Posledních 30 dní",
+      "groupLabel": "Filtry hledání"
+    },
     "emptyInbox": "Všechno vyřízeno",
     "emptyInboxDesc": "Nejsou tu žádné nepřečtené zprávy",
     "composeAriaLabel": "Napsat novou zprávu",

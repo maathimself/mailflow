@@ -537,6 +537,13 @@
       "negate": "Ausschließen (Präfix -)",
       "tip": "Operatoren mit Stichwörtern kombinieren · z.B."
     },
+    "searchChips": {
+      "unread": "Ungelesen",
+      "starred": "Markiert",
+      "attachment": "Anhang",
+      "last30Days": "Letzte 30 Tage",
+      "groupLabel": "Suchfilter"
+    },
     "emptyInbox": "Alles gelesen",
     "emptyInboxDesc": "Keine ungelesenen Nachrichten",
     "composeAriaLabel": "Neue Nachricht verfassen",
