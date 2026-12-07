@@ -21,12 +21,15 @@ const rowOf = (n, overrides = {}) => ({ snooze_id: `sz-${n}`, user_id: 'user-1',
 const inDays = (d) => new Date(Date.now() + d * 86_400_000).toISOString();
 
 describe('parseSnoozeUntil', () => {
-  it('takes a date in the future within 30 days', () => {
+  it('takes a date in the future within a year (#852)', () => {
     expect(parseSnoozeUntil(inDays(2)).date).toBeInstanceOf(Date);
+    expect(parseSnoozeUntil(inDays(31)).date).toBeInstanceOf(Date);
+    expect(parseSnoozeUntil(inDays(335)).date).toBeInstanceOf(Date);
+    expect(parseSnoozeUntil(inDays(365.9)).date).toBeInstanceOf(Date);
     expect(parseSnoozeUntil(undefined).error).toMatch(/required/);
     expect(parseSnoozeUntil('soon').error).toMatch(/valid/);
     expect(parseSnoozeUntil(inDays(-1)).error).toMatch(/future/);
-    expect(parseSnoozeUntil(inDays(31)).error).toMatch(/30 days/);
+    expect(parseSnoozeUntil(inDays(367)).error).toMatch(/366 days/);
   });
 });
 
@@ -80,7 +83,7 @@ describe('PATCH /messages/:id/snooze and POST /messages/:id/unsnooze', () => {
 
   it("refuses a bad time, another user's message, or one that is not snoozed", async () => {
     expect((await call('PATCH', 'snooze', { until: inDays(-1) })).status).toBe(400);
-    expect((await call('PATCH', 'snooze', { until: inDays(40) })).status).toBe(400);
+    expect((await call('PATCH', 'snooze', { until: inDays(400) })).status).toBe(400);
     imapManager.snoozedRows.mockResolvedValue([]);
     expect((await call('PATCH', 'snooze', { until: inDays(1) })).status).toBe(404);
     query.mockResolvedValue({ rows: [] });

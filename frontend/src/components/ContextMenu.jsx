@@ -6,7 +6,7 @@ import { api } from '../utils/api.js';
 import { getContextMenuPolicy, resolveContextMenuMessage } from '../utils/contextMenuPolicy.js';
 import { downloadEml } from '../utils/downloadEml.js';
 import { isSnoozed } from '../utils/snoozeActions.js';
-import { SNOOZE_DEFAULT_TIME, snoozeCustomUntil, snoozeDefaultDate, snoozeMinDate } from '../utils/snoozeTimes.js';
+import { SNOOZE_DEFAULT_TIME, snoozeCustomUntil, snoozeDefaultDate, snoozeMaxDate, snoozeMinDate, snoozeTooFar } from '../utils/snoozeTimes.js';
 import { usePluginCollected } from '../plugins/PluginSlot.jsx';
 import TagMenu from '../tags/TagMenu.jsx';
 import MessageHeaderModal from './MessageHeaderModal.jsx';
@@ -53,6 +53,8 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
   const [customSnoozeView, setCustomSnoozeView] = useState(false);
   const [customDate, setCustomDate] = useState('');
   const [customTime, setCustomTime] = useState(SNOOZE_DEFAULT_TIME);
+  const customUntil = customDate && customTime ? snoozeCustomUntil(customDate, customTime) : null;
+  const customUntilOk = Boolean(customUntil) && !snoozeTooFar(customUntil);
   // false, or which category list is open: 'message' (this message), 'sender' or 'domain' (#490).
   const [categorizeView, setCategorizeView] = useState(false);
   const [folderSearch, setFolderSearch] = useState('');
@@ -566,6 +568,7 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
                     type="date"
                     value={customDate}
                     min={snoozeMinDate()}
+                    max={snoozeMaxDate()}
                     onChange={e => setCustomDate(e.target.value)}
                     style={{
                       flex: 1, background: 'var(--bg-hover)', border: '1px solid var(--border)',
@@ -585,10 +588,10 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
                   />
                 </div>
                 <button
-                  disabled={!customDate || !customTime}
+                  disabled={!customUntilOk}
                   onClick={() => {
                     const d = snoozeCustomUntil(customDate, customTime);
-                    if (!d) return;
+                    if (!d || snoozeTooFar(d)) return;
                     onAction(snoozeAction, d.toISOString());
                     onClose();
                   }}
@@ -596,7 +599,7 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
                     width: '100%', background: 'var(--accent)', color: 'var(--accent-text)',
                     border: 'none', borderRadius: 6, padding: '7px 0',
                     fontSize: 13, fontWeight: 500, cursor: 'pointer',
-                    opacity: (!customDate || !customTime) ? 0.5 : 1,
+                    opacity: customUntilOk ? 1 : 0.5,
                   }}
                 >
                   {t('contextMenu.snooze.label')}
