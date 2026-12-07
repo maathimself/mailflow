@@ -116,6 +116,11 @@ export default function LoginPage() {
   const submit = async (e) => {
     e.preventDefault();
     if (!username || !password) return;
+    // The server's rule too (8 characters), said in the user's language rather than its English.
+    if (mode !== 'login' && password.length < 8) {
+      setError(t('login.resetPassword.tooShort'));
+      return;
+    }
     setLoading(true);
     setError('');
     try {

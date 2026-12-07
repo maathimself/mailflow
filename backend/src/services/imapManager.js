@@ -142,7 +142,6 @@ async function connectImapClient(account, resolved, cfgOpts, timeoutMs, label) {
     await hostConnectSem.acquire(host);
     try {
       await raceTimeout(client.connect(), timeoutMs, tag);
-      await dropBogusListPrefix(client, account?.id);
     } catch (err) {
       // close() (not logout()): forcefully destroys the socket and aborts the still-pending
       // connect left running by the race timeout — a graceful logout could itself hang on a
@@ -153,6 +152,8 @@ async function connectImapClient(account, resolved, cfgOpts, timeoutMs, label) {
     } finally {
       hostConnectSem.release(host);
     }
+    // After the slot is released: on the rare server it applies to, this lists every folder (#846).
+    await dropBogusListPrefix(client, account?.id);
     return client;
   };
   try {
