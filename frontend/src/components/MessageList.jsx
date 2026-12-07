@@ -58,7 +58,7 @@ import { RowTagPills } from '../tags/TagPills.jsx';
 import { createLatestRequest } from '../utils/latestRequest.js';
 import { refreshListWindow, createTrailingRefresh, hasMoreRows, fetchListWindow, fetchPageOrLast } from '../utils/listRefresh.js';
 import { applyReadGuard as guardReads, clearReadGuard, failMarkRead, setPending, settleMarkRead } from '../utils/pendingReads.js';
-import { applyDeleteGuard, clearDeleteGuard, clearPendingDelete, setCompletedDelete, setPendingDelete, threadDeleteGuardKey } from '../utils/pendingDeletes.js';
+import { applyDeleteGuard, clearDeleteGuard, clearPendingDelete, holdRemoval, setCompletedDelete, setPendingDelete, threadDeleteGuardKey } from '../utils/pendingDeletes.js';
 import {
   archiveInChunks,
   archiveTargetGroupsForRows,
@@ -1292,6 +1292,7 @@ function MailboxList() {
     const unreadByAccount = (list) => (label === 'spam' ? inboxUnreadByAccount(list) : new Map());
     const unread = unreadByAccount(messages);
     const accountIds = [...new Set(messages.map(m => m.account_id))];
+    const hold = holdRemoval(ids);
     messages.forEach(m => removeMessage(m.id));
     unread.forEach((n, acct) => decrementUnread(acct, n, { undoable: true }));
 
@@ -1309,6 +1310,7 @@ function MailboxList() {
       settled = true;
       timers.forEach(timer => releaseUndoable(timer));
       timers.clear();
+      hold.release();
       // Restore the messages in their original position (re-sort by date).
       useStore.getState().restoreMessages(messages);
       unread.forEach((n, acct) => incrementUnread(acct, n));
@@ -1327,6 +1329,7 @@ function MailboxList() {
       results.forEach((r, i) => {
         if (r.status === 'rejected' || r.value?.__failed) failed.push(ids[i]);
       });
+      hold.settle(ids.filter(id => !failed.includes(id)));
       if (failed.length) {
         const failedMsgs = messages.filter(m => failed.includes(m.id));
         useStore.getState().restoreMessages(failedMsgs);
@@ -1761,6 +1764,7 @@ function MailboxList() {
     } catch (err) {
       console.error('Failed to load thread for bulk move:', err.message);
     }
+    const hold = holdRemoval(moveIds);
     ids.forEach(id => removeMessage(id));
     // Down for unread mail leaving INBOX, up for unread mail moved into it (inboxBadge.js).
     const moveDeltas = msgs.map(msg => [msg.account_id, inboxMoveDelta(msg, folder)]);
@@ -1774,6 +1778,7 @@ function MailboxList() {
       try {
         const result = await api.bulkMove(moveIds, folder);
         const movedSet = new Set(result.moved ?? []);
+        hold.settle(movedSet);
         const failedCount = moveIds.filter(id => !movedSet.has(id)).length;
         if (failedCount > 0) {
           const failedMsgs = msgs.filter(msg => !movedSet.has(msg.id));
@@ -1784,6 +1789,7 @@ function MailboxList() {
         }
       } catch (err) {
         console.error('Bulk move failed:', err);
+        hold.release();
         useStore.getState().restoreMessages(msgs);
         addNotification({ title: t('messageList.bulkMoved.failTitle'), body: t('messageList.bulkMoved.failBody', { count: moveIds.length }) });
       }
@@ -1795,6 +1801,7 @@ function MailboxList() {
         // Already sent (a flush, as the page went into the back-forward cache): nothing to undo.
         if (!releaseUndoable(timer)) return;
         undone = true;
+        hold.release();
         useStore.getState().restoreMessages(msgs);
         moveDeltas.forEach(([accountId, delta]) => adjustUnread(accountId, -delta));
       },
@@ -2504,6 +2511,7 @@ function MailboxList() {
         moveMessages = moveMessages.filter(msg => msg?.account_id === moved.account_id);
         const moveIds = [...new Set(moveMessages.map(msg => msg.id).filter(Boolean))];
         if (!moveIds.length) moveIds.push(moved.id);
+        const moveHold = holdRemoval([moved.id, ...moveIds]);
         removeMessage(moved.id);
         // Down for unread mail leaving INBOX, up for unread mail moved into it (inboxBadge.js).
         const moveDelta = inboxMoveDelta(moved, folder);
@@ -2525,6 +2533,7 @@ function MailboxList() {
             // moves fail or are skipped) — surface partial failures instead of
             // letting the thread silently reappear on the next sync.
             const movedSet = new Set(result.moved ?? []);
+            moveHold.settle(movedSet);
             const failedCount = moveIds.filter(id => !movedSet.has(id)).length;
             if (failedCount > 0) {
               if (!movedSet.has(moved.id)) {
@@ -2537,6 +2546,7 @@ function MailboxList() {
             }
           } catch (err) {
             console.error('Move failed:', err.message);
+            moveHold.release();
             useStore.getState().restoreMessages([moved]);
             adjustUnread(moved.account_id, -moveDelta);
             addNotification({ title: t('message.moved.failTitle'), body: t('message.moved.failBody') });
@@ -2549,6 +2559,7 @@ function MailboxList() {
             // Already sent (a flush, as the page went into the back-forward cache): nothing to undo.
             if (!releaseUndoable(moveTimer)) return;
             moveUndone = true;
+            moveHold.release();
             useStore.getState().restoreMessages([moved]);
             adjustUnread(moved.account_id, -moveDelta);
           },

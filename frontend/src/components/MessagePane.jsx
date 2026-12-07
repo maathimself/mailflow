@@ -12,7 +12,7 @@ import { useListFirst } from '../hooks/useListFirst.js';
 import { closeOpenMessage } from '../utils/closeMessage.js';
 import { useSwipeBack } from '../hooks/useSwipeBack.js';
 import SwipePager from './SwipePager.jsx';
-import { clearDeleteGuard, clearPendingDelete, setCompletedDelete, setPendingDelete } from '../utils/pendingDeletes.js';
+import { clearDeleteGuard, clearPendingDelete, holdRemoval, setCompletedDelete, setPendingDelete } from '../utils/pendingDeletes.js';
 import { clearReadGuard } from '../utils/pendingReads.js';
 import { applyMarkRead, scheduleMarkRead, cancelScheduledMarkRead, cancelScheduledMarkReadFor } from '../utils/markRead.js';
 import { advanceSelectionAfterRemoval, adjacentRow, openAdjacentRow } from '../utils/listSelection.js';
@@ -178,6 +178,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     // Marked spam, unread INBOX mail leaves the badge. "Not spam" moves it to the account's mapped
     // inbox, which need not be the INBOX the badge counts, so the server's count brings that.
     const badgeDelta = label === 'spam' ? inboxShare(message, message.is_read ? 0 : 1) : 0;
+    const hold = holdRemoval([message.id]);
     advanceSelectionAfterRemoval(message.id);
     removeMessage(message.id);
     closeWindowIfWindowed();
@@ -188,6 +189,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       // Already sent (a flush, as the page went into the back-forward cache): nothing to undo.
       if (!releaseUndoable(timer)) return;
       settled = true;
+      hold.release();
       useStore.getState().restoreMessages([message]);
       if (badgeDelta > 0) incrementUnread(message.account_id, badgeDelta);
     };
@@ -196,7 +198,9 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       try {
         const fn = label === 'spam' ? api.markSpam : api.markHam;
         await fn(message.id);
+        hold.settle();
       } catch (err) {
+        hold.release();
         useStore.getState().restoreMessages([message]);
         if (badgeDelta > 0) incrementUnread(message.account_id, badgeDelta);
         addNotification({
@@ -851,6 +855,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     if (!message) return;
     setShowMovePicker(false);
     const moved = message;
+    const hold = holdRemoval([moved.id]);
     advanceSelectionAfterRemoval(moved.id);
     removeMessage(moved.id);
     closeWindowIfWindowed();
@@ -861,10 +866,12 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     const timer = holdUndoable(async () => {
       if (undone) return;
       try {
-        await api.bulkMove([moved.id], folder);
+        const result = await api.bulkMove([moved.id], folder);
+        hold.settle(result?.moved ?? [moved.id]);
         useStore.getState().recordRecentFolder({ accountId: moved.account_id, path: folder });
       } catch (err) {
         console.error('Move failed:', err);
+        hold.release();
         useStore.getState().restoreMessages([moved]);
         adjustUnread(moved.account_id, -moveDelta);
         addNotification({ title: t('message.moved.failTitle'), body: t('message.moved.failBody') });
@@ -877,6 +884,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
         // Already sent (a flush, as the page went into the back-forward cache): nothing to undo.
         if (!releaseUndoable(timer)) return;
         undone = true;
+        hold.release();
         useStore.getState().restoreMessages([moved]);
         adjustUnread(moved.account_id, -moveDelta);
       },
@@ -1006,6 +1014,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
 
   const handleArchive = () => {
     const archived = message;
+    const hold = holdRemoval([archived.id]);
     advanceSelectionAfterRemoval(archived.id);
     removeMessage(archived.id);
     closeWindowIfWindowed();
@@ -1016,11 +1025,13 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       if (undone) return;
       try {
         const result = await api.bulkArchive([archived.id]);
+        hold.settle(result.archived ?? [archived.id]);
         if (result.noArchiveFolder?.length) {
           addNotification({ title: t('message.archived.noFolderTitle'), body: t('message.archived.noFolderBody') });
         }
       } catch (err) {
         console.error('Archive failed:', err);
+        hold.release();
         addNotification({ title: t('message.archived.failTitle'), body: t('message.archived.failBody') });
       }
     }, UNDO_COMMIT_DELAY_MS);
@@ -1031,6 +1042,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
         // Already sent (a flush, as the page went into the back-forward cache): nothing to undo.
         if (!releaseUndoable(timer)) return;
         undone = true;
+        hold.release();
         // Back into the list it left, not into one opened since (#630).
         useStore.getState().restoreMessages([archived]);
         if (unreadDelta > 0) incrementUnread(archived.account_id, unreadDelta);

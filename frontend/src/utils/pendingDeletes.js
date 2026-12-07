@@ -37,6 +37,25 @@ export function clearDeleteGuard(messageId) {
   clearCompletedDelete(messageId);
 }
 
+// Keeps messages that an Undo-able action (spam, move, archive) took out of the list hidden while
+// it waits, as delete always has. Without it, any reload in that window showed them again: another
+// action's refresh after its own commit, or a sync, still found them in the folder on the server,
+// so a run of actions made the list jump (#860).
+//   settle(doneIds): the server confirmed doneIds; they stay hidden a little longer, in case a list
+//                    fetched before the commit arrives late. Every other id is shown again.
+//   release():       Undo, or the action failed: all of them may show again.
+export function holdRemoval(ids) {
+  const held = [...new Set((ids || []).filter(Boolean))];
+  held.forEach(setPendingDelete);
+  return {
+    settle(doneIds = held) {
+      const done = new Set(doneIds);
+      held.forEach(id => (done.has(id) ? setCompletedDelete(id) : clearDeleteGuard(id)));
+    },
+    release() { held.forEach(clearDeleteGuard); },
+  };
+}
+
 export function threadDeleteGuardKey(threadId, folder, accountId = null) {
   if (!threadId || !folder) return null;
   const accountScope = accountId ? `:account:${accountId}` : '';
