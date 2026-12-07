@@ -740,7 +740,7 @@ export async function patchPreferences(req, res) {
           autoLockMinutes, showMobileAvatars, gravatarAvatars, folderSyncInterval,
           folderOrder, senderFavicons, showMessagePreviews, defaultSender,
           conversationMode, hoverActionSet, autoOpenReplyDrafts, afterRemove, darkEmailBodies, listSort,
-          timeFormat, sessionDays, autosaveDrafts } = req.body;
+          timeFormat, sessionDays, autosaveDrafts, undoSendSeconds } = req.body;
   if (autosaveDrafts !== undefined && typeof autosaveDrafts !== 'boolean') {
     return res.status(400).json({ error: 'autosaveDrafts must be a boolean' });
   }
@@ -815,6 +815,10 @@ export async function patchPreferences(req, res) {
   // How long a sign-in lasts without use (D#400): a choice from SESSION_DAY_CHOICES, or 0 for the
   // server default. Anything else is ignored, as for the other choices above.
   const sessionDaysVal = sessionDays !== undefined ? parseSessionDays(sessionDays) : null;
+  // Undo Send delay (#769): 0 (Off) sends straight away, otherwise 5/10/20/30 seconds.
+  // 0 is meaningful, so the check is an includes() on the number, not a truthiness test.
+  const undoSendSecondsVal = undoSendSeconds != null && [0, 5, 10, 20, 30].includes(Number(undoSendSeconds))
+    ? String(Number(undoSendSeconds)) : null;
   // #440: which hover quick actions the message list shows. Same vocabulary and canonical
   // order as frontend/src/utils/hoverActions.js; unknown keys are dropped rather than stored.
   const HOVER_ACTION_KEYS = ['markRead', 'star', 'archive', 'snooze', 'delete', 'move'];
@@ -879,6 +883,7 @@ export async function patchPreferences(req, res) {
       || CASE WHEN $49::text IS NOT NULL THEN jsonb_build_object('timeFormat', $49::text) ELSE '{}'::jsonb END
       || CASE WHEN $50::int IS NOT NULL THEN jsonb_build_object('sessionDays', $50::int) ELSE '{}'::jsonb END
       || CASE WHEN $51::boolean IS NOT NULL THEN jsonb_build_object('autosaveDrafts', $51::boolean) ELSE '{}'::jsonb END
+      || CASE WHEN $52::text IS NOT NULL THEN jsonb_build_object('undoSendSeconds', $52::text) ELSE '{}'::jsonb END
     WHERE id = $1
   `, [req.session.userId, theme ?? null, font ?? null, layout ?? null, notificationSound ?? null,
       pageSize ?? null, scrollMode ?? null, syncInterval ?? null,
@@ -890,7 +895,8 @@ export async function patchPreferences(req, res) {
       rightSidebarWidth, rightSidebarHidden, gtdCollapsedSectionsJson, gtdPetSlug, autoLockMinutesVal,
       showMobileAvatars ?? null, gravatarAvatars ?? null, folderSyncIntervalVal, folderOrderJson, senderFaviconsVal,
       showMessagePreviews ?? null, defaultSenderVal, conversationModeVal, hoverActionSetJson, autoOpenReplyDrafts ?? null,
-      afterRemoveVal, darkEmailBodies ?? null, listSortJson, timeFormatVal, sessionDaysVal, autosaveDrafts ?? null]);
+      afterRemoveVal, darkEmailBodies ?? null, listSortJson, timeFormatVal, sessionDaysVal, autosaveDrafts ?? null,
+      undoSendSecondsVal]);
 
   if (sessionDaysVal != null) {
     rememberSessionDays(req.session.userId, sessionDaysVal);

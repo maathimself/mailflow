@@ -45,6 +45,12 @@ describe('signOut (#523, #310)', () => {
     assert.equal(storage.getItem('mailflow_theme'), 'light');
   });
 
+  it('clears the Undo Send setting, so the next user on this browser does not send with Undo off (#769)', async () => {
+    const storage = memoryStorage({ mailflow_undo_send_seconds: '0' });
+    await signOut({ setUser: () => {}, storage, logout: async () => ({ ok: true }), navigate: () => {} });
+    assert.equal(storage.getItem('mailflow_undo_send_seconds'), null);
+  });
+
   it("clears folder shortcuts and the sender to use, which name the previous user's accounts", async () => {
     const keys = ['mailflow_favorite_folders', 'mailflow_recent_folders', 'mailflow_default_sender', 'mailflow_last_from_account'];
     const storage = memoryStorage(Object.fromEntries(keys.map(k => [k, 'x'])));
