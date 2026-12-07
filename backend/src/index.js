@@ -94,9 +94,8 @@ if (!process.env.ENCRYPTION_KEY || process.env.ENCRYPTION_KEY.length !== 64) {
   console.error('FATAL: ENCRYPTION_KEY must be set and exactly 64 hex characters (32 bytes). Generate one with: openssl rand -hex 32');
   process.exit(1);
 }
-// APP_URL is required in production: without it every browser WebSocket connection
-// is rejected (websocket.js closes connections that send an Origin header when
-// ALLOWED_ORIGIN is null), and OIDC redirect URIs become malformed.
+// APP_URL is required in production: OIDC redirect URIs, password reset and invite links are
+// built from it, and the WebSocket accepts its origin (and the address each page was loaded from).
 if (process.env.NODE_ENV === 'production' && !process.env.APP_URL) {
   console.error('FATAL: APP_URL must be set in production (e.g. https://mail.example.com). WebSocket connections and OIDC depend on it.');
   process.exit(1);
