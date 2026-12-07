@@ -75,6 +75,36 @@ async function raceTimeout(promise, ms, label) {
 const CONNECT_CONCURRENCY_PER_HOST = 3;
 const hostConnectSem = createKeyedSemaphore(CONNECT_CONCURRENCY_PER_HOST);
 
+// imapflow, on a server without the NAMESPACE capability, takes the mailbox name in the answer to
+// LIST "" "" as the personal namespace prefix, and then puts that prefix in front of every path it
+// lists or opens. RFC 3501 (6.3.8) has that name empty for an empty reference, but some servers
+// answer with a real mailbox: Northmail with its "Sent Items" (#846). Every folder became
+// "Sent Items/<folder>" there, opening one failed with "Mailbox doesn't exist", and sent mail was
+// not filed. A prefix a server does keep its mailboxes under (Courier-style "INBOX.", #427) stays:
+// the prefix is dropped only when the server's own LIST, read without it, shows mailboxes outside
+// it. Decided once per account per process; a server with NAMESPACE, or no prefix, costs nothing.
+// Never fails the connection: on an error the prefix is left as imapflow set it.
+const listPrefixVerdicts = new Map(); // accountId -> true (drop the prefix) | false (keep it)
+export async function dropBogusListPrefix(client, accountId, verdicts = listPrefixVerdicts) {
+  const ns = client?.namespace;
+  if (!ns?.prefix || client.capabilities?.has?.('NAMESPACE')) return false;
+  const prefix = ns.prefix;
+  let drop = verdicts.get(accountId);
+  if (drop === undefined) {
+    ns.prefix = '';
+    try {
+      const listed = await raceTimeout(client.list(), 15000, 'namespace prefix check');
+      drop = listed.some(mb => mb.path !== 'INBOX' && !String(mb.pathAsListed ?? mb.path).startsWith(prefix));
+      verdicts.set(accountId, drop);
+    } catch {
+      drop = false;
+    }
+    if (drop) console.warn(`IMAP: ignoring the namespace prefix "${prefix}" imapflow read from LIST "" "" (no NAMESPACE): the server lists its mailboxes outside it`);
+  }
+  ns.prefix = drop ? '' : prefix;
+  return drop;
+}
+
 // Connect a fresh ImapFlow client, with an IPv4 fallback for broken IPv6 (#382). autoSelectFamily
 // (set in makeClientCfg) already races the TCP connect and recovers when a family's TCP handshake
 // is dead or hangs — but it commits to whichever family wins the TCP race, so an IPv6 path that
@@ -112,6 +142,7 @@ async function connectImapClient(account, resolved, cfgOpts, timeoutMs, label) {
     await hostConnectSem.acquire(host);
     try {
       await raceTimeout(client.connect(), timeoutMs, tag);
+      await dropBogusListPrefix(client, account?.id);
     } catch (err) {
       // close() (not logout()): forcefully destroys the socket and aborts the still-pending
       // connect left running by the race timeout — a graceful logout could itself hang on a
