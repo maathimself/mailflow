@@ -53,6 +53,10 @@ const authLimiter = rateLimit(authLimiterConfig);
 router.post('/register', authLimiter, async (req, res) => {
   const { username, password, inviteToken } = req.body;
   if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
+  // The rules every other password route applies; registration had none, so an account could be
+  // made with a one-character password, and bcrypt ignored anything past 72 bytes.
+  const passwordIssue = passwordProblem(password);
+  if (passwordIssue) return res.status(400).json({ error: passwordIssue });
   const trimmedUsername = username.toLowerCase().trim();
   if (trimmedUsername.length < 1 || trimmedUsername.length > 120) {
     return res.status(400).json({ error: 'Username must be between 1 and 120 characters' });

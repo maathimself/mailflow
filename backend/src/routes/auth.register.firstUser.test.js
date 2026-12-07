@@ -125,3 +125,18 @@ describe('FIRST_USER_REGISTRATION', () => {
     expect(sql).toMatch(/NOT EXISTS \(SELECT 1 FROM users\)/);
   });
 });
+
+// Registration applies the password rules every other password route does: it had none, so an
+// account could be made with a one-character password.
+describe('POST /api/auth/register password rules', () => {
+  it.each([['x'], ['seven77'], ['ç'.repeat(40)]])('refuses %j before creating anything', async password => {
+    registrationOpen = 'true';
+    const response = await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'maria', password }),
+    });
+    expect(response.status).toBe(400);
+    expect(clientQueries.some(q => q.sql.startsWith('INSERT INTO users'))).toBe(false);
+  });
+});
