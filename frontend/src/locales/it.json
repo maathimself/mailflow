@@ -391,6 +391,7 @@
       "done": "Iscrizione annullata con successo.",
       "error": "Annullamento iscrizione fallito.",
       "manual": "Pagina di annullamento iscrizione aperta. Conferma lì.",
+      "manualMailto": "La tua app di posta ha aperto un messaggio di annullamento iscrizione. Invialo per completare.",
       "moveToTrash": "Sposta nel cestino"
     },
     "aiClassify": {

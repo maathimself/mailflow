@@ -13,6 +13,7 @@ import { closeOpenMessage } from '../utils/closeMessage.js';
 import { useSwipeBack } from '../hooks/useSwipeBack.js';
 import SwipePager from './SwipePager.jsx';
 import { clearDeleteGuard, clearPendingDelete, holdRemoval, setCompletedDelete, setPendingDelete } from '../utils/pendingDeletes.js';
+import { openUnsubscribeTarget, unsubscribeOutcome } from '../utils/unsubscribeOutcome.js';
 import { clearReadGuard } from '../utils/pendingReads.js';
 import { applyMarkRead, scheduleMarkRead, cancelScheduledMarkRead, cancelScheduledMarkReadFor } from '../utils/markRead.js';
 import { advanceSelectionAfterRemoval, adjacentRow, openAdjacentRow } from '../utils/listSelection.js';
@@ -1222,21 +1223,13 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     setUnsubscribeStatus('loading');
     const msg = message;
     try {
-      const result = await api.unsubscribeMessage(msg.id);
-      const succeeded = result.type === 'one-click' || result.type === 'url' || result.type === 'mailto';
-      if (!succeeded) { setUnsubscribeStatus('error'); return; }
-      // Only a one-click POST unsubscribes on the server. For a URL or mailto the user has to
-      // finish it in the page or mail client that opens, so this is not reported as done.
-      if (result.type !== 'one-click') {
-        const target = result.type === 'url' ? result.url : result.mailto;
-        const win = target ? window.open(target, '_blank', 'noopener,noreferrer') : null;
+      const outcome = unsubscribeOutcome(await api.unsubscribeMessage(msg.id));
+      if (outcome.kind === 'error') { setUnsubscribeStatus('error'); return; }
+      // A URL or mailto is finished by the user, in the page or mail app that opens (#841).
+      if (outcome.kind === 'open') {
+        openUnsubscribeTarget(outcome.target);
         setUnsubscribeStatus(null);
-        if (win || result.type === 'mailto') {
-          addNotification({ title: t('message.unsubscribe.manual') });
-        } else {
-          setUnsubscribeStatus('error');
-          addNotification({ type: 'error', title: t('message.unsubscribe.error') });
-        }
+        addNotification({ title: t(outcome.noticeKey) });
         return;
       }
       setUnsubscribeStatus('done');

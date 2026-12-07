@@ -391,6 +391,7 @@
       "done": "Désabonnement réussi.",
       "error": "Échec du désabonnement.",
       "manual": "Page de désinscription ouverte. Veuillez confirmer là-bas.",
+      "manualMailto": "Votre application de messagerie a ouvert un message de désinscription. Envoyez-le pour terminer.",
       "moveToTrash": "Déplacer vers la corbeille"
     },
     "aiClassify": {

@@ -391,6 +391,7 @@
       "done": "Unsubscribed successfully.",
       "error": "Unsubscribe failed.",
       "manual": "Opened the unsubscribe page. Please confirm there.",
+      "manualMailto": "Your mail app opened an unsubscribe message. Send it to finish.",
       "moveToTrash": "Move to trash"
     },
     "aiClassify": {

@@ -22,6 +22,7 @@ import { bodyCache } from '../utils/bodyCache.js';
 import { useMobile } from '../hooks/useMobile.js';
 import MessageHeaderModal from './MessageHeaderModal.jsx';
 import TodoistTaskModal from './TodoistTaskModal.jsx';
+import { openUnsubscribeTarget, unsubscribeOutcome } from '../utils/unsubscribeOutcome.js';
 import {
   ActionBtn, MessageTools, ReplySplitButton, RemoteImagesNotice, UnsubscribeNotice,
   AiReplyIcon, ForwardIcon, TodoistIcon, ReadStateIcon, HeadersIcon, DownloadIcon, PrintIcon, DarkToggleIcon, StarIcon,
@@ -237,14 +238,21 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
     unsubscribingRef.current = true;
     setUnsubscribeStatus('loading');
     try {
-      const result = await api.unsubscribeMessage(message.id);
-      if (!['one-click', 'url', 'mailto'].includes(result.type)) {
+      const outcome = unsubscribeOutcome(await api.unsubscribeMessage(message.id));
+      if (outcome.kind === 'error') {
         if (mountedRef.current) setUnsubscribeStatus('error');
         unsubscribingRef.current = false;
         return;
       }
-      const url = result.type === 'url' ? result.url : result.type === 'mailto' ? result.mailto : null;
-      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+      // A URL or mailto is finished by the user, in the page or mail app that opens, so it is not
+      // reported as done, and the button stays for another try (#841).
+      if (outcome.kind === 'open') {
+        openUnsubscribeTarget(outcome.target);
+        if (mountedRef.current) setUnsubscribeStatus(null);
+        unsubscribingRef.current = false;
+        addNotification({ title: t(outcome.noticeKey) });
+        return;
+      }
       if (mountedRef.current) setUnsubscribeStatus('done');
       addNotification({
         title: t('message.unsubscribe.done'),

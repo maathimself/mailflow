@@ -391,6 +391,7 @@
       "done": "Dado de baja correctamente.",
       "error": "Error al darse de baja.",
       "manual": "Se abrió la página de baja. Confírmala allí.",
+      "manualMailto": "Tu aplicación de correo abrió un mensaje de baja. Envíalo para terminar.",
       "moveToTrash": "Mover a la papelera"
     },
     "aiClassify": {

@@ -393,6 +393,7 @@
       "done": "Pomyślnie wypisano z listy mailingowej.",
       "error": "Nie udało się wypisać z listy mailingowej.",
       "manual": "Otwarto stronę wypisania. Potwierdź tam.",
+      "manualMailto": "Aplikacja pocztowa otworzyła wiadomość wypisania. Wyślij ją, aby zakończyć.",
       "moveToTrash": "Przenieś do kosza"
     },
     "aiClassify": {

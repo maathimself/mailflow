@@ -391,6 +391,7 @@
       "done": "取消订阅成功。",
       "error": "取消订阅失败。",
       "manual": "已打开退订页面，请在该页面确认。",
+      "manualMailto": "邮件应用已打开退订邮件，发送后即可完成退订。",
       "moveToTrash": "移至垃圾箱"
     },
     "aiClassify": {

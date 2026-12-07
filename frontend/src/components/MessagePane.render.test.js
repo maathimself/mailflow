@@ -794,6 +794,30 @@ describe('selected-message body shortcuts', () => {
     await React.act(async () => { shortcutBus.emit('unsubscribe'); useStore.getState().setSelectedMessage(null); shortcutBus.emit('unsubscribe'); });
     assert.equal(unsubscribe.mock.callCount(), 1);
   });
+
+  // #841: a URL or mailto unsubscribe is finished by the user, so it is not reported as done. And
+  // window.open with noopener returns null even when the page opened, so that is not a failure.
+  for (const [type, target, key] of [
+    ['url', 'https://example.invalid/unsub', 'message.unsubscribe.manual'],
+    ['mailto', 'mailto:off@example.invalid', 'message.unsubscribe.manualMailto'],
+  ]) {
+    test(`a ${type} unsubscribe opens it and says to finish there, not that it is done`, async (t) => {
+      const msg = { ...MSG_A, id: `unsub-${type}`, uid: 43, list_unsubscribe: `<${target}>` };
+      t.mock.method(api, 'unsubscribeMessage', async () => ({ ok: true, type, url: type === 'url' ? target : null, mailto: type === 'mailto' ? target : null }));
+      const opened = [];
+      t.mock.method(window, 'open', (...args) => { opened.push(args); return null; });
+      await React.act(async () => {
+        useStore.getState().setMessages([msg]);
+        useStore.getState().setSelectedMessage(msg.id);
+        root.render(React.createElement(MessagePane));
+      });
+      useStore.setState({ notifications: [] });
+      await React.act(async () => { shortcutBus.emit('unsubscribe'); await new Promise(r => setTimeout(r, 10)); });
+      assert.deepEqual(opened.map(a => a[0]), [target]);
+      const shown = useStore.getState().notifications.map(n => [n.title, n.type ?? null]);
+      assert.deepEqual(shown, [[key, null]], 'one notice, saying where to finish; not "Unsubscribed"');
+    });
+  }
 });
 
 // The move picker lists favorites under the name the user gave them in the sidebar, not the raw

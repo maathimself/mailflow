@@ -597,6 +597,7 @@
       "done": "Odběr byl úspěšně odhlášen.",
       "error": "Odběr se nepodařilo odhlásit.",
       "manual": "Stránka odhlášení se otevřela. Potvrďte odhlášení tam.",
+      "manualMailto": "Poštovní aplikace otevřela zprávu k odhlášení. Odešlete ji a odhlášení dokončíte.",
       "moveToTrash": "Přesunout do koše"
     },
     "aiClassify": {

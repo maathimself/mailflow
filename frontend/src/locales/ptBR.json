@@ -391,6 +391,7 @@
       "done": "Inscrição cancelada com sucesso.",
       "error": "Falha ao cancelar a inscrição.",
       "manual": "Página de cancelamento aberta. Confirme por lá.",
+      "manualMailto": "Seu aplicativo de e-mail abriu uma mensagem de cancelamento. Envie-a para concluir.",
       "moveToTrash": "Mover para a lixeira"
     },
     "aiClassify": {
