@@ -1462,7 +1462,15 @@
       "notSupported": "Notificações push não são suportadas neste navegador.",
       "iosHint": "Para receber notificações push no iOS, adicione o MailFlow à Tela de Início primeiro: toque no botão Compartilhar e depois em \"Adicionar à Tela de Início\".",
       "notConfigured": "As notificações push não estão configuradas neste servidor. Adicione as chaves VAPID ao arquivo .env para ativá-las.",
-      "loading": "Processando…"
+      "loading": "Processando…",
+      "failed": {
+        "permission": "As notificações não foram permitidas. Clique em Ativar novamente e escolha Permitir, ou permita as notificações deste site nas configurações do navegador.",
+        "brave": "O Brave desativa as notificações push por padrão. Abra brave://settings/privacy, ative o uso dos serviços do Google para mensagens push, reinicie o Brave e clique em Ativar novamente.",
+        "timeout": "O serviço push do navegador não respondeu em 30 segundos. Uma VPN, um firewall ou uma extensão de privacidade pode estar bloqueando-o.",
+        "service": "O serviço push do navegador recusou a inscrição ({{detail}}). Uma VPN, um firewall ou uma extensão de privacidade pode estar bloqueando-o. Reiniciar o navegador também pode ajudar.",
+        "server": "O MailFlow não conseguiu configurar a inscrição ({{detail}}). Tente novamente em instantes.",
+        "other": "Não foi possível ativar as notificações push ({{detail}})."
+      }
     },
     "security": {
       "title": "Segurança",

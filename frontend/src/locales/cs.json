@@ -1623,7 +1623,15 @@
       "notSupported": "Tento prohlížeč push oznámení nepodporuje.",
       "iosHint": "Chcete-li dostávat push oznámení v iOS, nejprve přidejte MailFlow na plochu: klepněte na Sdílet a potom na „Přidat na plochu“.",
       "notConfigured": "Push oznámení nejsou na tomto serveru nastavená. Zapnete je přidáním klíčů VAPID do souboru .env.",
-      "loading": "Zpracování…"
+      "loading": "Zpracování…",
+      "failed": {
+        "permission": "Oznámení nebyla povolena. Klikněte znovu na Zapnout a zvolte Povolit, nebo oznámení pro tento web povolte v nastavení prohlížeče.",
+        "brave": "Brave má push oznámení ve výchozím stavu vypnutá. Otevřete brave://settings/privacy, zapněte používání služeb Google pro push zprávy, restartujte Brave a klikněte znovu na Zapnout.",
+        "timeout": "Push služba prohlížeče neodpověděla do 30 sekund. Může ji blokovat VPN, firewall nebo rozšíření pro ochranu soukromí.",
+        "service": "Push služba prohlížeče odběr odmítla ({{detail}}). Může ji blokovat VPN, firewall nebo rozšíření pro ochranu soukromí. Pomoci může i restart prohlížeče.",
+        "server": "MailFlow nemohl odběr nastavit ({{detail}}). Zkuste to za chvíli znovu.",
+        "other": "Push oznámení se nepodařilo zapnout ({{detail}})."
+      }
     },
     "shortcuts": {
       "title": "Klávesové zkratky",

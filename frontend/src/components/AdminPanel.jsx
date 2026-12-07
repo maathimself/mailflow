@@ -5336,10 +5336,20 @@ function UsersAndInvitesPanel() {
 }
 
 // ─── Push Notifications Section (inside NotificationsTab) ─────────────────────
+// Why Enable failed (utils/pushFailure.js kinds), each with what to do about it.
+const PUSH_FAILURE_KEYS = {
+  permission: 'admin.push.failed.permission',
+  brave:      'admin.push.failed.brave',
+  timeout:    'admin.push.failed.timeout',
+  service:    'admin.push.failed.service',
+  server:     'admin.push.failed.server',
+  other:      'admin.push.failed.other',
+};
+
 function PushNotificationsSection() {
   const { t } = useTranslation();
   const {
-    supported, permission, subscribed, serverConfigured, loading,
+    supported, permission, subscribed, serverConfigured, loading, error,
     subscribe, unsubscribe,
   } = usePushNotifications();
 
@@ -5457,6 +5467,18 @@ function PushNotificationsSection() {
                   : t('admin.push.enable')}
             </button>
           )}
+        </div>
+      )}
+
+      {/* Why the last Enable failed */}
+      {error && !subscribed && !loading && (
+        <div role="alert" data-testid="push-error" style={{
+          marginTop: 12, padding: '12px 16px', borderRadius: 8,
+          background: 'var(--bg-secondary)', border: '1px solid var(--border)',
+          borderLeft: '3px solid var(--red)',
+          fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5,
+        }}>
+          {t(PUSH_FAILURE_KEYS[error.kind] || PUSH_FAILURE_KEYS.other, { detail: error.detail })}
         </div>
       )}
     </div>

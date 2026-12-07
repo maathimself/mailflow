@@ -1380,7 +1380,15 @@
       "notSupported": "Push-Benachrichtigungen werden in diesem Browser nicht unterstützt.",
       "iosHint": "Um Push-Benachrichtigungen auf iOS zu erhalten, MailFlow zuerst zum Home-Bildschirm hinzufügen: Teilen-Schaltfläche antippen, dann „Zum Home-Bildschirm”.",
       "notConfigured": "Push-Benachrichtigungen sind auf diesem Server nicht konfiguriert. VAPID-Schlüssel zur .env-Datei hinzufügen, um sie zu aktivieren.",
-      "loading": "Bitte warten…"
+      "loading": "Bitte warten…",
+      "failed": {
+        "permission": "Benachrichtigungen wurden nicht erlaubt. Erneut auf Aktivieren klicken und Zulassen wählen, oder Benachrichtigungen für diese Seite in den Browsereinstellungen erlauben.",
+        "brave": "Brave schaltet Push-Benachrichtigungen standardmäßig aus. brave://settings/privacy öffnen, die Nutzung von Google-Diensten für Push-Nachrichten einschalten, Brave neu starten und erneut auf Aktivieren klicken.",
+        "timeout": "Der Push-Dienst des Browsers hat nicht innerhalb von 30 Sekunden geantwortet. Ein VPN, eine Firewall oder eine Datenschutz-Erweiterung blockiert ihn möglicherweise.",
+        "service": "Der Push-Dienst des Browsers hat das Abonnement abgelehnt ({{detail}}). Ein VPN, eine Firewall oder eine Datenschutz-Erweiterung blockiert ihn möglicherweise. Ein Neustart des Browsers kann helfen.",
+        "server": "MailFlow konnte das Abonnement nicht einrichten ({{detail}}). Bitte gleich noch einmal versuchen.",
+        "other": "Push-Benachrichtigungen konnten nicht aktiviert werden ({{detail}})."
+      }
     },
     "security": {
       "title": "Sicherheit",

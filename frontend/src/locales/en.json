@@ -1462,7 +1462,15 @@
       "notSupported": "Push notifications are not supported in this browser.",
       "iosHint": "To receive push notifications on iOS, add MailFlow to your Home Screen first: tap the Share button, then \"Add to Home Screen\".",
       "notConfigured": "Push notifications are not configured on this server. Add VAPID keys to the .env file to enable them.",
-      "loading": "Working…"
+      "loading": "Working…",
+      "failed": {
+        "permission": "Notifications weren't allowed. Press Enable again and choose Allow, or allow notifications for this site in your browser's settings.",
+        "brave": "Brave turns off push notifications by default. Open brave://settings/privacy, turn on \"Use Google services for push messaging\", restart Brave, then press Enable again.",
+        "timeout": "Your browser's push service didn't answer within 30 seconds. A VPN, firewall or privacy extension may be blocking it.",
+        "service": "Your browser's push service refused the subscription ({{detail}}). A VPN, firewall or privacy extension may be blocking it, and restarting the browser can help.",
+        "server": "MailFlow couldn't set up the subscription ({{detail}}). Try again in a moment.",
+        "other": "Push notifications couldn't be turned on ({{detail}})."
+      }
     },
     "security": {
       "title": "Security",

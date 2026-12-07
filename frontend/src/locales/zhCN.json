@@ -1462,7 +1462,15 @@
       "notSupported": "此浏览器不支持推送通知。",
       "iosHint": "若要在 iOS 上接收推送通知，请先将 MailFlow 添加到主屏幕：点击「分享」按钮，再选择「添加到主屏幕」。",
       "notConfigured": "此服务器尚未配置推送通知。请在 .env 文件中添加 VAPID 密钥以启用。",
-      "loading": "处理中…"
+      "loading": "处理中…",
+      "failed": {
+        "permission": "未允许通知。请再次点击“启用”并选择“允许”，或在浏览器设置中允许此网站发送通知。",
+        "brave": "Brave 默认关闭推送通知。请打开 brave://settings/privacy，开启“使用 Google 服务推送消息”，重启 Brave，然后再次点击“启用”。",
+        "timeout": "浏览器的推送服务在 30 秒内没有响应。可能被 VPN、防火墙或隐私扩展拦截。",
+        "service": "浏览器的推送服务拒绝了订阅（{{detail}}）。可能被 VPN、防火墙或隐私扩展拦截，重启浏览器也可能有帮助。",
+        "server": "MailFlow 无法设置订阅（{{detail}}）。请稍后重试。",
+        "other": "无法启用推送通知（{{detail}}）。"
+      }
     },
     "security": {
       "title": "安全",

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { describePushFailure, isBraveBrowser, PUSH_TIMEOUT_MESSAGE } from '../utils/pushFailure.js';
 import { api } from '../utils/api.js';
 
 // Convert a URL-safe base64 VAPID public key (as returned by the server)
@@ -22,6 +23,7 @@ function urlBase64ToUint8Array(base64String) {
  *   subscribed     — whether the browser has an active push subscription
  *   serverConfigured — whether the backend has VAPID keys set
  *   loading        — async action in progress
+ *   error          — why the last subscribe() failed ({ kind, detail }, see utils/pushFailure.js), or null
  *   subscribe()    — request permission + create subscription + POST to backend
  *   unsubscribe()  — remove subscription from browser + DELETE from backend
  */
@@ -31,6 +33,7 @@ export function usePushNotifications() {
   const [subscribed,       setSubscribed]       = useState(false);
   const [serverConfigured, setServerConfigured] = useState(null); // null = not yet checked
   const [loading,          setLoading]          = useState(false);
+  const [error,            setError]            = useState(null);
   const regRef = useRef(null);
 
   useEffect(() => {
@@ -71,34 +74,45 @@ export function usePushNotifications() {
 
   const subscribe = async () => {
     setLoading(true);
+    setError(null);
+    let stage = 'permission';
     try {
       const perm = window.mailflowNative?.notifications?.requestPermission
         ? await window.mailflowNative.notifications.requestPermission()
         : await Notification.requestPermission();
       setPermission(perm);
-      if (perm !== 'granted') return false;
+      if (perm !== 'granted') {
+        // 'denied' has its own message in Settings; a dismissed prompt ('default') needs one too.
+        if (perm !== 'denied') setError(describePushFailure(null, 'permission'));
+        return false;
+      }
 
+      stage = 'server';
       const { publicKey } = await api.getPushVapidKey();
       const reg = regRef.current ?? (await navigator.serviceWorker.ready);
 
       // Race against a 30-second timeout: pushManager.subscribe() contacts the
       // browser's push service (FCM / Apple APNs / Mozilla) and can hang
       // indefinitely if that service is unreachable from the user's network.
+      stage = 'subscribe';
+      let timer;
       const sub = await Promise.race([
         reg.pushManager.subscribe({
           userVisibleOnly:      true,
           applicationServerKey: urlBase64ToUint8Array(publicKey),
         }),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Push service unreachable — check network connectivity')), 30000)
-        ),
-      ]);
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(PUSH_TIMEOUT_MESSAGE)), 30000);
+        }),
+      ]).finally(() => clearTimeout(timer));
 
+      stage = 'server';
       await api.pushSubscribe(sub.toJSON());
       setSubscribed(true);
       return true;
     } catch (err) {
       console.error('Push subscribe failed:', err);
+      setError(describePushFailure(err, stage, { brave: isBraveBrowser() }));
       return false;
     } finally {
       setLoading(false);
@@ -131,6 +145,7 @@ export function usePushNotifications() {
     subscribed,
     serverConfigured,
     loading,
+    error,
     subscribe,
     unsubscribe,
   };

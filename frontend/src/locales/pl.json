@@ -1481,7 +1481,15 @@
       "notSupported": "Powiadomienia push nie są obsługiwane w tej przeglądarce.",
       "iosHint": "Aby otrzymywać powiadomienia push w systemie iOS, najpierw dodaj MailFlow do ekranu początkowego: wybierz przycisk udostępniania, a następnie „Dodaj do ekranu początkowego”.",
       "notConfigured": "Powiadomienia push nie są skonfigurowane na serwerze. Dodaj klucze VAPID do pliku .env, aby je włączyć.",
-      "loading": "Przetwarzanie…"
+      "loading": "Przetwarzanie…",
+      "failed": {
+        "permission": "Powiadomienia nie zostały dozwolone. Kliknij ponownie Włącz i wybierz Zezwalaj albo zezwól na powiadomienia dla tej strony w ustawieniach przeglądarki.",
+        "brave": "Brave domyślnie wyłącza powiadomienia push. Otwórz brave://settings/privacy, włącz korzystanie z usług Google do wiadomości push, uruchom Brave ponownie i kliknij jeszcze raz Włącz.",
+        "timeout": "Usługa push przeglądarki nie odpowiedziała w ciągu 30 sekund. Może ją blokować VPN, zapora sieciowa lub rozszerzenie chroniące prywatność.",
+        "service": "Usługa push przeglądarki odrzuciła subskrypcję ({{detail}}). Może ją blokować VPN, zapora sieciowa lub rozszerzenie chroniące prywatność. Pomóc może też ponowne uruchomienie przeglądarki.",
+        "server": "MailFlow nie mógł skonfigurować subskrypcji ({{detail}}). Spróbuj ponownie za chwilę.",
+        "other": "Nie udało się włączyć powiadomień push ({{detail}})."
+      }
     },
     "security": {
       "title": "Bezpieczeństwo",
