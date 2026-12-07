@@ -601,6 +601,12 @@ export function sanitizeEmail(html, { preserveDraftSignature = false } = {}) {
       'table': ['summary'],
       'td': ['abbr', 'axis', 'headers', 'scope'],
       'th': ['abbr', 'axis', 'headers', 'scope'],
+      // Apple Mail and Thunderbird mark the quoted history under a reply with
+      // <blockquote type="cite">, and that is how AI actions find and leave it out
+      // (aiMessageText). Bodies are stored sanitized, so without this the marker was gone
+      // and Summarize read the whole earlier thread as the message (#782). Only that value:
+      // the '*' transform below drops any other.
+      'blockquote': ['type'],
     },
     transformTags: {
       // A browser never renders <title>, but discarding the tag keeps its text. The HTML5
@@ -645,6 +651,10 @@ export function sanitizeEmail(html, { preserveDraftSignature = false } = {}) {
       // and CSS background-image declarations.
       '*': (tagName, attribs) => {
         const out = { ...attribs };
+        if (tagName === 'blockquote' && 'type' in out) {
+          if (String(out.type).trim().toLowerCase() === 'cite') out.type = 'cite';
+          else delete out.type;
+        }
         if (out.background) {
           const background = backgroundAttribute(tagName, out.background);
           if (background === null) delete out.background;
