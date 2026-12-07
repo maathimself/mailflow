@@ -1224,7 +1224,7 @@
       "error": "Zprávu se nepodařilo označit štítkem",
       "placeholder": "Zkopírovat nebo označit vybranou zprávu štítkem…"
     },
-    "placeholder": "Hledat akce…",
+    "placeholder": "Hledat akce a složky…",
     "noResults": "Nebyly nalezeny žádné akce",
     "hint": {
       "navigate": "procházet",
@@ -1237,7 +1237,8 @@
       "settings": "Otevřít Nastavení",
       "themes": "Otevřít Motivy",
       "switchTheme": "Přepnout na motiv {{theme}}",
-      "accountInbox": "{{name}} — Doručené"
+      "accountInbox": "{{name}} — Doručené",
+      "goToFolder": "Přejít do {{folder}}"
     }
   },
   "admin": {

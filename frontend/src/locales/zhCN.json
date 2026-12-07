@@ -860,7 +860,7 @@
       "error": "无法为邮件添加标签",
       "placeholder": "复制或标记所选邮件…"
     },
-    "placeholder": "搜索操作…",
+    "placeholder": "搜索操作和文件夹…",
     "noResults": "未找到任何操作",
     "hint": {
       "navigate": "导航",
@@ -873,7 +873,8 @@
       "settings": "打开设置",
       "themes": "打开主题",
       "switchTheme": "切换至「{{theme}}」主题",
-      "accountInbox": "{{name}} — 收件箱"
+      "accountInbox": "{{name}} — 收件箱",
+      "goToFolder": "前往 {{folder}}"
     }
   },
   "shortcuts": {

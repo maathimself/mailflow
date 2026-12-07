@@ -860,7 +860,7 @@
       "error": "Не удалось пометить письмо",
       "placeholder": "Скопировать или пометить выбранное письмо…"
     },
-    "placeholder": "Поиск действий…",
+    "placeholder": "Поиск действий и папок…",
     "noResults": "Действия не найдены",
     "hint": {
       "navigate": "навигация",
@@ -873,7 +873,8 @@
       "settings": "Открыть настройки",
       "themes": "Открыть темы",
       "switchTheme": "Переключиться на тему {{theme}}",
-      "accountInbox": "{{name}} — Входящие"
+      "accountInbox": "{{name}} — Входящие",
+      "goToFolder": "Перейти в {{folder}}"
     }
   },
   "shortcuts": {

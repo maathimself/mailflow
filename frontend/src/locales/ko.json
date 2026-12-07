@@ -866,7 +866,8 @@
       "themes": "테마 열기",
       "inbox": "받은편지함으로 이동",
       "switchTheme": "{{theme}} 테마로 전환",
-      "accountInbox": "{{name}} — 받은 편지함"
+      "accountInbox": "{{name}} — 받은 편지함",
+      "goToFolder": "{{folder}}(으)로 이동"
     },
     "hint": {
       "select": "선택",
@@ -874,7 +875,7 @@
       "navigate": "이동"
     },
     "noResults": "작업을 찾을 수 없습니다.",
-    "placeholder": "작업 검색…"
+    "placeholder": "작업 및 폴더 검색…"
   },
   "shortcuts": {
     "title": "키보드 단축키",

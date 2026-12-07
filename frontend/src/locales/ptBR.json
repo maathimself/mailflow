@@ -860,7 +860,7 @@
       "error": "Não foi possível rotular a mensagem",
       "placeholder": "Copiar ou rotular a mensagem selecionada…"
     },
-    "placeholder": "Pesquisar ações…",
+    "placeholder": "Pesquisar ações e pastas…",
     "noResults": "Nenhuma ação encontrada",
     "hint": {
       "navigate": "navegar",
@@ -873,7 +873,8 @@
       "settings": "Abrir Configurações",
       "themes": "Abrir Temas",
       "switchTheme": "Mudar para o tema {{theme}}",
-      "accountInbox": "{{name}} — Caixa de entrada"
+      "accountInbox": "{{name}} — Caixa de entrada",
+      "goToFolder": "Ir para {{folder}}"
     }
   },
   "shortcuts": {

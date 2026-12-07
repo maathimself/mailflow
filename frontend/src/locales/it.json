@@ -860,7 +860,7 @@
       "error": "Impossibile etichettare il messaggio",
       "placeholder": "Copia o etichetta il messaggio selezionato…"
     },
-    "placeholder": "Cerca azioni…",
+    "placeholder": "Cerca azioni e cartelle…",
     "noResults": "Nessuna azione trovata",
     "hint": {
       "navigate": "naviga",
@@ -873,7 +873,8 @@
       "settings": "Apri Impostazioni",
       "themes": "Apri Temi",
       "switchTheme": "Passa al tema {{theme}}",
-      "accountInbox": "{{name}} — Posta in arrivo"
+      "accountInbox": "{{name}} — Posta in arrivo",
+      "goToFolder": "Vai a {{folder}}"
     }
   },
   "shortcuts": {

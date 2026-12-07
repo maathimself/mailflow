@@ -860,7 +860,7 @@
       "error": "Nachricht konnte nicht etikettiert werden",
       "placeholder": "Ausgewählte Nachricht kopieren oder mit Label versehen…"
     },
-    "placeholder": "Aktionen suchen…",
+    "placeholder": "Aktionen und Ordner suchen…",
     "noResults": "Keine Aktionen gefunden",
     "hint": {
       "navigate": "navigieren",
@@ -873,7 +873,8 @@
       "settings": "Einstellungen öffnen",
       "themes": "Designs öffnen",
       "switchTheme": "Zu {{theme}} wechseln",
-      "accountInbox": "{{name}} — Posteingang"
+      "accountInbox": "{{name}} — Posteingang",
+      "goToFolder": "{{folder}} öffnen"
     }
   },
   "shortcuts": {

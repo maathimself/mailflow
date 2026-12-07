@@ -860,7 +860,7 @@
       "error": "Could not label message",
       "placeholder": "Copy or label selected message…"
     },
-    "placeholder": "Search actions…",
+    "placeholder": "Search actions and folders…",
     "noResults": "No actions found",
     "hint": {
       "navigate": "navigate",
@@ -873,7 +873,8 @@
       "settings": "Open Settings",
       "themes": "Open Themes",
       "switchTheme": "Switch to {{theme}} theme",
-      "accountInbox": "{{name}} — Inbox"
+      "accountInbox": "{{name}} — Inbox",
+      "goToFolder": "Go to {{folder}}"
     }
   },
   "shortcuts": {

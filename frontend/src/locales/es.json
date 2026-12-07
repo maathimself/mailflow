@@ -860,7 +860,7 @@
       "error": "No se pudo etiquetar el mensaje",
       "placeholder": "Copiar o etiquetar el mensaje seleccionado…"
     },
-    "placeholder": "Buscar acciones…",
+    "placeholder": "Buscar acciones y carpetas…",
     "noResults": "No se encontraron acciones",
     "hint": {
       "navigate": "navegar",
@@ -873,7 +873,8 @@
       "settings": "Abrir ajustes",
       "themes": "Abrir temas",
       "switchTheme": "Cambiar al tema {{theme}}",
-      "accountInbox": "{{name}} — Bandeja de entrada"
+      "accountInbox": "{{name}} — Bandeja de entrada",
+      "goToFolder": "Ir a {{folder}}"
     }
   },
   "shortcuts": {

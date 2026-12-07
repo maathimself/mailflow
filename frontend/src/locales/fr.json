@@ -860,7 +860,7 @@
       "error": "Impossible d’étiqueter le message",
       "placeholder": "Copier ou étiqueter le message sélectionné…"
     },
-    "placeholder": "Rechercher des actions…",
+    "placeholder": "Rechercher des actions et des dossiers…",
     "noResults": "Aucune action trouvée",
     "hint": {
       "navigate": "naviguer",
@@ -873,7 +873,8 @@
       "settings": "Ouvrir les paramètres",
       "themes": "Ouvrir les thèmes",
       "switchTheme": "Passer au thème {{theme}}",
-      "accountInbox": "{{name}} — Boîte de réception"
+      "accountInbox": "{{name}} — Boîte de réception",
+      "goToFolder": "Aller à {{folder}}"
     }
   },
   "shortcuts": {

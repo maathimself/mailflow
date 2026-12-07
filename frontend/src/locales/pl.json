@@ -876,7 +876,7 @@
       "error": "Nie udało się oznaczyć wiadomości etykietą",
       "placeholder": "Kopiuj lub oznacz wybraną wiadomość etykietą…"
     },
-    "placeholder": "Wyszukaj działanie…",
+    "placeholder": "Wyszukaj działanie lub folder…",
     "noResults": "Nie znaleziono działań",
     "hint": {
       "navigate": "Nawiguj",
@@ -889,7 +889,8 @@
       "settings": "Otwórz ustawienia",
       "themes": "Otwórz motywy",
       "switchTheme": "Przełącz na motyw {{theme}}",
-      "accountInbox": "{{name}} — Skrzynka odbiorcza"
+      "accountInbox": "{{name}} — Skrzynka odbiorcza",
+      "goToFolder": "Przejdź do {{folder}}"
     }
   },
   "shortcuts": {
