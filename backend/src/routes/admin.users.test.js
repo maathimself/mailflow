@@ -19,7 +19,7 @@ vi.mock('../services/kvStore.js', () => ({ kv: {} }));
 import bcrypt from 'bcryptjs';
 import { query } from '../services/db.js';
 import { destroyUserSessions } from '../services/userSessions.js';
-import { listUsers, updateUser, setUserPassword, disableUserTotp, deleteUser } from './admin.js';
+import { listUsers, updateUser, setUserPassword, disableUserTotp, deleteUser, createUser } from './admin.js';
 
 const ADMIN = 'aaaaaaaa-0000-4000-8000-000000000001';
 const USER = 'bbbbbbbb-0000-4000-8000-000000000002';
@@ -314,5 +314,57 @@ describe('deleting a user is in the security log', () => {
     });
     await expect(deleteUser(request({ id: USER }), reply())).rejects.toThrow('db down');
     expect(events()).toEqual([]);
+  });
+});
+
+// #816: an admin adds a user with a username and password, without an invite.
+describe('POST /admin/users', () => {
+  const inserted = () => query.mock.calls.find(([sql]) => sql.startsWith('INSERT INTO users'));
+
+  it('adds a non-admin user with a bcrypt hash, the username stored as registration stores it', async () => {
+    query.mockImplementation(async (sql) => {
+      if (sql.includes('internal_auth_disabled')) return { rows: [] };
+      if (sql.includes('ai_enabled_new_users') || sql.includes('system_settings')) return { rows: [] };
+      if (sql.startsWith('INSERT INTO users')) return { rows: [{ id: USER, username: 'maria' }] };
+      return { rows: [{ username: 'admin' }] };
+    });
+    const res = reply();
+    await createUser(request({}, { username: '  Maria ', password: 'senha-forte-1' }), res);
+    const [sql, params] = inserted();
+    expect(sql).toMatch(/VALUES \(\$1, \$2, false, \$3\)/);
+    expect(params[0]).toBe('maria');
+    expect(await bcrypt.compare('senha-forte-1', params[1])).toBe(true);
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json).toHaveBeenCalledWith({ user: { id: USER, username: 'maria' } });
+  });
+
+  it('refuses a bad username or password before touching the database', async () => {
+    for (const body of [{ username: '', password: 'senha-forte-1' }, { username: 'a\u0007b', password: 'senha-forte-1' },
+      { username: 'maria', password: 'short' }, { username: 'maria', password: 'ç'.repeat(40) }, {}]) {
+      query.mockClear();
+      const res = reply();
+      await createUser(request({}, body), res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(query).not.toHaveBeenCalled();
+    }
+  });
+
+  it('refuses while password sign-in is off, and adds nobody', async () => {
+    query.mockImplementation(async (sql) => (sql.includes('internal_auth_disabled') ? { rows: [{ value: 'true' }] } : { rows: [] }));
+    const res = reply();
+    await createUser(request({}, { username: 'maria', password: 'senha-forte-1' }), res);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(inserted()).toBeUndefined();
+  });
+
+  it('answers 409 for a username already taken', async () => {
+    query.mockImplementation(async (sql) => {
+      if (sql.startsWith('INSERT INTO users')) throw Object.assign(new Error('dup'), { code: '23505' });
+      return { rows: [] };
+    });
+    const res = reply();
+    await createUser(request({}, { username: 'maria', password: 'senha-forte-1' }), res);
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Username already taken' });
   });
 });

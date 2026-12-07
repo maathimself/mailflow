@@ -1576,7 +1576,27 @@
       "recoveryConfirmPassword": "Conferma la modifica con la tua password",
       "recoveryConfirmTotp": "Conferma la modifica con il tuo codice a due fattori attuale",
       "recoveryConfirmOidc": "Conferma prima la modifica con il Single Sign-On. Il pulsante ti porta al provider per accedere di nuovo, poi di nuovo qui per salvare.",
-      "recoveryLoadFailed": "Non è stato possibile caricare la tua email di recupero. Ricarica la pagina per modificarla."
+      "recoveryLoadFailed": "Non è stato possibile caricare la tua email di recupero. Ricarica la pagina per modificarla.",
+      "password": {
+        "title": "Password",
+        "description": "Cambiare la password ti disconnette ovunque altrove. I token API e i provider di accesso unico collegati continuano a funzionare: rimuovili se pensi che qualcun altro conosca la tua password.",
+        "ssoOnly": "Accedi con l'accesso unico (SSO), quindi non c'è una password di MailFlow da cambiare.",
+        "current": "Password attuale",
+        "new": "Nuova password",
+        "confirm": "Conferma la nuova password",
+        "save": "Cambia password",
+        "saving": "Modifica in corso…",
+        "changed": "Password cambiata. Le tue altre sessioni sono state disconnesse.",
+        "tooShort": "La nuova password deve avere almeno 8 caratteri.",
+        "tooLong": "La nuova password è troppo lunga (al massimo 72 byte).",
+        "mismatch": "Le nuove password non coincidono.",
+        "wrongCurrent": "La password attuale non è corretta.",
+        "tooMany": "Troppi tentativi. Riprova tra qualche minuto.",
+        "failed": "Impossibile cambiare la password."
+      },
+      "eventAdminUserCreate": "Utente aggiunto",
+      "eventPasswordChanged": "Password cambiata",
+      "eventPasswordChangeFail": "Cambio password non riuscito"
     },
     "apiTokens": {
       "title": "Token API",
@@ -1718,7 +1738,14 @@
       "usernameTaken": "Questo nome utente è già in uso.",
       "invalidEmail": "Questo indirizzo email non è valido.",
       "saveFailed": "Impossibile salvare: {{message}}",
-      "passwordNotSet": "Le altre modifiche sono state salvate, ma la password non è stata impostata: {{message}}"
+      "passwordNotSet": "Le altre modifiche sono state salvate, ma la password non è stata impostata: {{message}}",
+      "addUserTitle": "Aggiungi un utente",
+      "addUserDescription": "Crea un account con nome utente e password, senza invito. La password si può cambiare in Impostazioni > Sicurezza.",
+      "addUserUsername": "Nome utente",
+      "addUserPassword": "Password (almeno 8 caratteri)",
+      "addUserButton": "Aggiungi utente",
+      "addUserSaving": "Aggiunta in corso…",
+      "addUserDone": "{{username}} aggiunto. Può accedere da subito."
     },
     "ai": {
       "title": "Assistente IA",
@@ -2121,6 +2148,10 @@
       "empty": "Nessun plugin disponibile in questa versione.",
       "error": "Impossibile aggiornare il plugin. Riprova.",
       "configureIn": "Configura le opzioni in {{location}}"
+    },
+    "adminOnly": {
+      "badge": "Admin",
+      "hint": "Lo vedono solo gli amministratori. Vale per tutti su questo server."
     }
   },
   "blockList": {

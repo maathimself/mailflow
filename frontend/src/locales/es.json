@@ -1576,7 +1576,27 @@
       "recoveryConfirmPassword": "Confirma el cambio con tu contraseña",
       "recoveryConfirmTotp": "Confirma el cambio con tu código de dos factores actual",
       "recoveryConfirmOidc": "Confirma primero el cambio con el inicio de sesión único. El botón te lleva al proveedor para volver a iniciar sesión y luego de vuelta aquí para guardar.",
-      "recoveryLoadFailed": "No se pudo cargar tu correo de recuperación. Recarga la página para cambiarlo."
+      "recoveryLoadFailed": "No se pudo cargar tu correo de recuperación. Recarga la página para cambiarlo.",
+      "password": {
+        "title": "Contraseña",
+        "description": "Cambiar la contraseña cierra tu sesión en todos los demás sitios. Los tokens de API y los proveedores de inicio de sesión único vinculados siguen funcionando: elimínalos si crees que otra persona conoce tu contraseña.",
+        "ssoOnly": "Inicias sesión con inicio de sesión único, así que no hay contraseña de MailFlow que cambiar.",
+        "current": "Contraseña actual",
+        "new": "Nueva contraseña",
+        "confirm": "Confirmar nueva contraseña",
+        "save": "Cambiar contraseña",
+        "saving": "Cambiando…",
+        "changed": "Contraseña cambiada. Se cerraron tus otras sesiones.",
+        "tooShort": "La nueva contraseña debe tener al menos 8 caracteres.",
+        "tooLong": "La nueva contraseña es demasiado larga (72 bytes como máximo).",
+        "mismatch": "Las nuevas contraseñas no coinciden.",
+        "wrongCurrent": "La contraseña actual no es correcta.",
+        "tooMany": "Demasiados intentos. Vuelve a intentarlo en unos minutos.",
+        "failed": "No se pudo cambiar la contraseña."
+      },
+      "eventAdminUserCreate": "Usuario añadido",
+      "eventPasswordChanged": "Contraseña cambiada",
+      "eventPasswordChangeFail": "Cambio de contraseña fallido"
     },
     "apiTokens": {
       "title": "Tokens de API",
@@ -1718,7 +1738,14 @@
       "usernameTaken": "Ese nombre de usuario ya está en uso.",
       "invalidEmail": "Esa dirección de correo no es válida.",
       "saveFailed": "No se pudo guardar: {{message}}",
-      "passwordNotSet": "Los demás cambios se guardaron, pero la contraseña no se estableció: {{message}}"
+      "passwordNotSet": "Los demás cambios se guardaron, pero la contraseña no se estableció: {{message}}",
+      "addUserTitle": "Añadir un usuario",
+      "addUserDescription": "Crea una cuenta con nombre de usuario y contraseña, sin invitación. La contraseña se puede cambiar en Ajustes > Seguridad.",
+      "addUserUsername": "Nombre de usuario",
+      "addUserPassword": "Contraseña (al menos 8 caracteres)",
+      "addUserButton": "Añadir usuario",
+      "addUserSaving": "Añadiendo…",
+      "addUserDone": "{{username}} añadido. Ya puede iniciar sesión."
     },
     "ai": {
       "title": "Asistente IA",
@@ -2121,6 +2148,10 @@
       "empty": "No hay complementos disponibles en esta versión.",
       "error": "No se pudo actualizar el complemento. Inténtalo de nuevo.",
       "configureIn": "Configura las opciones en {{location}}"
+    },
+    "adminOnly": {
+      "badge": "Admin",
+      "hint": "Solo los administradores ven esto. Se aplica a todos en este servidor."
     }
   },
   "blockList": {

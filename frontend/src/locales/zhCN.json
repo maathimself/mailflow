@@ -1576,7 +1576,27 @@
       "recoveryConfirmPassword": "请使用密码确认此更改",
       "recoveryConfirmTotp": "请使用当前的双因素验证码确认此更改",
       "recoveryConfirmOidc": "请先通过单点登录确认此更改。按钮会将你带到提供商重新登录，然后返回此处保存。",
-      "recoveryLoadFailed": "无法加载您的恢复邮箱。请重新加载页面后再修改。"
+      "recoveryLoadFailed": "无法加载您的恢复邮箱。请重新加载页面后再修改。",
+      "password": {
+        "title": "密码",
+        "description": "更改密码后，其他所有设备上的登录都会退出。API 令牌和已关联的单点登录提供方仍可使用：如果你认为他人知道你的密码，请将其移除。",
+        "ssoOnly": "你通过单点登录登录，因此没有可更改的 MailFlow 密码。",
+        "current": "当前密码",
+        "new": "新密码",
+        "confirm": "确认新密码",
+        "save": "更改密码",
+        "saving": "正在更改…",
+        "changed": "密码已更改，其他会话已退出。",
+        "tooShort": "新密码至少需要 8 个字符。",
+        "tooLong": "新密码过长（最多 72 字节）。",
+        "mismatch": "两次输入的新密码不一致。",
+        "wrongCurrent": "当前密码不正确。",
+        "tooMany": "尝试次数过多，请几分钟后再试。",
+        "failed": "无法更改密码。"
+      },
+      "eventAdminUserCreate": "已添加用户",
+      "eventPasswordChanged": "密码已更改",
+      "eventPasswordChangeFail": "密码更改失败"
     },
     "apiTokens": {
       "title": "API 令牌",
@@ -1718,7 +1738,14 @@
       "usernameTaken": "该用户名已被占用。",
       "invalidEmail": "该邮箱地址无效。",
       "saveFailed": "无法保存：{{message}}",
-      "passwordNotSet": "其他更改已保存，但未设置密码：{{message}}"
+      "passwordNotSet": "其他更改已保存，但未设置密码：{{message}}",
+      "addUserTitle": "添加用户",
+      "addUserDescription": "无需邀请，直接用用户名和密码创建账户。密码可在 设置 > 安全 中更改。",
+      "addUserUsername": "用户名",
+      "addUserPassword": "密码（至少 8 个字符）",
+      "addUserButton": "添加用户",
+      "addUserSaving": "正在添加…",
+      "addUserDone": "已添加 {{username}}，现在即可登录。"
     },
     "ai": {
       "title": "AI 助手",
@@ -2121,6 +2148,10 @@
       "empty": "此版本中没有可用的插件。",
       "error": "无法更新插件，请重试。",
       "configureIn": "在「{{location}}」中配置选项"
+    },
+    "adminOnly": {
+      "badge": "管理员",
+      "hint": "仅管理员可见。此设置适用于该服务器上的所有人。"
     }
   },
   "blockList": {

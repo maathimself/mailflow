@@ -1576,7 +1576,27 @@
       "recoveryConfirmPassword": "Confirm the change with your password",
       "recoveryConfirmTotp": "Confirm the change with your current two-factor code",
       "recoveryConfirmOidc": "Confirm the change through single sign-on first. The button sends you to the provider to sign in again, then back here to save.",
-      "recoveryLoadFailed": "Your recovery email could not be loaded. Reload the page to change it."
+      "recoveryLoadFailed": "Your recovery email could not be loaded. Reload the page to change it.",
+      "password": {
+        "title": "Password",
+        "description": "Changing your password signs you out everywhere else. API tokens and linked single sign-on providers keep working: remove them if you think someone else knows your password.",
+        "ssoOnly": "You sign in with single sign-on, so there is no MailFlow password to change.",
+        "current": "Current password",
+        "new": "New password",
+        "confirm": "Confirm new password",
+        "save": "Change password",
+        "saving": "Changing…",
+        "changed": "Password changed. Your other sessions were signed out.",
+        "tooShort": "The new password must be at least 8 characters.",
+        "tooLong": "The new password is too long (at most 72 bytes).",
+        "mismatch": "The new passwords do not match.",
+        "wrongCurrent": "The current password is incorrect.",
+        "tooMany": "Too many attempts. Try again in a few minutes.",
+        "failed": "The password could not be changed."
+      },
+      "eventAdminUserCreate": "User added",
+      "eventPasswordChanged": "Password changed",
+      "eventPasswordChangeFail": "Failed password change"
     },
     "apiTokens": {
       "title": "API tokens",
@@ -1718,7 +1738,14 @@
       "usernameTaken": "That username is already taken.",
       "invalidEmail": "That email address is not valid.",
       "saveFailed": "Could not save: {{message}}",
-      "passwordNotSet": "The other changes were saved, but the password was not set: {{message}}"
+      "passwordNotSet": "The other changes were saved, but the password was not set: {{message}}",
+      "addUserTitle": "Add a user",
+      "addUserDescription": "Create an account with a username and password, without an invite. They can change the password in Settings > Security.",
+      "addUserUsername": "Username",
+      "addUserPassword": "Password (at least 8 characters)",
+      "addUserButton": "Add user",
+      "addUserSaving": "Adding…",
+      "addUserDone": "Added {{username}}. They can sign in now."
     },
     "ai": {
       "title": "AI Assistant",
@@ -2121,6 +2148,10 @@
       "empty": "No plugins are available in this build.",
       "error": "Couldn't update the plugin. Please try again.",
       "configureIn": "Configure options in {{location}}"
+    },
+    "adminOnly": {
+      "badge": "Admin",
+      "hint": "Only admins see this. It applies to everyone on this server."
     }
   },
   "blockList": {

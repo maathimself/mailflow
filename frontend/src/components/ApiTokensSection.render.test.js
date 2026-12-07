@@ -166,7 +166,9 @@ async function choose(select, value) {
 const scopeBox = (id) => host.querySelector(`input[type="checkbox"][value="${id}"]`);
 const nameInput = () => host.querySelector('input[placeholder="admin.apiTokens.namePh"]');
 const codeInput = () => host.querySelector('input[autocomplete="one-time-code"]');
-const passwordInput = () => host.querySelector('input[autocomplete="current-password"]');
+// The token form's own field: the Security tab's Password section (#816) has one too.
+const passwordInput = () => [...host.querySelectorAll('input[autocomplete="current-password"]')]
+  .find(input => !input.closest('[data-testid="password-section"]')) ?? null;
 const expirySelect = () => host.querySelector('select');
 const createButton = () => button('admin.apiTokens.createButton');
 const links = () => [...host.querySelectorAll('a')];

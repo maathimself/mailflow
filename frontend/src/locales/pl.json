@@ -1595,7 +1595,27 @@
       "recoveryConfirmPassword": "Potwierdź zmianę swoim hasłem",
       "recoveryConfirmTotp": "Potwierdź zmianę aktualnym kodem dwuskładnikowym",
       "recoveryConfirmOidc": "Najpierw potwierdź zmianę logowaniem jednokrotnym. Przycisk przeniesie Cię do dostawcy, aby zalogować się ponownie, a potem z powrotem tutaj, aby zapisać.",
-      "recoveryLoadFailed": "Nie udało się wczytać Twojego adresu e-mail do odzyskiwania. Odśwież stronę, aby go zmienić."
+      "recoveryLoadFailed": "Nie udało się wczytać Twojego adresu e-mail do odzyskiwania. Odśwież stronę, aby go zmienić.",
+      "password": {
+        "title": "Hasło",
+        "description": "Zmiana hasła wyloguje Cię ze wszystkich innych miejsc. Tokeny API i powiązani dostawcy logowania jednokrotnego nadal działają: usuń je, jeśli podejrzewasz, że ktoś inny zna Twoje hasło.",
+        "ssoOnly": "Logujesz się przez logowanie jednokrotne (SSO), więc nie ma hasła MailFlow do zmiany.",
+        "current": "Obecne hasło",
+        "new": "Nowe hasło",
+        "confirm": "Potwierdź nowe hasło",
+        "save": "Zmień hasło",
+        "saving": "Zmienianie…",
+        "changed": "Hasło zmienione. Pozostałe sesje zostały wylogowane.",
+        "tooShort": "Nowe hasło musi mieć co najmniej 8 znaków.",
+        "tooLong": "Nowe hasło jest za długie (maksymalnie 72 bajty).",
+        "mismatch": "Nowe hasła nie są takie same.",
+        "wrongCurrent": "Obecne hasło jest nieprawidłowe.",
+        "tooMany": "Zbyt wiele prób. Spróbuj ponownie za kilka minut.",
+        "failed": "Nie udało się zmienić hasła."
+      },
+      "eventAdminUserCreate": "Dodano użytkownika",
+      "eventPasswordChanged": "Zmieniono hasło",
+      "eventPasswordChangeFail": "Nieudana zmiana hasła"
     },
     "apiTokens": {
       "title": "Tokeny API",
@@ -1737,7 +1757,14 @@
       "usernameTaken": "Ta nazwa użytkownika jest już zajęta.",
       "invalidEmail": "Ten adres e-mail jest nieprawidłowy.",
       "saveFailed": "Nie udało się zapisać: {{message}}",
-      "passwordNotSet": "Pozostałe zmiany zostały zapisane, ale hasło nie zostało ustawione: {{message}}"
+      "passwordNotSet": "Pozostałe zmiany zostały zapisane, ale hasło nie zostało ustawione: {{message}}",
+      "addUserTitle": "Dodaj użytkownika",
+      "addUserDescription": "Utwórz konto z nazwą użytkownika i hasłem, bez zaproszenia. Hasło można zmienić w Ustawienia > Bezpieczeństwo.",
+      "addUserUsername": "Nazwa użytkownika",
+      "addUserPassword": "Hasło (co najmniej 8 znaków)",
+      "addUserButton": "Dodaj użytkownika",
+      "addUserSaving": "Dodawanie…",
+      "addUserDone": "Dodano {{username}}. Może się już zalogować."
     },
     "ai": {
       "title": "Asystent AI",
@@ -2144,6 +2171,10 @@
       "empty": "Brak wtyczek w tej wersji.",
       "error": "Nie udało się zaktualizować wtyczki. Spróbuj ponownie.",
       "configureIn": "Skonfiguruj opcje w {{location}}"
+    },
+    "adminOnly": {
+      "badge": "Admin",
+      "hint": "Widoczne tylko dla administratorów. Dotyczy wszystkich na tym serwerze."
     }
   },
   "blockList": {

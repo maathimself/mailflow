@@ -1576,7 +1576,27 @@
       "recoveryConfirmPassword": "Confirme a alteração com sua senha",
       "recoveryConfirmTotp": "Confirme a alteração com seu código de dois fatores atual",
       "recoveryConfirmOidc": "Confirme primeiro a alteração pelo login único. O botão leva você ao provedor para entrar novamente e depois de volta aqui para salvar.",
-      "recoveryLoadFailed": "Não foi possível carregar seu e-mail de recuperação. Recarregue a página para alterá-lo."
+      "recoveryLoadFailed": "Não foi possível carregar seu e-mail de recuperação. Recarregue a página para alterá-lo.",
+      "password": {
+        "title": "Senha",
+        "description": "Trocar a senha encerra suas sessões em todos os outros lugares. Tokens de API e provedores de login único vinculados continuam funcionando: remova-os se achar que outra pessoa conhece sua senha.",
+        "ssoOnly": "Você entra com login único (SSO), então não há senha do MailFlow para trocar.",
+        "current": "Senha atual",
+        "new": "Nova senha",
+        "confirm": "Confirme a nova senha",
+        "save": "Trocar senha",
+        "saving": "Trocando…",
+        "changed": "Senha trocada. Suas outras sessões foram encerradas.",
+        "tooShort": "A nova senha precisa ter pelo menos 8 caracteres.",
+        "tooLong": "A nova senha é longa demais (no máximo 72 bytes).",
+        "mismatch": "As novas senhas não coincidem.",
+        "wrongCurrent": "A senha atual está incorreta.",
+        "tooMany": "Tentativas demais. Tente novamente em alguns minutos.",
+        "failed": "Não foi possível trocar a senha."
+      },
+      "eventAdminUserCreate": "Usuário adicionado",
+      "eventPasswordChanged": "Senha trocada",
+      "eventPasswordChangeFail": "Falha ao trocar a senha"
     },
     "apiTokens": {
       "title": "Tokens de API",
@@ -1718,7 +1738,14 @@
       "usernameTaken": "Esse nome de usuário já está em uso.",
       "invalidEmail": "Esse endereço de e-mail não é válido.",
       "saveFailed": "Não foi possível salvar: {{message}}",
-      "passwordNotSet": "As outras alterações foram salvas, mas a senha não foi definida: {{message}}"
+      "passwordNotSet": "As outras alterações foram salvas, mas a senha não foi definida: {{message}}",
+      "addUserTitle": "Adicionar um usuário",
+      "addUserDescription": "Crie uma conta com nome de usuário e senha, sem convite. A senha pode ser trocada em Configurações > Segurança.",
+      "addUserUsername": "Nome de usuário",
+      "addUserPassword": "Senha (pelo menos 8 caracteres)",
+      "addUserButton": "Adicionar usuário",
+      "addUserSaving": "Adicionando…",
+      "addUserDone": "{{username}} adicionado. Já pode entrar."
     },
     "ai": {
       "title": "Assistente de IA",
@@ -2121,6 +2148,10 @@
       "empty": "Nenhum plugin disponível nesta build.",
       "error": "Não foi possível atualizar o plugin. Tente novamente.",
       "configureIn": "Configure as opções em {{location}}"
+    },
+    "adminOnly": {
+      "badge": "Admin",
+      "hint": "Só administradores veem isto. Vale para todos neste servidor."
     }
   },
   "blockList": {
