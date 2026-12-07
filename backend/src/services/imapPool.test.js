@@ -32,7 +32,7 @@ vi.mock('./connectionPolicy.js', () => ({ getConnectionPolicy: vi.fn() }));
 vi.mock('./spamPipeline.js', () => ({ classifyAndTagMessage: vi.fn() }));
 vi.mock('./mailAccess.js', () => ({ getAccountAddresses: vi.fn(async () => []) }));
 
-import { acquirePooledClient, releasePooledClient, evictPool, registerPoolSecondaryGate, POOL_SIZE, ACQUIRE_TIMEOUT_MS, POOL_REFRESH_TIMEOUT_MS } from './imapManager.js';
+import { acquirePooledClient, releasePooledClient, evictPool, registerPoolSecondaryGate, withFreshClient, isPooledClientDead, POOL_SIZE, ACQUIRE_TIMEOUT_MS, POOL_REFRESH_TIMEOUT_MS } from './imapManager.js';
 import { ImapFlow } from 'imapflow';
 import { query } from './db.js';
 import { resolveForConnection } from './hostValidation.js';
@@ -322,5 +322,78 @@ describe('background acquisitions leave the last idle session to the user', () =
     const [prewarmed] = await warm(1);
     await expect(acquirePooledClient(ACCOUNT)).resolves.toBe(prewarmed);
     expect(ImapFlow).toHaveBeenCalledTimes(1);
+  });
+});
+
+// #832: a pooled session that died without its 'close' reaching the pool was handed to
+// reconcile every hour for three days. Reconcile catches each folder's error itself, so
+// withFreshClient never saw a throw to evict it on, and the account took in no mail until a
+// restart. The pool now checks a session's own state when handing it out and taking it back.
+describe('a dead pooled session is never handed out again (#832)', () => {
+  // How imapflow marks a session it can no longer use, without emitting 'close' here.
+  const die = (client) => { client.usable = false; client.socket = { destroyed: true }; return client; };
+
+  it('isPooledClientDead reads only explicit signals, so a client without them is live', () => {
+    expect(isPooledClientDead({})).toBe(false);
+    expect(isPooledClientDead({ usable: true, socket: { destroyed: false } })).toBe(false);
+    expect(isPooledClientDead({ usable: false })).toBe(true);
+    expect(isPooledClientDead({ isClosed: true })).toBe(true);
+    expect(isPooledClientDead({ socket: { destroyed: true } })).toBe(true);
+    expect(isPooledClientDead({ states: { LOGOUT: 4 }, state: 4 })).toBe(true);
+    expect(isPooledClientDead(null)).toBe(true);
+  });
+
+  it('an idle session that died is closed and replaced, not handed out', async () => {
+    const first = await acquirePooledClient(ACCOUNT);
+    releasePooledClient(ACCOUNT, first);
+    die(first);
+
+    const next = await acquirePooledClient(ACCOUNT);
+
+    expect(next).not.toBe(first);
+    expect(first.close).toHaveBeenCalled();
+    expect(ImapFlow).toHaveBeenCalledTimes(2);
+    releasePooledClient(ACCOUNT, next);
+  });
+
+  it('work that swallows every error still leaves a dead session out of the pool', async () => {
+    let used;
+    await withFreshClient(ACCOUNT, async (client) => {
+      used = client;
+      die(client);
+      for (const folder of ['INBOX', 'Archive', 'Junk']) {
+        try { throw new Error(`Connection not available: ${folder}`); } catch { /* per-folder skip */ }
+      }
+    });
+    expect(used.close).toHaveBeenCalled();
+
+    let second;
+    await withFreshClient(ACCOUNT, async (client) => { second = client; });
+    expect(second).not.toBe(used);
+    expect(ImapFlow).toHaveBeenCalledTimes(2);
+  });
+
+  it('a live session goes back to the pool and is reused', async () => {
+    let first;
+    let second;
+    await withFreshClient(ACCOUNT, async (client) => { first = client; });
+    await withFreshClient(ACCOUNT, async (client) => { second = client; });
+    expect(second).toBe(first);
+    expect(first.close).not.toHaveBeenCalled();
+    expect(ImapFlow).toHaveBeenCalledTimes(1);
+  });
+
+  it('a session released dead frees its slot: the next caller gets a new one, not the dead one', async () => {
+    const held = [];
+    for (let i = 0; i < POOL_SIZE; i++) held.push(await acquirePooledClient(ACCOUNT));
+    die(held[0]);
+    releasePooledClient(ACCOUNT, held[0]);
+
+    const next = await acquirePooledClient(ACCOUNT);
+
+    expect(next).not.toBe(held[0]);
+    expect(held[0].close).toHaveBeenCalled();
+    expect(ImapFlow).toHaveBeenCalledTimes(POOL_SIZE + 1);
+    for (const c of [next, ...held.slice(1)]) releasePooledClient(ACCOUNT, c);
   });
 });

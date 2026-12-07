@@ -2131,7 +2131,29 @@ async function handOutPooledClient(pool, client) {
   }
 }
 
+// Whether imapflow can no longer use this session: closed, logged out, or its socket gone.
+// Such a session normally leaves the pool through its 'close' event. #832 shows one that did
+// not: reconcile was handed the same dead session every hour for three days, and because it
+// catches each folder's error itself, withFreshClient never saw a throw to evict it on. So the
+// pool also checks for itself. Only explicit signals count, so a client that does not expose
+// these fields is taken as live. Exported for imapPool.test.js.
+export function isPooledClientDead(client) {
+  if (!client) return true;
+  if (client.usable === false || client.isClosed === true) return true;
+  if (client.states && client.state === client.states.LOGOUT) return true;
+  return client.socket?.destroyed === true;
+}
+
+// Takes dead sessions out of the pool and closes them, so they stop counting toward its cap.
+function pruneDeadPooledClients(pool) {
+  const dead = pool.clients.filter(c => !pool.inUse.has(c) && isPooledClientDead(c));
+  if (!dead.length) return;
+  pool.clients = pool.clients.filter(c => !dead.includes(c));
+  for (const c of dead) { try { c.close(); } catch { /* already closed */ } }
+}
+
 function drainWaiters(pool) {
+  pruneDeadPooledClients(pool);
   while (pool.waiters.length > 0) {
     const free = pool.clients.find(c => !pool.inUse.has(c));
     if (!free) break;
@@ -2175,7 +2197,8 @@ export async function acquirePooledClient(account, { background = false } = {}) 
   const pool = connectionPools.get(id);
   const poolCap = Math.min(POOL_SIZE, providerProfile(account).poolSize ?? POOL_SIZE);
 
-  // Find an idle client
+  // Find an idle client, never a dead one (#832)
+  pruneDeadPooledClients(pool);
   const idleClients = pool.clients.filter(c => !pool.inUse.has(c));
   const leaveForUser = background && idleClients.length === 1
     && pool.clients.length + pool.pending < poolCap && !poolSecondaryGate.isBlocked(id);
@@ -2392,6 +2415,13 @@ export async function withFreshClient(account, fn, { stallTimeout = true, backgr
     throw err;
   } finally {
     lease.end();
+    // Work that catches its own errors (reconcile's per-folder loop) returns normally from a
+    // session that died under it, so the catch above never evicts it. Check before it goes back
+    // idle: releasePooledClient closes a client that is no longer in the pool (#832).
+    if (isPooledClientDead(client)) {
+      const pool = connectionPools.get(account.id);
+      if (pool) pool.clients = pool.clients.filter(c => c !== client);
+    }
     releasePooledClient(account, client);
   }
 }
@@ -8642,6 +8672,9 @@ export class ImapManager {
               lock.release();
             }
           } catch (err) {
+            // The session itself is gone: every remaining folder would fail the same way. Throw,
+            // so withFreshClient evicts it and the next cycle gets a live one (#832).
+            if (isPooledClientDead(client)) throw err;
             // Folder may no longer exist on server or be temporarily inaccessible — skip it.
             console.warn(`Reconcile: could not open ${logAccount(account)}/${folder}: ${extractImapError(err)}`);
             continue;
