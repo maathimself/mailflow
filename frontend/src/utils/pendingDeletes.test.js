@@ -156,6 +156,26 @@ describe('holdRemoval', () => {
     assert.deepEqual(ids(rows), ['a', 'b', 'c']);
   });
 
+  it('a message is hidden only in the folder it left: moved or marked spam, it shows in its new folder', () => {
+    const hold = holdRemoval([{ id: 'a', folder: 'INBOX' }]);
+    assert.deepEqual(ids([{ id: 'a', folder: 'Junk' }]), ['a'], 'while waiting');
+    assert.deepEqual(ids([{ id: 'a', folder: 'INBOX' }]), []);
+    hold.settle();
+    assert.deepEqual(ids([{ id: 'a', folder: 'Junk' }]), ['a'], 'after the server confirmed');
+    assert.deepEqual(ids([{ id: 'a', folder: 'INBOX' }]), [], 'a late INBOX list still hides it');
+  });
+
+  it('a bare id, as delete and the list archive pass, still hides the message in any folder', () => {
+    setCompletedDelete('z');
+    assert.deepEqual(ids([{ id: 'z', folder: 'Archive' }]), []);
+  });
+
+  it('passed straight to forEach, the index does not become a folder', () => {
+    ['p', 'q'].forEach(setPendingDelete);
+    ['r'].forEach(setCompletedDelete);
+    assert.deepEqual(ids([{ id: 'p', folder: 'INBOX' }, { id: 'q', folder: 'INBOX' }, { id: 'r', folder: 'INBOX' }]), []);
+  });
+
   it('two actions in a row hold independently: settling one leaves the other hidden', () => {
     const first = holdRemoval(['a']);
     holdRemoval(['b']);

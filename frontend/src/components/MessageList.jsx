@@ -1292,7 +1292,7 @@ function MailboxList() {
     const unreadByAccount = (list) => (label === 'spam' ? inboxUnreadByAccount(list) : new Map());
     const unread = unreadByAccount(messages);
     const accountIds = [...new Set(messages.map(m => m.account_id))];
-    const hold = holdRemoval(ids);
+    const hold = holdRemoval(messages);
     messages.forEach(m => removeMessage(m.id));
     unread.forEach((n, acct) => decrementUnread(acct, n, { undoable: true }));
 
@@ -1755,16 +1755,18 @@ function MailboxList() {
     // account — the server would just skip (and previously silently drop)
     // another account's copies from a folder that doesn't exist there.
     let moveIds = ids;
+    let threadMsgs = [];
     try {
       const resolved = await Promise.all(msgs.map(async (m) => {
         const thread = keepDraftsApart(await resolveMessagesForThreadAction(m), m.id);
         return thread.filter(tm => tm?.account_id === m.account_id);
       }));
-      moveIds = [...new Set([...ids, ...resolved.flat().map(m => m?.id).filter(Boolean)])];
+      threadMsgs = resolved.flat().filter(Boolean);
+      moveIds = [...new Set([...ids, ...threadMsgs.map(m => m?.id).filter(Boolean)])];
     } catch (err) {
       console.error('Failed to load thread for bulk move:', err.message);
     }
-    const hold = holdRemoval(moveIds);
+    const hold = holdRemoval([...msgs, ...threadMsgs, ...moveIds]);
     ids.forEach(id => removeMessage(id));
     // Down for unread mail leaving INBOX, up for unread mail moved into it (inboxBadge.js).
     const moveDeltas = msgs.map(msg => [msg.account_id, inboxMoveDelta(msg, folder)]);
@@ -2511,7 +2513,7 @@ function MailboxList() {
         moveMessages = moveMessages.filter(msg => msg?.account_id === moved.account_id);
         const moveIds = [...new Set(moveMessages.map(msg => msg.id).filter(Boolean))];
         if (!moveIds.length) moveIds.push(moved.id);
-        const moveHold = holdRemoval([moved.id, ...moveIds]);
+        const moveHold = holdRemoval([moved, ...moveMessages, ...moveIds]);
         removeMessage(moved.id);
         // Down for unread mail leaving INBOX, up for unread mail moved into it (inboxBadge.js).
         const moveDelta = inboxMoveDelta(moved, folder);

@@ -179,7 +179,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     // Marked spam, unread INBOX mail leaves the badge. "Not spam" moves it to the account's mapped
     // inbox, which need not be the INBOX the badge counts, so the server's count brings that.
     const badgeDelta = label === 'spam' ? inboxShare(message, message.is_read ? 0 : 1) : 0;
-    const hold = holdRemoval([message.id]);
+    const hold = holdRemoval([message]);
     advanceSelectionAfterRemoval(message.id);
     removeMessage(message.id);
     closeWindowIfWindowed();
@@ -856,7 +856,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     if (!message) return;
     setShowMovePicker(false);
     const moved = message;
-    const hold = holdRemoval([moved.id]);
+    const hold = holdRemoval([moved]);
     advanceSelectionAfterRemoval(moved.id);
     removeMessage(moved.id);
     closeWindowIfWindowed();
@@ -1015,7 +1015,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
 
   const handleArchive = () => {
     const archived = message;
-    const hold = holdRemoval([archived.id]);
+    const hold = holdRemoval([archived]);
     advanceSelectionAfterRemoval(archived.id);
     removeMessage(archived.id);
     closeWindowIfWindowed();
