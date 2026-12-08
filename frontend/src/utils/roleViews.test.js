@@ -22,3 +22,16 @@ test('a change shows in the view only in the folders it was listed from', () => 
 test('before the list names its folders, any change may show', () => {
   assert.equal(roleViewShowsFolder(null, 'a', 'INBOX'), true);
 });
+
+// #856: what the list's actions (archive) take copies from.
+test('the list folder: a path for an account or All Inboxes, a test in a view across accounts', async () => {
+  const { listFolderScope } = await import('./roleViews.js');
+  assert.equal(listFolderScope({ selectedAccountId: 'a', selectedFolder: 'Sent' }), 'Sent');
+  assert.equal(listFolderScope({ selectedAccountId: null, selectedFolder: 'INBOX' }), 'INBOX');
+  const inView = listFolderScope({ selectedAccountId: null, selectedFolder: 'role:sent', roleViewFolders: [{ accountId: 'a', path: 'Sent' }] });
+  assert.equal(inView({ account_id: 'a', folder: 'Sent' }), true);
+  assert.equal(inView({ account_id: 'a', folder: 'INBOX' }), false);
+  assert.equal(inView({ account_id: 'b', folder: 'Sent' }), false, "another account's folder of that name");
+  const unknown = listFolderScope({ selectedAccountId: null, selectedFolder: 'role:sent', roleViewFolders: null });
+  assert.equal(unknown({ account_id: 'a', folder: 'Sent' }), false, 'nothing matches before the folders are known');
+});

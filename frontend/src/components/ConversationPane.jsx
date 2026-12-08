@@ -11,6 +11,7 @@ import {
   newestConversationMessage,
 } from '../utils/conversation.js';
 import { archiveThread, deleteThread, spamThread, moveThread, snoozeThread, inAccount, otherAccountsDraft } from '../utils/threadActions.js';
+import { listFolderScope } from '../utils/roleViews.js';
 import { advanceSelectionAfterRemoval, adjacentRow, openAdjacentRow } from '../utils/listSelection.js';
 import { useSwipeBack } from '../hooks/useSwipeBack.js';
 import SwipePager from './SwipePager.jsx';
@@ -61,6 +62,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
   const withShortcut = useShortcutTitle();
   const addNotification = useStore(s => s.addNotification);
   const accounts = useStore(s => s.accounts);
+  const roleViewFolders = useStore(s => s.roleViewFolders);
   const selectedRow = useStore(s => {
     const pool = s.searchQuery?.trim() ? s.searchResults : s.messages;
     return pool.find(message => message.id === selectedMessageId)
@@ -215,8 +217,9 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
       // Archive, delete and move keep drafts and the rest apart, by the selected message (keepDraftsApart).
       anchorId: selectedMessageId,
       // Archive moves only the copies in the folder being viewed, as the list's archive does: the
-      // unified inbox is every account's INBOX, an account view is that account's folder.
-      folder: unified ? 'INBOX' : folder,
+      // unified inbox is every account's INBOX, an account view is that account's folder, and
+      // Sent, Drafts or Archive across accounts each account's own (utils/roleViews.js).
+      folder: unified ? listFolderScope({ selectedAccountId: null, selectedFolder: folder, roleViewFolders }) : folder,
       // Whose copies every action takes, Archive's included, as ReadingPane decides: in one
       // account's view the row's account even when the reader picked the other account's copy
       // under the row, and null in the unified inbox.

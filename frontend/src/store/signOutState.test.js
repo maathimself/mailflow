@@ -193,7 +193,11 @@ test('locking sends actions still in their undo window before the lock request',
   try {
     holdUndoable(async () => { await Promise.resolve(); await api.bulkArchive(['m1']); }, 60000);
     s().lockScreen();
-    await new Promise(resolve => setTimeout(resolve, 20));
+    // Until both have gone, not a fixed 20ms, which a loaded machine (the whole suite at once) can
+    // overrun; the order is what is checked.
+    for (let waited = 0; sent.length < 2 && waited < 2000; waited += 10) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
     assert.deepEqual(sent, ['archive', 'lock']);
   } finally {
     window.removeEventListener('mailflow:will-lock', flushUndoables);

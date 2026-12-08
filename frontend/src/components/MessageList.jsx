@@ -36,7 +36,7 @@ import {
 } from '../utils/gtd.js';
 import { formatDate, formatDateTime, formatSnoozeUntil } from '../utils/formatDate.js';
 import { SNOOZED_FOLDER, unsnooze, changeSnooze, refreshCounts } from '../utils/snoozeActions.js';
-import { isRoleView, ROLE_VIEW_LABELS } from '../utils/roleViews.js';
+import { isRoleView, listFolderScope, ROLE_VIEW_LABELS } from '../utils/roleViews.js';
 import { listRowKey, uniqueListRows } from '../utils/listRows.js';
 import { advanceSelectionAfterRemoval, registerRowOpener } from '../utils/listSelection.js';
 import { pickMessageReplyAlias, resolveReplyRecipients, openReplyFromMessage, openForwardFromMessage, openForwardAsAttachmentFromMessage } from '../utils/composeFromMessage.js';
@@ -222,6 +222,17 @@ function MailboxList() {
   // Sent, Drafts or Archive across All Inboxes' accounts (#856, utils/roleViews.js).
   const isRoleViewList = isUnified && isRoleView(selectedFolder);
   const isAllInboxes = isUnified && !isSnoozedView && !isRoleViewList;
+  // The folder the list's actions take copies from: a path, or in a role view a test, each
+  // account's folder being its own (utils/roleViews.js listFolderScope).
+  const listFolder = useMemo(
+    () => listFolderScope({ selectedAccountId, selectedFolder, roleViewFolders }),
+    [selectedAccountId, selectedFolder, roleViewFolders],
+  );
+  // The guard that hides a conversation row while an action takes it, matched to the row as
+  // applyDeleteGuard reads it: in a role view by the row's own folder and account.
+  const threadGuardKey = useCallback((threadId, row) => (isRoleViewList
+    ? threadDeleteGuardKey(threadId, row?.folder, row?.account_id)
+    : threadDeleteGuardKey(threadId, listFolder, selectedAccountId)), [isRoleViewList, listFolder, selectedAccountId]);
   // The Snoozed view lists single messages, each with when it comes back, and the server never
   // groups it; drawn as conversation rows it showed unread mail as read and repeated row keys.
   const threadedView = threadedSetting && !isSnoozedView;
@@ -547,7 +558,15 @@ function MailboxList() {
             // empty meant it went stale permanently the moment it held one message.
             // A Sent, Drafts or Archive view across accounts (#856) pulls each account's folder
             // the list came from, each on its own interval, as if it were opened on its own.
-            if (!selectedAccountId && isRoleView(selectedFolder)) setRoleViewFolders(data.roleFolders ?? []);
+            if (!selectedAccountId && isRoleView(selectedFolder)) {
+              setRoleViewFolders(data.roleFolders ?? []);
+              // The header counts are these folders' (folders[accountId]), and the sidebar loads
+              // an account's folder list only when it is expanded: load the ones not loaded yet.
+              const loaded = useStore.getState().folders;
+              new Set((data.roleFolders ?? []).map(f => f.accountId)).forEach((accountId) => {
+                if (!loaded[accountId]) api.getFolders(accountId).then(list => setFolders(accountId, list)).catch(() => {});
+              });
+            }
             const toSync = (selectedAccountId || !isRoleView(selectedFolder)
               ? [{ accountId: selectedAccountId, path: selectedFolder }]
               : data.roleFolders ?? []
@@ -582,7 +601,7 @@ function MailboxList() {
     };
     run();
     return () => { cancelled = true; };
-  }, [selectedAccountId, selectedFolder, unreadOnly, activeCategory, pageSize, scrollMode, accountsReady, unifiedInboxAccountKey, messagesRefreshToken, threadedView, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled, applyReadGuard, setHasMoreMessages, setLoadingMessages, setMessages, setMessagesOffset, setMessagesTotal, setRoleViewFolders]);
+  }, [selectedAccountId, selectedFolder, unreadOnly, activeCategory, pageSize, scrollMode, accountsReady, unifiedInboxAccountKey, messagesRefreshToken, threadedView, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled, applyReadGuard, setHasMoreMessages, setLoadingMessages, setMessages, setMessagesOffset, setMessagesTotal, setRoleViewFolders, setFolders]);
 
   // Load next page (called by scroll or button)
   const loadMore = useCallback(async () => {
@@ -1457,10 +1476,7 @@ function MailboxList() {
     if (!archiveMessage) return;
     const threadRow = isThreadListRow(message);
     const threadId = message.thread_id || message.id;
-    const activeFolder = selectedAccountId ? selectedFolder : 'INBOX';
-    const threadGuard = threadRow
-      ? threadDeleteGuardKey(threadId, activeFolder, selectedAccountId)
-      : null;
+    const threadGuard = threadRow ? threadGuardKey(threadId, message) : null;
     const guards = [message.id, threadGuard].filter(Boolean);
     const viewKey = archiveViewKeyRef.current;
 
@@ -1491,7 +1507,7 @@ function MailboxList() {
       onUndo: archiveAction.undo,
     });
   }, [
-    isThreadListRow, selectedAccountId, selectedFolder, expandedThreadId,
+    isThreadListRow, threadGuardKey, expandedThreadId,
     removeMessage, setExpandedThreadId, decrementUnread, incrementUnread,
     addNotification, t, resolveMessagesForThreadAction,
   ]);
@@ -1846,13 +1862,13 @@ function MailboxList() {
   }, []);
 
   const handleBulkArchive = useCallback((ids, msgs) => {
-    const activeFolder = selectedAccountId ? selectedFolder : 'INBOX';
+    const activeFolder = listFolder;
     const threadGuardsByRow = new Map(
       msgs
         .filter(message => isThreadListRow(message))
         .map(message => [
           message.id,
-          threadDeleteGuardKey(message.thread_id || message.id, activeFolder, selectedAccountId),
+          threadGuardKey(message.thread_id || message.id, message),
         ])
         .filter(([, guard]) => Boolean(guard)),
     );
@@ -1967,7 +1983,7 @@ function MailboxList() {
       onUndo: archiveAction.undo,
     });
   }, [
-    selectedAccountId, selectedFolder, isThreadListRow, resolveMessagesForThreadAction,
+    selectedAccountId, listFolder, threadGuardKey, isThreadListRow, resolveMessagesForThreadAction,
     removeMessages, decrementUnread, incrementUnread, invalidateThreadCache,
     addNotification, t,
   ]);
@@ -1981,10 +1997,8 @@ function MailboxList() {
   } = {}) => {
     const threadRow = isThreadListRow(message);
     const threadId = message.thread_id || message.id;
-    const activeFolder = selectedAccountId ? selectedFolder : 'INBOX';
-    const threadGuard = threadRow
-      ? threadDeleteGuardKey(threadId, activeFolder, selectedAccountId)
-      : null;
+    const activeFolder = listFolder;
+    const threadGuard = threadRow ? threadGuardKey(threadId, message) : null;
     const initialGuards = [message.id, threadGuard].filter(Boolean);
     const viewKey = actionViewKey;
 
@@ -2059,7 +2073,7 @@ function MailboxList() {
       console.error('Archive failed:', err.message);
     }
   }, [
-    isThreadListRow, selectedAccountId, selectedFolder, expandedThreadId,
+    isThreadListRow, selectedAccountId, listFolder, threadGuardKey, expandedThreadId,
     resolveMessagesForThreadAction, removeMessage, setExpandedThreadId,
     decrementUnread, incrementUnread, invalidateThreadCache, addNotification, t,
   ]);
@@ -2460,10 +2474,7 @@ function MailboxList() {
         if (!archiveMessage) break;
         const threadRow = isThreadListRow(archived);
         const threadId = archived.thread_id || archived.id;
-        const activeFolder = selectedAccountId ? selectedFolder : 'INBOX';
-        const threadGuard = threadRow
-          ? threadDeleteGuardKey(threadId, activeFolder, selectedAccountId)
-          : null;
+        const threadGuard = threadRow ? threadGuardKey(threadId, archived) : null;
         const guards = [archived.id, threadGuard].filter(Boolean);
         const viewKey = archiveViewKeyRef.current;
 
@@ -2710,7 +2721,8 @@ function MailboxList() {
   };
 
   const isDraftsFolder = (() => {
-    if (!selectedAccountId) return false;
+    // All Drafts (#856): each draft opens in its own account's composer (handleSelect).
+    if (!selectedAccountId) return isRoleViewList && selectedFolder === 'role:drafts';
     const account = accounts.find(a => a.id === selectedAccountId);
     if (!account) return false;
     if (account.folder_mappings?.drafts && account.folder_mappings.drafts === selectedFolder) return true;

@@ -33,6 +33,7 @@ import i18n, { initialLanguage } from '../i18n.js';
 import { createPrefSaveQueue } from '../utils/prefSaveQueue.js';
 import { compareListOrder, isDefaultListOrder, listOrderFor, listSortKey } from '../utils/listSort.js';
 import { isThreadedList, listRowKey, uniqueListRows } from '../utils/listRows.js';
+import { isRoleView } from '../utils/roleViews.js';
 
 // Accumulate rapid preference changes and flush at most once per second. The queue itself
 // lives in prefSaveQueue.js so its behaviour is testable without a network or a DOM.
@@ -396,7 +397,12 @@ export const useStore = create((set, get) => ({
     // because localStorage restores it on every load. See utils/accountScope.js.
     const previous = get().selectedAccountId;
     const selectedAccountId = resolveSelectedAccount(accounts, previous);
-    const reselected = selectedAccountId !== previous;
+    // Sent, Drafts or Archive across accounts (#856) is chosen from the All Inboxes row, which a
+    // single account does not have: back to that account's inbox rather than a view the sidebar
+    // no longer offers or highlights.
+    const lostRoleView = selectedAccountId === null && isRoleView(get().selectedFolder)
+      && accounts.filter(a => a.enabled).length < 2;
+    const reselected = selectedAccountId !== previous || lostRoleView;
     if (reselected) {
       // Mirror setSelectedAccount's persistence so the fallback survives a reload.
       localStorage.setItem('mailflow_selected_account', '');
