@@ -621,6 +621,10 @@
   },
   "sidebar": {
     "allInboxes": "Todas las bandejas",
+    "allSent": "Todos los enviados",
+    "allDrafts": "Todos los borradores",
+    "allArchive": "Todo el archivo",
+    "unifiedViews": "Mostrar bandejas de entrada, enviados, borradores o archivo de todas las cuentas",
     "compose": "Redactar",
     "toggleSidebar": "Alternar barra lateral",
     "newFolder": "Nueva carpeta",

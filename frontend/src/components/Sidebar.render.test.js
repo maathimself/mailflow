@@ -440,3 +440,66 @@ describe('Sidebar: a favorite whose folder is gone', () => {
     assert.ok(!menuEntries().includes('Remove from Favorites'));
   });
 });
+
+// #856: the All Inboxes row's menu switches it between All Inboxes and Sent, Drafts or Archive
+// across the same accounts. The row then names and opens that view.
+describe('Sidebar: the All Inboxes view menu', () => {
+  const SECOND = { ...ACCOUNT, id: 'acct-2', email_address: 'b@example.com', name: 'B' };
+  const unifiedRow = () => [...dom.window.document.querySelectorAll('[data-mailbox-row]')]
+    .find(el => /^sidebar\.all/.test(el.textContent));
+  const trigger = () => dom.window.document.querySelector('[data-unified-view-menu]');
+  const mountTwo = (state = {}) => mount({ state: {
+    accounts: [ACCOUNT, SECOND], folders: { 'acct-1': FOLDERS, 'acct-2': [] },
+    unreadCounts: { total: 4, byAccount: { 'acct-1': 4 }, complete: true }, ...state,
+  } });
+
+  test('no menu with a single account, which has no All Inboxes row', async () => {
+    await mount({});
+    assert.equal(trigger(), null);
+  });
+
+  test('the menu offers the four views, the current one checked', async () => {
+    await mountTwo({ selectedAccountId: null, selectedFolder: 'INBOX' });
+    assert.equal(trigger().getAttribute('aria-expanded'), 'false');
+    await React.act(async () => { trigger().click(); });
+    assert.equal(trigger().getAttribute('aria-expanded'), 'true');
+    const items = [...dom.window.document.querySelectorAll('[role="menuitemradio"]')];
+    assert.deepEqual(items.map(i => i.dataset.unifiedView), ['INBOX', 'role:sent', 'role:drafts', 'role:archive']);
+    assert.deepEqual(items.map(i => i.getAttribute('aria-checked')), ['true', 'false', 'false', 'false']);
+    assert.equal(dom.window.document.activeElement, items[0], 'focus moves into the menu');
+  });
+
+  test('picking Sent opens it with no account selected, and the row then names it, without the inbox badge', async () => {
+    await mountTwo({ selectedAccountId: null, selectedFolder: 'INBOX' });
+    assert.equal(unifiedRow().textContent, 'sidebar.allInboxes4');
+    await React.act(async () => { trigger().click(); });
+    await React.act(async () => { dom.window.document.querySelector('[data-unified-view="role:sent"]').click(); });
+    assert.equal(useStore.getState().selectedAccountId, null);
+    assert.equal(useStore.getState().selectedFolder, 'role:sent');
+    assert.equal(dom.window.document.querySelector('[role="menu"]'), null, 'the menu closes');
+    assert.equal(unifiedRow().textContent, 'sidebar.allSent');
+    assert.ok(unifiedRow().className.includes('nav-item-active'));
+    assert.equal(dom.window.document.activeElement, trigger(), 'focus goes back to the button');
+  });
+
+  test('the row reopens the view it names, and leaving for a folder puts it back to All Inboxes', async () => {
+    await mountTwo({ selectedAccountId: null, selectedFolder: 'role:archive' });
+    assert.equal(unifiedRow().textContent, 'sidebar.allArchive');
+    await React.act(async () => { unifiedRow().click(); });
+    assert.equal(useStore.getState().selectedFolder, 'role:archive');
+    await React.act(async () => { useStore.getState().setSelectedAccount('acct-1', 'INBOX'); });
+    assert.equal(unifiedRow().textContent, 'sidebar.allInboxes4');
+    assert.ok(!unifiedRow().className.includes('nav-item-active'));
+  });
+
+  test('Escape closes the menu and puts focus back on the button', async () => {
+    await mountTwo({ selectedAccountId: null, selectedFolder: 'INBOX' });
+    await React.act(async () => { trigger().click(); });
+    const menu = dom.window.document.querySelector('[role="menu"]');
+    await React.act(async () => {
+      menu.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    assert.equal(dom.window.document.querySelector('[role="menu"]'), null);
+    assert.equal(dom.window.document.activeElement, trigger());
+  });
+});

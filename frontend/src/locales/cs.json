@@ -119,6 +119,10 @@
   },
   "sidebar": {
     "allInboxes": "Všechny doručené",
+    "allSent": "Všechny odeslané",
+    "allDrafts": "Všechny koncepty",
+    "allArchive": "Celý archiv",
+    "unifiedViews": "Zobrazit doručenou, odeslanou poštu, koncepty nebo archiv všech účtů",
     "compose": "Napsat",
     "toggleSidebar": "Zobrazit nebo skrýt postranní panel",
     "newFolder": "Nová složka",

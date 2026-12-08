@@ -196,9 +196,9 @@ export function ActionBtn({
 // Escape, a click outside or picking an item closes it and puts focus back on the button; Tab
 // closes it and lets focus move on. `children(choose)`: choose(run) closes, refocuses, then runs.
 // closeOnMouseLeave closes it, the same way, when the pointer leaves it.
-function MenuPopup({ triggerRef, onClose, zIndex, style, closeOnMouseLeave = false, children }) {
+export function MenuPopup({ triggerRef, onClose, zIndex, style, closeOnMouseLeave = false, children }) {
   const menuRef = useRef(null);
-  const items = () => [...(menuRef.current?.querySelectorAll('[role="menuitem"]') || [])];
+  const items = () => [...(menuRef.current?.querySelectorAll('[role="menuitem"], [role="menuitemradio"]') || [])];
   useEffect(() => { items()[0]?.focus(); }, []);
   const close = (refocus = true) => {
     onClose();

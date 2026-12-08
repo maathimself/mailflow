@@ -621,6 +621,10 @@
   },
   "sidebar": {
     "allInboxes": "所有收件箱",
+    "allSent": "所有已发送",
+    "allDrafts": "所有草稿",
+    "allArchive": "所有归档",
+    "unifiedViews": "显示所有账户的收件箱、已发送、草稿或归档",
     "compose": "撰写",
     "toggleSidebar": "切换侧边栏",
     "newFolder": "新建文件夹",

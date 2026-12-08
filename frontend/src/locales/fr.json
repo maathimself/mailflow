@@ -621,6 +621,10 @@
   },
   "sidebar": {
     "allInboxes": "Toutes les boîtes",
+    "allSent": "Tous les envoyés",
+    "allDrafts": "Tous les brouillons",
+    "allArchive": "Toutes les archives",
+    "unifiedViews": "Afficher les boîtes de réception, envoyés, brouillons ou archives de tous les comptes",
     "compose": "Composer",
     "toggleSidebar": "Basculer la barre latérale",
     "newFolder": "Nouveau dossier",

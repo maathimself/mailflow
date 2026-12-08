@@ -621,6 +621,10 @@
   },
   "sidebar": {
     "allInboxes": "Tutte le caselle",
+    "allSent": "Tutta la posta inviata",
+    "allDrafts": "Tutte le bozze",
+    "allArchive": "Tutto l’archivio",
+    "unifiedViews": "Mostra posta in arrivo, inviata, bozze o archivio di tutti gli account",
     "compose": "Scrivi",
     "toggleSidebar": "Attiva/disattiva barra laterale",
     "newFolder": "Nuova cartella",

@@ -21,6 +21,8 @@ export function noteDraftsChanged(userId, accountId, folder) {
   }
 }
 
+// Repeated in folderRoleViews.js (draftsFolder), for the Drafts view across accounts: keep the two
+// the same.
 export async function resolveDraftsFolder(account) {
   const mapped = account.folder_mappings?.drafts;
   if (mapped) return mapped;

@@ -635,6 +635,10 @@
   },
   "sidebar": {
     "allInboxes": "Wszystkie skrzynki odbiorcze",
+    "allSent": "Wszystkie wysłane",
+    "allDrafts": "Wszystkie wersje robocze",
+    "allArchive": "Całe archiwum",
+    "unifiedViews": "Pokaż skrzynki odbiorcze, wysłane, wersje robocze lub archiwum wszystkich kont",
     "compose": "Napisz",
     "toggleSidebar": "Przełącz pasek boczny",
     "newFolder": "Nowy folder",

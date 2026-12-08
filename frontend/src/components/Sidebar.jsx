@@ -26,6 +26,8 @@ import LogoMark from './LogoMark.jsx';
 import ProfileModal from './ProfileModal.jsx';
 import { useUiScale, descale } from '../hooks/useUiScale.js';
 import { SNOOZED_FOLDER } from '../utils/snoozeActions.js';
+import { ROLE_VIEWS, ROLE_VIEW_LABELS, isRoleView } from '../utils/roleViews.js';
+import { ArchiveIcon, MenuPopup } from './MessageActions.jsx';
 import { SCHEDULED_VIEW } from '../utils/scheduledCompose.js';
 import { SendLaterIcon } from './SendLater.jsx';
 import { describeAccountError, needsSignIn } from '../utils/accountErrors.js';
@@ -989,15 +991,13 @@ export default function Sidebar() {
       <nav data-mailbox-sidebar="" style={{ flex: 1, overflow: 'hidden auto', padding: '4px 8px' }}>
         {/* Unified Inbox — only shown with 2+ enabled accounts */}
         {accounts.filter(a => a.enabled).length >= 2 && (
-          <NavItem
-            mailboxRow
-            icon={ICONS.inbox}
-            label={t('sidebar.allInboxes')}
+          <UnifiedNavItem
+            view={isUnified && isRoleView(selectedFolder) && !showContacts ? selectedFolder : 'INBOX'}
             active={isUnified && selectedFolder !== SNOOZED_FOLDER && !isScheduledView && !showContacts}
             collapsed={sidebarCollapsed}
             badge={unreadCounts.total}
             badgeStale={!unreadCounts.complete}
-            onClick={() => setSelectedAccount(null, 'INBOX')}
+            onSelect={folder => setSelectedAccount(null, folder)}
           />
         )}
 
@@ -2180,7 +2180,107 @@ export default function Sidebar() {
 }
 
 // `alert` (the Scheduled entry's "2 need attention") adds a red dot and is said with the label.
-function NavItem({ icon, label, active, collapsed, badge, badgeStale = false, badgeTitle, alert = null, onClick, mailboxRow = false }) {
+const UNIFIED_VIEW_ICONS = {
+  INBOX: ICONS.inbox,
+  'role:sent': ICONS.sent,
+  'role:drafts': ICONS.drafts,
+  'role:archive': <ArchiveIcon />,
+};
+const UNIFIED_VIEW_LABELS = { INBOX: 'sidebar.allInboxes', ...ROLE_VIEW_LABELS };
+
+// The All Inboxes row (#856). Its menu, at the right end, switches the row between All Inboxes and
+// Sent, Drafts or Archive across the same accounts; the row then names and opens that view. Choosing
+// Inboxes, or leaving for any other folder, puts it back to All Inboxes. The unread badge is the
+// inboxes', so it shows only on All Inboxes.
+function UnifiedNavItem({ view, active, collapsed, badge, badgeStale, onSelect }) {
+  const { t } = useTranslation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const triggerRef = useRef(null);
+  const views = ['INBOX', ...ROLE_VIEWS];
+  const row = (
+    <NavItem
+      mailboxRow
+      icon={UNIFIED_VIEW_ICONS[view]}
+      label={t(UNIFIED_VIEW_LABELS[view])}
+      active={active}
+      collapsed={collapsed}
+      badge={view === 'INBOX' ? badge : 0}
+      badgeStale={view === 'INBOX' && badgeStale}
+      onClick={() => onSelect(view)}
+      reserveRight={collapsed ? 0 : 22}
+    />
+  );
+  if (collapsed) return row;
+  return (
+    <div style={{ position: 'relative' }}>
+      {row}
+      <button
+        ref={triggerRef}
+        type="button"
+        data-unified-view-menu=""
+        aria-label={t('sidebar.unifiedViews')}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        title={t('sidebar.unifiedViews')}
+        onClick={() => setMenuOpen(open => !open)}
+        style={{
+          position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)',
+          width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          background: 'transparent', border: 'none', borderRadius: 5, cursor: 'pointer',
+          color: 'var(--text-tertiary)', padding: 0,
+        }}
+        onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-tertiary)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
+        onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-tertiary)'; }}
+      >
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9"/>
+        </svg>
+      </button>
+      {menuOpen && (
+        <MenuPopup
+          triggerRef={triggerRef}
+          onClose={() => setMenuOpen(false)}
+          zIndex={60}
+          style={{
+            top: 'calc(100% + 4px)', right: 0, minWidth: 170, padding: 4,
+            background: 'var(--bg-secondary)', border: '1px solid var(--border)',
+            borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+          }}
+        >
+          {choose => views.map(v => (
+            <button
+              key={v}
+              type="button"
+              role="menuitemradio"
+              aria-checked={v === view}
+              data-unified-view={v}
+              tabIndex={-1}
+              onClick={() => choose(() => onSelect(v))}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left',
+                padding: '8px 10px', background: 'transparent', border: 'none', borderRadius: 5,
+                cursor: 'pointer', font: 'inherit', fontSize: 13,
+                color: v === view ? 'var(--text-primary)' : 'var(--text-secondary)',
+                fontWeight: v === view ? 500 : 400,
+              }}
+              onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-hover)'; }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+              onFocus={e => { e.currentTarget.style.background = 'var(--bg-hover)'; }}
+              onBlur={e => { e.currentTarget.style.background = 'transparent'; }}
+            >
+              <span style={{ flexShrink: 0, display: 'flex' }}>{UNIFIED_VIEW_ICONS[v]}</span>
+              {t(UNIFIED_VIEW_LABELS[v])}
+            </button>
+          ))}
+        </MenuPopup>
+      )}
+    </div>
+  );
+}
+
+// reserveRight: room kept clear at the right end for a control laid over the row (UnifiedNavItem's
+// view menu), which sits beside it rather than inside it, a button not being allowed in a button.
+function NavItem({ icon, label, active, collapsed, badge, badgeStale = false, badgeTitle, alert = null, onClick, mailboxRow = false, reserveRight = 0 }) {
   const navBadge = unreadBadge({ count: badge, stale: badgeStale, max: 999 });
   // The name says what the badge and the dot show: "Scheduled, Waiting to be sent: 1, Need
   // attention: 3". Only an entry with its own badge title (Scheduled) names its count.
@@ -2198,7 +2298,7 @@ function NavItem({ icon, label, active, collapsed, badge, badgeStale = false, ba
       aria-label={name || collapsedTooltip(label, collapsed)}
       style={{
         display: 'flex', alignItems: 'center',
-        gap: 8, padding: collapsed ? '9px' : '8px 10px',
+        gap: 8, padding: collapsed ? '9px' : `8px ${10 + reserveRight}px 8px 10px`,
         borderRadius: 7, cursor: 'pointer',
         background: active ? 'var(--bg-hover)' : 'transparent',
         color: active ? 'var(--text-primary)' : 'var(--text-secondary)',

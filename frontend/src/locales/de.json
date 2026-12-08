@@ -621,6 +621,10 @@
   },
   "sidebar": {
     "allInboxes": "Alle Posteingänge",
+    "allSent": "Alle gesendeten",
+    "allDrafts": "Alle Entwürfe",
+    "allArchive": "Gesamtes Archiv",
+    "unifiedViews": "Posteingänge, Gesendet, Entwürfe oder Archiv aller Konten anzeigen",
     "compose": "Verfassen",
     "toggleSidebar": "Seitenleiste umschalten",
     "newFolder": "Neuer Ordner",

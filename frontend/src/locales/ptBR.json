@@ -621,6 +621,10 @@
   },
   "sidebar": {
     "allInboxes": "Todas as caixas de entrada",
+    "allSent": "Todos os enviados",
+    "allDrafts": "Todos os rascunhos",
+    "allArchive": "Todo o arquivo",
+    "unifiedViews": "Mostrar caixas de entrada, enviados, rascunhos ou arquivo de todas as contas",
     "compose": "Escrever",
     "toggleSidebar": "Alternar barra lateral",
     "newFolder": "Nova pasta",

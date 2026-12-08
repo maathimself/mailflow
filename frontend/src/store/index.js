@@ -418,6 +418,10 @@ export const useStore = create((set, get) => ({
   selectedAccountId: localStorage.getItem('mailflow_selected_account') || null, // '' stored as null
   selectedFolder: localStorage.getItem('mailflow_selected_folder') || 'INBOX',
   messagesRefreshToken: 0, // incremented on every nav click so the effect always re-fires
+  // The folders the open Sent, Drafts or Archive view across accounts was listed from (#856,
+  // utils/roleViews.js): [{ accountId, path }], or null outside one, or before its list loads.
+  roleViewFolders: null,
+  setRoleViewFolders: (roleViewFolders) => set({ roleViewFolders }),
   setSelectedAccount: (accountId, folder = 'INBOX') => {
     localStorage.setItem('mailflow_selected_account', accountId ?? '');
     localStorage.setItem('mailflow_selected_folder', folder);
@@ -442,6 +446,7 @@ export const useStore = create((set, get) => ({
         expandedThreadId: null,
         threadMessages: {},
         showContacts: false,
+        roleViewFolders: null,
         ...(navChanged && wasScopedSearch ? { searchQuery: '' } : {}),
       };
     });

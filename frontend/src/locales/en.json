@@ -621,6 +621,10 @@
   },
   "sidebar": {
     "allInboxes": "All Inboxes",
+    "allSent": "All Sent",
+    "allDrafts": "All Drafts",
+    "allArchive": "All Archive",
+    "unifiedViews": "Show inboxes, sent, drafts or archive from all accounts",
     "compose": "Compose",
     "toggleSidebar": "Toggle sidebar",
     "newFolder": "New folder",

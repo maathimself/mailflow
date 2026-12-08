@@ -9,6 +9,7 @@ import { dispatchPluginWsMessage, dispatchPluginReconnect } from '../plugins/eve
 import { recordDiagEvent } from '../utils/diagEvents.js';
 import { scheduledFeed } from '../utils/scheduledFeed.js';
 import { SOCKET_CAUGHT_UP_EVENT } from '../utils/resumeRefresh.js';
+import { isRoleView, roleViewShowsFolder } from '../utils/roleViews.js';
 import { invalidateTags, refreshAllTags, bumpTagDefinitions } from '../tags/tagStore.js';
 
 function _applyServerCounts(counts) {
@@ -190,7 +191,10 @@ export function useWebSocket() {
           const isRelevant =
             (store.selectedAccountId === null && accountAffectsUnifiedInbox(store.accounts, accountId)) ||
             store.selectedAccountId === accountId;
-          const folderVisible = store.selectedFolder === (folder || 'INBOX');
+          // A Sent, Drafts or Archive view across accounts (#856) shows each account's own folder.
+          const folderVisible = store.selectedAccountId === null && isRoleView(store.selectedFolder)
+            ? roleViewShowsFolder(store.roleViewFolders, accountId, folder || 'INBOX')
+            : store.selectedFolder === (folder || 'INBOX');
 
           if (isRelevant && folderVisible) {
             window.dispatchEvent(new CustomEvent('mailflow:refresh'));
