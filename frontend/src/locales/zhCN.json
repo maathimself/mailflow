@@ -614,7 +614,10 @@
     "signOut": "退出登录",
     "signingOut": "正在退出…",
     "pinPlaceholder": "输入 PIN 码",
-    "wrongPin": "PIN 码错误"
+    "wrongPin": "PIN 码错误",
+    "composeLostTitle": "无法恢复您的邮件",
+    "composeLostBody": "MailFlow 锁定时您正在撰写的邮件无法重新加载。草稿中有最后保存的副本。",
+    "unlockRetry": "无法连接到 MailFlow。请检查网络连接后重试。"
   },
   "sidebar": {
     "allInboxes": "所有收件箱",

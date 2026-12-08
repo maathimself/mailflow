@@ -28,6 +28,7 @@ import { confirmReauth, reauthFor, reauthState, userForReauth } from '../service
 import { sendSystemEmail } from '../services/mailer.js';
 import { DEFAULT_SESSION_DAYS, parseSessionDays, rememberSessionDays, sessionLifetimeMs } from '../services/sessionLifetime.js';
 import { passwordProblem } from '../services/accountRules.js';
+import { STASH_TOKEN_RE, putStash, takeStash, clearSessionStashes } from '../services/lockComposeStash.js';
 
 const router = Router();
 
@@ -489,6 +490,9 @@ router.post('/logout', async (req, res) => {
       .catch(err => console.error('logout: failed to delete trusted device:', err.message));
   }
 
+  // A composer kept across the lock screen belongs to this session only.
+  clearSessionStashes(sessionId).catch(err => console.error('logout: failed to delete compose stash:', err.message));
+
   // A push subscription belongs to the user, not the session, so without this the
   // signed-out user's new-mail notifications keep arriving on this device. Only this
   // browser's endpoint goes; the user's other devices keep theirs.
@@ -571,6 +575,27 @@ router.post('/unlock', async (req, res) => {
   await rlReset(failKey);
   req.session.locked = false;
   res.json({ ok: true });
+});
+
+// The composer open when the screen locked (services/lockComposeStash.js). PUT is allowed while
+// locked (middleware/screenLock.js) and only writes; GET goes through the lock gate, so the
+// state comes back only after the PIN is verified, not to a page shown a forged unlock answer.
+router.put('/compose-stash', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { token, data } = req.body || {};
+  if (typeof token !== 'string' || !STASH_TOKEN_RE.test(token)) return res.status(400).json({ error: 'Invalid token' });
+  if (data !== null && (typeof data !== 'object' || Array.isArray(data))) return res.status(400).json({ error: 'Invalid data' });
+  await putStash({ sessionId: req.sessionID, userId: req.session.userId, token, data });
+  res.json({ ok: true });
+});
+
+router.get('/compose-stash/:token', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { token } = req.params;
+  if (!STASH_TOKEN_RE.test(token)) return res.status(400).json({ error: 'Invalid token' });
+  const result = await takeStash({ sessionId: req.sessionID, userId: req.session.userId, token });
+  if (!result.found) return res.status(404).json({ error: 'Not found' });
+  res.json({ data: result.data });
 });
 
 router.post('/lock-pin', async (req, res) => {

@@ -213,6 +213,9 @@ export const api = {
     return request('POST', '/auth/logout', pushEndpoint ? { pushEndpoint } : undefined);
   },
   lock: () => request('POST', '/auth/lock'),
+  // The composer open at lock time, kept on the server while locked (GHSA-9gm3-4jrr-28mw).
+  putComposeStash: (token, data) => request('PUT', '/auth/compose-stash', { token, data }),
+  takeComposeStash: (token) => request('GET', `/auth/compose-stash/${encodeURIComponent(token)}`),
   unlock: async (pin) => {
     // Custom (not request()) so we can read the lockout flag on failure: after too many
     // attempts the server destroys the session and returns { signedOut: true }; route to

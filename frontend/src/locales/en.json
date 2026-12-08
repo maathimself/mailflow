@@ -614,7 +614,10 @@
     "signOut": "Sign out",
     "signingOut": "Signing out…",
     "pinPlaceholder": "Enter PIN",
-    "wrongPin": "Incorrect PIN"
+    "wrongPin": "Incorrect PIN",
+    "composeLostTitle": "Your message could not be restored",
+    "composeLostBody": "The message you were writing when MailFlow locked could not be loaded again. Drafts has the last saved copy.",
+    "unlockRetry": "Could not reach MailFlow. Check your connection and try again."
   },
   "sidebar": {
     "allInboxes": "All Inboxes",

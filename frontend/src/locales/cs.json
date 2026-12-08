@@ -102,7 +102,10 @@
     "signOut": "Odhlásit se",
     "signingOut": "Odhlašování…",
     "pinPlaceholder": "Zadejte PIN",
-    "wrongPin": "Nesprávný PIN"
+    "wrongPin": "Nesprávný PIN",
+    "composeLostTitle": "Zprávu se nepodařilo obnovit",
+    "composeLostBody": "Zprávu, kterou jste psali, když se MailFlow zamkl, se nepodařilo znovu načíst. Poslední uložená kopie je v Konceptech.",
+    "unlockRetry": "Nepodařilo se spojit s MailFlow. Zkontrolujte připojení a zkuste to znovu."
   },
   "profile": {
     "title": "Upravit profil",

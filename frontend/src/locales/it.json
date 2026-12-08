@@ -614,7 +614,10 @@
     "signOut": "Esci",
     "signingOut": "Disconnessione…",
     "pinPlaceholder": "Inserisci il PIN",
-    "wrongPin": "PIN errato"
+    "wrongPin": "PIN errato",
+    "composeLostTitle": "Impossibile ripristinare il messaggio",
+    "composeLostBody": "Il messaggio che stavi scrivendo quando MailFlow si è bloccato non è stato ricaricato. In Bozze trovi l’ultima copia salvata.",
+    "unlockRetry": "Impossibile raggiungere MailFlow. Controlla la connessione e riprova."
   },
   "sidebar": {
     "allInboxes": "Tutte le caselle",

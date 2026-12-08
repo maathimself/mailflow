@@ -614,7 +614,10 @@
     "subtitle": "잠금을 해제하려면 PIN을 입력하세요.",
     "unlocking": "잠금 해제 중…",
     "pinPlaceholder": "PIN 입력",
-    "wrongPin": "잘못된 PIN"
+    "wrongPin": "잘못된 PIN",
+    "composeLostTitle": "메시지를 복원할 수 없습니다",
+    "composeLostBody": "MailFlow가 잠길 때 작성 중이던 메시지를 다시 불러올 수 없습니다. 임시 보관함에 마지막으로 저장된 사본이 있습니다.",
+    "unlockRetry": "MailFlow에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요."
   },
   "sidebar": {
     "compose": "메일 쓰기",

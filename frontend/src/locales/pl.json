@@ -628,7 +628,10 @@
     "signOut": "Wyloguj się",
     "signingOut": "Wylogowywanie…",
     "pinPlaceholder": "wpisz PIN",
-    "wrongPin": "Nieprawidłowy PIN"
+    "wrongPin": "Nieprawidłowy PIN",
+    "composeLostTitle": "Nie udało się przywrócić wiadomości",
+    "composeLostBody": "Nie udało się ponownie wczytać wiadomości, którą pisałeś, gdy MailFlow się zablokował. Ostatnia zapisana kopia jest w Wersjach roboczych.",
+    "unlockRetry": "Nie udało się połączyć z MailFlow. Sprawdź połączenie i spróbuj ponownie."
   },
   "sidebar": {
     "allInboxes": "Wszystkie skrzynki odbiorcze",

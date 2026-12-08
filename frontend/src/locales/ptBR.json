@@ -614,7 +614,10 @@
     "signOut": "Sair",
     "signingOut": "Saindo…",
     "pinPlaceholder": "Digite o PIN",
-    "wrongPin": "PIN incorreto"
+    "wrongPin": "PIN incorreto",
+    "composeLostTitle": "Não foi possível restaurar sua mensagem",
+    "composeLostBody": "A mensagem que você estava escrevendo quando o MailFlow foi bloqueado não pôde ser carregada novamente. Rascunhos tem a última cópia salva.",
+    "unlockRetry": "Não foi possível conectar ao MailFlow. Verifique sua conexão e tente novamente."
   },
   "sidebar": {
     "allInboxes": "Todas as caixas de entrada",

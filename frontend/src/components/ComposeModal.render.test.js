@@ -1650,6 +1650,21 @@ describe('pasting into the signature and the quoted message', () => {
 // Locking swaps the mail view for the lock screen, which unmounts the composer. It reopens on
 // unlock from the store, so it has to leave its current state there, not what it was opened with.
 describe('locking the screen while composing', () => {
+  // Stands in for the server's lock stash: PUT stores, GET hands it back once.
+  function stubComposeStash() {
+    const stored = new Map();
+    const realPut = api.putComposeStash;
+    const realTake = api.takeComposeStash;
+    api.putComposeStash = async (token, data) => { stored.set(token, data); return { ok: true }; };
+    api.takeComposeStash = async (token) => {
+      if (!stored.has(token)) throw Object.assign(new Error('Not found'), { status: 404 });
+      const data = stored.get(token);
+      stored.delete(token);
+      return { data };
+    };
+    return { stored, restore: () => { api.putComposeStash = realPut; api.takeComposeStash = realTake; } };
+  }
+
   test('reopens with the text and the draft written since it was opened', async () => {
     const accounts = useStore.getState().accounts;
     const close = await openDraft({ plaintextEmail: false, body: GMAIL_DRAFT });
@@ -1659,17 +1674,27 @@ describe('locking the screen while composing', () => {
     assert.equal(saved.at(-1).existingUid, 7, 'precondition: the autosave replaced the opened draft');
     await React.act(async () => { editor.commands.insertContent(' Typed after the autosave.'); });
 
-    await React.act(async () => { useStore.getState().setLocked(true); });
-    await close();
-    const kept = useStore.getState().composeData;
-    assert.equal(useStore.getState().composing, true, 'the composer reopens after unlock');
-    assert.match(kept.body, /Typed after the autosave\./);
-    assert.equal(kept.draftUid, 8, 'it keeps saving into the draft the autosave wrote');
-    assert.equal(kept.restored, true);
+    // The composer's state goes to the server while locked (GHSA-9gm3-4jrr-28mw), not the page.
+    const stash = stubComposeStash();
+    try {
+      await React.act(async () => { useStore.getState().setLocked(true); });
+      await close();
+      await React.act(async () => {});
+      const kept = stash.stored.get(useStore.getState().lockCompose.token);
+      assert.equal(useStore.getState().composeData, null, 'the page holds no copy while locked');
+      assert.equal(useStore.getState().lockCompose.data, undefined, 'nor once the server has it');
+      assert.match(kept.body, /Typed after the autosave\./);
+      assert.equal(kept.draftUid, 8, 'it keeps saving into the draft the autosave wrote');
+      assert.equal(kept.restored, true);
 
-    // As in the browser: unlock remounts the composer at once, and the accounts (cleared by the
-    // lock) load again after it.
-    await React.act(async () => { useStore.getState().setLocked(false); });
+      // As in the browser: unlock fetches it back and remounts the composer at once, and the
+      // accounts (cleared by the lock) load again after it.
+      assert.equal(await useStore.getState().restoreLockedCompose(), 'restored');
+      assert.equal(useStore.getState().composing, true, 'the composer reopens after unlock');
+      await React.act(async () => { useStore.getState().setLocked(false); });
+    } finally {
+      stash.restore();
+    }
     assert.deepEqual(useStore.getState().accounts, [], 'precondition: no accounts when it mounts');
     saved.length = 0;
     const root = createRoot(document.getElementById('root'));
@@ -1694,15 +1719,18 @@ describe('locking the screen while composing', () => {
     let answer;
     const realSave = api.saveDraft;
     api.saveDraft = () => new Promise(resolve => { answer = resolve; });
+    const stash = stubComposeStash();
     try {
       await hideTab(); // the autosave is out
       assert.ok(answer, 'precondition: an autosave in flight');
       await React.act(async () => { useStore.getState().setLocked(true); });
       await close();
       await React.act(async () => { answer({ uid: 9, folder: 'Drafts' }); await new Promise(r => setTimeout(r, 0)); });
+      assert.equal(await useStore.getState().restoreLockedCompose(), 'restored');
       assert.equal(useStore.getState().composeData.draftUid, 9, 'the copy the late save wrote');
     } finally {
       api.saveDraft = realSave;
+      stash.restore();
       useStore.getState().setLocked(false);
       useStore.setState({ composing: false, composeData: null, accounts: [{ id: 'acct', enabled: true, email_address: 'me@example.invalid', name: 'Me', color: '#fff' }] });
     }

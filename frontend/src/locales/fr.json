@@ -614,7 +614,10 @@
     "signOut": "Se déconnecter",
     "signingOut": "Déconnexion…",
     "pinPlaceholder": "Saisir le PIN",
-    "wrongPin": "PIN incorrect"
+    "wrongPin": "PIN incorrect",
+    "composeLostTitle": "Votre message n’a pas pu être restauré",
+    "composeLostBody": "Le message que vous rédigiez quand MailFlow s’est verrouillé n’a pas pu être rechargé. Brouillons contient la dernière copie enregistrée.",
+    "unlockRetry": "Impossible de joindre MailFlow. Vérifiez votre connexion et réessayez."
   },
   "sidebar": {
     "allInboxes": "Toutes les boîtes",

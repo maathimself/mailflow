@@ -614,7 +614,10 @@
     "signOut": "Cerrar sesión",
     "signingOut": "Cerrando sesión…",
     "pinPlaceholder": "Introduce el PIN",
-    "wrongPin": "PIN incorrecto"
+    "wrongPin": "PIN incorrecto",
+    "composeLostTitle": "No se pudo restaurar tu mensaje",
+    "composeLostBody": "El mensaje que estabas escribiendo cuando MailFlow se bloqueó no se pudo volver a cargar. Borradores tiene la última copia guardada.",
+    "unlockRetry": "No se pudo conectar con MailFlow. Revisa tu conexión e inténtalo de nuevo."
   },
   "sidebar": {
     "allInboxes": "Todas las bandejas",

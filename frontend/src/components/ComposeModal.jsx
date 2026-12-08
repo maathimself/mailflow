@@ -1757,8 +1757,12 @@ export default function ComposeModal() {
       if (result.uid != null) {
         draftPointerRef.current = { uid: result.uid, folder: result.folder, accountId };
         setDraftUid(result.uid);
+        // Put away for the lock screen, the composer's state is restore data (buildRestoreData),
+        // held by lockCompose rather than composeData.
+        const latest = useStore.getState();
+        const restored = latest.composeData?.restored || latest.lockCompose?.session === composeSession;
         updateComposePersistedKey(composeSession, `${accountId}:${result.folder}:${result.uid}:${result.messageId || ""}:${composeData?.draftUidValidity || ""}`,
-          useStore.getState().composeData?.restored ? { draftUid: result.uid, draftFolder: result.folder, draftAccountId: accountId } : {});
+          restored ? { draftUid: result.uid, draftFolder: result.folder, draftAccountId: accountId } : {});
       }
       unsavedRestoreRef.current = false;
       const before = useStore.getState().replyDraftRevision;

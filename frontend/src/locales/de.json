@@ -614,7 +614,10 @@
     "signOut": "Abmelden",
     "signingOut": "Wird abgemeldet…",
     "pinPlaceholder": "PIN eingeben",
-    "wrongPin": "Falsche PIN"
+    "wrongPin": "Falsche PIN",
+    "composeLostTitle": "Ihre Nachricht konnte nicht wiederhergestellt werden",
+    "composeLostBody": "Die Nachricht, die Sie beim Sperren von MailFlow geschrieben haben, konnte nicht erneut geladen werden. Unter Entwürfe finden Sie die zuletzt gespeicherte Version.",
+    "unlockRetry": "MailFlow ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
   },
   "sidebar": {
     "allInboxes": "Alle Posteingänge",

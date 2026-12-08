@@ -94,6 +94,31 @@ function readGtdCollapsedSections() {
 
 let pendingCountTimer;
 
+// Puts the composer's state away on the server (see lockCompose). Until that succeeds the page
+// keeps it, so it is retried while the screen stays locked: offline at lock time (a laptop just
+// woken, a dropped VPN), the page would otherwise hold it for a forged unlock answer to show.
+const STASH_RETRY_MS = [2000, 5000, 15000, 30000, 60000];
+function uploadLockCompose(get, set, token, data, attempt = 0) {
+  const pending = () => { const s = get(); return s.isLocked && s.lockCompose?.token === token && s.lockCompose.data !== undefined; };
+  api.putComposeStash(token, data).then(() => {
+    // Stored: drop the page's copy, unless the composer already came back.
+    set(state => state.lockCompose?.token === token ? { lockCompose: { ...state.lockCompose, data: undefined } } : {});
+  }).catch((err) => {
+    // Refused for good (too large, malformed): kept in memory, and the composer comes back from
+    // there, as before. Otherwise try again while it is still waiting.
+    const status = err?.status;
+    if (status && status >= 400 && status < 500 && status !== 408 && status !== 429) return;
+    setTimeout(() => { if (pending()) uploadLockCompose(get, set, token, data, attempt + 1); },
+      STASH_RETRY_MS[Math.min(attempt, STASH_RETRY_MS.length - 1)]);
+  });
+}
+
+function randomStashToken() {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(36).padStart(2, '0')).join('').slice(0, 40);
+}
+
 // The Scheduled view's state (#543), cleared with the user's other mail state on a sign-out or
 // a lock: subjects and recipients are the user's content.
 const SCHEDULED_RESET = {
@@ -183,7 +208,7 @@ export const useStore = create((set, get) => ({
         // Reply-draft lookups and handoffs still in flight stop on the user id, so the
         // revision need not move.
         replyDrafts: {},
-        composing: false, composeData: null, prepareComposeSwitch: null, messageWindows: [],
+        composing: false, composeData: null, prepareComposeSwitch: null, messageWindows: [], lockCompose: null,
         enabledPlugins: [], autoLockMinutes: 0, sessionDays: 0, blockRemoteImages: true,
         imageWhitelist: { addresses: [], domains: [] }, shortcuts: {}, aiActions: null,
         hiddenFolders: {}, categorizationEnabled: false, gtdPetSlug: null,
@@ -246,6 +271,16 @@ export const useStore = create((set, get) => ({
       // The lock screen replaces the mail view, and with it an open composer: this lets the
       // composer hand what it holds to keepComposeForLock first, so it reopens with it on unlock.
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('mailflow:will-lock'));
+      // The open composer's state (just handed over by mailflow:will-lock) goes to the server, and
+      // the page keeps only a token for it. A lock that repeats (a 423 while already locked) finds
+      // it already put away.
+      const { composing, composeData, composeSession, lockCompose } = get();
+      if (composing && !lockCompose) {
+        const token = randomStashToken();
+        const kept = { token, session: composeSession, data: composeData ?? null, patch: null };
+        set({ lockCompose: kept, composeData: null });
+        uploadLockCompose(get, set, token, kept.data);
+      }
       const { selectedMessageId } = get();
       if (selectedMessageId) localStorage.setItem('mailflow_locked_message', selectedMessageId);
       localStorage.setItem('mailflow_locked', '1');
@@ -276,6 +311,46 @@ export const useStore = create((set, get) => ({
       localStorage.removeItem('mailflow_locked');
       set({ isLocked: false, selectedMessageId: restoredMessageId });
     }
+  },
+  // The composer that was open when the screen locked (GHSA-9gm3-4jrr-28mw): { token, session,
+  // data, patch }. Its state goes to the server (uploadLockCompose) and `data` is dropped once
+  // stored, so a page shown a forged unlock answer has nothing to show; restoreLockedCompose
+  // fetches it back, which the server allows only after the PIN is verified. `data` stays here
+  // only while the upload is under way or if it was refused, so nothing written is lost. `patch`
+  // is a draft pointer from an autosave that answered after the lock.
+  lockCompose: null,
+  // Run after the unlock answer, before the lock screen goes. Always asks the server, even with a
+  // copy still here, since that request is the check that the unlock was genuine:
+  // 'locked' (the server still refuses: stay on the lock screen), 'retry' (the server could not be
+  // reached: stay, and keep the copy there for the next try), 'restored', 'failed' (nothing to
+  // restore from: the composer stays closed, with a notice) or 'none'.
+  restoreLockedCompose: async () => {
+    const kept = get().lockCompose;
+    if (!kept) return 'none';
+    let fetched;
+    try {
+      fetched = (await api.takeComposeStash(kept.token))?.data ?? null;
+    } catch (err) {
+      if (err?.status === 423) return 'locked';
+      if (err?.status !== 404) return 'retry';
+      fetched = undefined; // not stored (the upload failed or is still out): the page's copy
+    }
+    // Compared by token: an autosave answering meanwhile replaces the object, not the composer.
+    const current = get().lockCompose;
+    if (current?.token !== kept.token) return 'none';
+    const data = fetched !== undefined ? fetched : current.data;
+    if (data === undefined) {
+      set({ lockCompose: null, composing: false, composeData: null });
+      get().addNotification({ type: 'error', title: i18n.t('lockScreen.composeLostTitle'), body: i18n.t('lockScreen.composeLostBody') });
+      return 'failed';
+    }
+    const { patch } = current;
+    set({
+      lockCompose: null,
+      composing: true,
+      composeData: data && patch ? { ...data, ...patch } : (data ?? (patch ? { ...patch } : null)),
+    });
+    return 'restored';
   },
   // Lock now: tell the server (it then 423s the API until unlocked), then drop into
   // the lock overlay locally. Lock the UI even if the server call fails (#235).
@@ -684,7 +759,10 @@ export const useStore = create((set, get) => ({
   // answers after the composer was put away for the lock screen (keepComposeForLock) points the
   // composer that reopens at it, rather than at the copy it replaced.
   updateComposePersistedKey: (session, persistedKey, draft = {}) => set(state =>
-    state.composing && state.composeSession === session
+    state.lockCompose?.session === session
+      // Answered while locked: only the draft pointer is kept, applied when the composer returns.
+      ? { lockCompose: { ...state.lockCompose, patch: { ...state.lockCompose.patch, persistedKey, ...draft } } }
+      : state.composing && state.composeSession === session
       ? { composeData: { ...state.composeData, persistedKey, ...draft } } : {}),
   openCompose: (data = null, { preparedSession } = {}) => {
     const initial = get();
@@ -712,7 +790,9 @@ export const useStore = create((set, get) => ({
       finally { unsubscribe(); }
     })();
   },
-  closeCompose: () => set({ composing: false, composeData: null, prepareComposeSwitch: null }),
+  // Also forgets a composer put away for the lock screen: one whose send finished while locked
+  // must not reopen on unlock.
+  closeCompose: () => set({ composing: false, composeData: null, prepareComposeSwitch: null, lockCompose: null }),
 
   // Detached message windows (#219): floating, draggable/resizable in-app windows
   // that each show one message via a MessagePane instance. Desktop-only; mounted by
