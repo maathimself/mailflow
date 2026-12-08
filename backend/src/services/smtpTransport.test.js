@@ -55,6 +55,25 @@ describe('createSmtpTransport', () => {
     expect(close).toHaveBeenCalledTimes(2);
   });
 
+  // #858: a server that greets a new connection only after a slow reverse-DNS lookup timed out at
+  // 10s, then sent fine on a retry once its cache was warm. Waiting is only cut short where another
+  // address can be tried.
+  it('waits longer on the last address, the only one for most servers', async () => {
+    const createTransport = vi.fn(() => ({ sendMail: vi.fn().mockResolvedValue({ accepted: ['a@b.c'] }), close: vi.fn() }));
+    const single = { host: '203.0.113.10', servername: 'smtp.example.com', addresses: ['203.0.113.10'] };
+    await createSmtpTransport(single, { port: 465, secure: true }, createTransport).sendMail({ to: 'a@b.c' });
+    expect(createTransport.mock.calls[0][0]).toMatchObject({ connectionTimeout: 30_000, greetingTimeout: 30_000 });
+  });
+
+  it('keeps the wait short on an address that can fail over, and long on the last one', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const timeout = Object.assign(new Error('Greeting never received'), { code: 'ETIMEDOUT', command: 'CONN' });
+    const sendMail = vi.fn().mockRejectedValueOnce(timeout).mockResolvedValueOnce({ accepted: ['a@b.c'] });
+    const createTransport = vi.fn(() => ({ sendMail, close: vi.fn() }));
+    await createSmtpTransport(resolved, { port: 587 }, createTransport).sendMail({ to: 'a@b.c' });
+    expect(createTransport.mock.calls.map(([o]) => o.greetingTimeout)).toEqual([10_000, 30_000]);
+  });
+
   it('identifies itself to the server with the instance hostname, not [127.0.0.1] (#492)', async () => {
     // nodemailer's EHLO default is os.hostname(), which in a container is a bare label,
     // and nodemailer then substitutes `[127.0.0.1]` — which Bluehost's spam router logged
