@@ -35,6 +35,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('ownership lookups Post
         protocol text, email_address text, folder_mappings jsonb);
       CREATE TEMP TABLE messages (id uuid PRIMARY KEY, account_id uuid, subject text,
         is_deleted boolean DEFAULT false);
+      ALTER TABLE messages ADD bimi_domain text, ADD bimi_authserv_id text;
       CREATE TEMP TABLE account_aliases (id uuid PRIMARY KEY, account_id uuid, email text);
       CREATE TEMP TABLE address_books (id uuid PRIMARY KEY, user_id text, source text);
       CREATE TEMP TABLE contacts (id uuid PRIMARY KEY, user_id text, address_book_id uuid,

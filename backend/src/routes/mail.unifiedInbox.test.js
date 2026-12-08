@@ -54,6 +54,60 @@ describe('GET /api/mail/unread-counts scheduled (#543)', () => {
   });
 });
 
+describe('GET /api/mail/messages validation', () => {
+  let server;
+  let base;
+
+  beforeAll(async () => {
+    await new Promise(resolve => {
+      server = buildApp().listen(0, resolve);
+    });
+    base = `http://127.0.0.1:${server.address().port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise(resolve => server.close(resolve));
+  });
+
+  beforeEach(() => {
+    query.mockReset();
+  });
+
+  it('validates unreadFirst before querying', async () => {
+    query.mockResolvedValue({ rows: [] });
+    for (const value of ['tru', '', 'TRUE']) {
+      expect((await fetch(`${base}/api/mail/messages?unreadFirst=${value}`)).status).toBe(400);
+    }
+    expect(query).not.toHaveBeenCalled();
+    for (const queryString of ['', '?unreadFirst=true', '?unreadFirst=false']) {
+      expect((await fetch(`${base}/api/mail/messages${queryString}`)).status).toBe(200);
+    }
+  });
+
+  it('rejects malformed aggregate requests before querying', async () => {
+    const account = '11111111-1111-4111-8111-111111111111';
+    for (const params of [
+      { targets: '{' }, { targets: '{}' }, { targets: JSON.stringify([[account, '']]) },
+      { targets: JSON.stringify([[account, 'Sent'], [account, 'Other']]) },
+      { targets: JSON.stringify([['bad', 'Sent']]) }, { starred: 'yes' },
+      { targets: '[]', starred: 'true' },
+      { targets: '[]', accountId: 'bad' }, { starred: 'true', accountId: 'bad' },
+    ]) {
+      const response = await fetch(`${base}/api/mail/messages?${new URLSearchParams(params)}`);
+      expect(response.status).toBe(400);
+    }
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('does not reject an invalid accountId outside aggregate requests', async () => {
+    query.mockResolvedValueOnce({ rows: [{ id: 'included' }] })
+      .mockResolvedValueOnce({ rows: [{ n: 1 }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'message', folder: 'INBOX' }] });
+    const response = await fetch(`${base}/api/mail/messages?accountId=bad`);
+    expect(response.status).toBe(200);
+  });
+});
+
 describe('GET /api/mail/unread-counts unified total', () => {
   let server;
   let base;

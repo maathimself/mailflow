@@ -8,7 +8,7 @@ import { JSDOM } from 'jsdom';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>');
 globalThis.DOMParser = dom.window.DOMParser;
-const { aiMessageText, stripQuotedHistory } = await import('./aiMessageText.js');
+const { aiMessageText, stripQuotedHistory, trailingQuoteNodes, quotedHistoryStart, splitQuotedHistory } = await import('./aiMessageText.js');
 
 describe('aiMessageText', () => {
   it('extracts visible text from HTML: no style contents, paragraphs on their own lines', () => {
@@ -310,5 +310,134 @@ describe('aiMessageText', () => {
     // throws a RangeError around 6,000 — the cheapest depth that reaches the fallback.
     const deep = '<div>'.repeat(6000) + 'deep leaf' + '</div>'.repeat(6000);
     assert.match(aiMessageText({ html: deep }), /deep leaf/);
+  });
+});
+
+// The reader folds what these find (utils/emailFrameDoc.js, ConversationMessageCard, MessagePane),
+// so they say where history starts without dropping anything themselves.
+// The reader fold uses the full detector (extended): the cite-stripped attributed blockquote, the
+// attribution element above a wrapper and the unwrapped Outlook header run are reader-only. The AI
+// cut leaves them off (extended defaults false) to keep its #647 baseline input — asserted below.
+describe('trailingQuoteNodes (extended: the reader fold)', () => {
+  const nodesOf = (html, subject = '') => {
+    const root = dom.window.document.createElement('div');
+    root.innerHTML = html;
+    return trailingQuoteNodes(root, { subject, extended: true }).map(node => node.textContent.trim());
+  };
+  const GMAIL = '<div>Sure, noon works</div><div class="gmail_quote"><div class="gmail_attr">On Mon, Jan 5, 2026 at 10:00 Ana &lt;a@x.z&gt; wrote:</div><blockquote class="gmail_quote">Lunch?</blockquote></div>';
+
+  it('finds a Gmail reply\'s trailing quote container', () => {
+    assert.deepEqual(nodesOf(GMAIL, 'Re: Lunch'), ['On Mon, Jan 5, 2026 at 10:00 Ana <a@x.z> wrote:Lunch?']);
+  });
+
+  it('finds an Apple or Thunderbird quote whose type=cite the server dropped, with its attribution', () => {
+    const apple = '<div>Yes.</div><div>On 5 Jan 2026, at 10:00, Ana &lt;a@x.z&gt; wrote:</div><br><blockquote><div>Lunch?</div></blockquote>';
+    assert.deepEqual(nodesOf(apple), ['On 5 Jan 2026, at 10:00, Ana <a@x.z> wrote:', 'Lunch?']);
+    const thunderbird = '<p>Yes.</p><div class="moz-cite-prefix">On 05/01/2026 10:00, Ana wrote:<br></div><blockquote>Lunch?</blockquote>';
+    assert.deepEqual(nodesOf(thunderbird), ['On 05/01/2026 10:00, Ana wrote:', 'Lunch?']);
+    // The AI cut leaves this reader-only shape alone (baseline regression test below).
+  });
+
+  it('leaves a quoted passage, a mid-message quote, a forward and a body that is only the quote', () => {
+    assert.deepEqual(nodesOf('<p>As the saying goes:</p><blockquote>Simplicity is key</blockquote>'), []);
+    assert.deepEqual(nodesOf('<p>Answers inline.</p><div class="gmail_quote"><blockquote>Q1?</blockquote></div><p>A1.</p>'), []);
+    assert.deepEqual(nodesOf(GMAIL, 'Fwd: Lunch'), []);
+    assert.deepEqual(nodesOf('<p>FYI</p><div class="gmail_quote">---------- Weitergeleitete Nachricht ---------<br>Von: Ana<blockquote>x</blockquote></div>'), []);
+    assert.deepEqual(nodesOf('<div class="gmail_quote"><blockquote>Lunch?</blockquote></div>'), []);
+    // An attribution with nothing of the sender's above it is the whole message.
+    assert.deepEqual(nodesOf('<div>On 5 Jan 2026, at 10:00, Ana &lt;a@x.z&gt; wrote:</div><blockquote>Lunch?</blockquote>'), []);
+  });
+
+  // Synthetic Outlook replies: the header block is an unclassed div, the old body its siblings.
+  const OUTLOOK_WEB = '<div>Friday works for me.</div><div id="appendonsend"></div>'
+    + '<hr style="display:inline-block;width:98%" tabindex="-1">'
+    + '<div id="divRplyFwdMsg" dir="ltr"><font face="Calibri"><b>From:</b> Ana &lt;ana@example.test&gt;<br>'
+    + '<b>Sent:</b> Monday, January 5, 2026 10:00 AM<br><b>To:</b> Bo &lt;bo@example.test&gt;<br>'
+    + '<b>Subject:</b> Re: Ship date</font><div>&nbsp;</div></div>'
+    + '<div>Can we ship Friday?</div><div>Ana</div>';
+  const OUTLOOK_DESKTOP = '<div class="WordSection1"><p class="MsoNormal">Danke, passt.</p><p class="MsoNormal">&nbsp;</p>'
+    + '<div><div style="border:none;border-top:solid #E1E1E1 1.0pt"><p class="MsoNormal"><b>Von:</b> Ana &lt;ana@example.test&gt;<br>'
+    + '<b>Gesendet:</b> Montag, 5. Januar 2026 10:00<br><b>Betreff:</b> AW: Termin</p></div></div>'
+    + '<p class="MsoNormal">Passt Freitag?</p></div>';
+
+  it('finds an unwrapped Outlook reply: its rule, header block and the old body after it', () => {
+    assert.deepEqual(nodesOf(OUTLOOK_WEB, 'RE: Ship date'),
+      ['', 'From: Ana <ana@example.test>Sent: Monday, January 5, 2026 10:00 AMTo: Bo <bo@example.test>Subject: Re: Ship date', 'Can we ship Friday?', 'Ana']);
+    assert.deepEqual(nodesOf(OUTLOOK_DESKTOP, 'AW: Termin').slice(1), ['Passt Freitag?']);
+    assert.match(nodesOf(OUTLOOK_DESKTOP, 'AW: Termin')[0], /^Von: Ana/);
+    // No envelope subject: the run's own reply prefix has to do.
+    assert.equal(nodesOf(OUTLOOK_WEB).length, 4);
+    // The AI cut drops the same history through the shared text pass (baseline regression test below).
+  });
+
+  it('leaves an Outlook forward, another mail\'s header, a mid-message header and a header-only body', () => {
+    assert.deepEqual(nodesOf(OUTLOOK_WEB, 'FW: Ship date'), [], 'a forward prefix on the envelope');
+    assert.deepEqual(nodesOf(OUTLOOK_WEB.replace('Re: Ship date', 'Invoice 42'), 'Invoice 42'), [], 'a header run of another mail is content');
+    assert.deepEqual(nodesOf(OUTLOOK_WEB, 'RE: Lunch'), [], 'a header run of another thread is content');
+    assert.deepEqual(nodesOf(`<div>FYI</div><div>---------- Forwarded message ---------</div>${OUTLOOK_WEB}`, 'RE: Ship date'), []);
+    assert.deepEqual(nodesOf(`<div>${OUTLOOK_WEB}</div><p>My answer is below the quote.</p>`, 'RE: Ship date'), [], 'own text after it');
+    assert.deepEqual(nodesOf(OUTLOOK_WEB.replace('<div>Friday works for me.</div>', ''), 'RE: Ship date'), [], 'nothing of the sender\'s above');
+  });
+
+  it('folds a wrapper inside an Outlook reply once, with the reply', () => {
+    const nested = OUTLOOK_WEB.replace('<div>Ana</div>', '<div class="gmail_quote"><blockquote type="cite">Older turn</blockquote></div>');
+    const nodes = nodesOf(nested, 'RE: Ship date');
+    assert.equal(nodes.length, 4);
+    assert.equal(nodes.at(-1), 'Older turn');
+  });
+
+  // #781's reversible reader fold added three detections to the shared detector; without the gate
+  // they also fed the AI cut, changing the model's input from origin/main (26e296f3). The gate keeps
+  // extended reader-only, so AI input stays the baseline: a supported format the baseline text pass
+  // (stripQuotedHistory, unchanged here) already cut stays cut, identical to baseline; a shape only
+  // the extension caught — the cite-stripped attributed blockquote — stays in the input as it was.
+  it('keeps AI input at the origin/main baseline while the reader fold (extended) still folds', () => {
+    // The unwrapped Outlook reply is cut by the shared text pass, so gating outlookHistoryNodes to
+    // the reader leaves AI output byte-for-byte what origin/main produced for it.
+    assert.equal(aiMessageText({ html: OUTLOOK_WEB }, { subject: 'RE: Ship date' }), 'Friday works for me.\n');
+    // The cite-stripped attributed blockquote is the shape only the extension caught; origin/main
+    // never cut it for AI, so the gate must leave its attribution and quote in the model's input.
+    const apple = '<div>Yes.</div><div>On 5 Jan 2026, at 10:00, Ana &lt;a@x.z&gt; wrote:</div><br><blockquote><div>Lunch?</div></blockquote>';
+    assert.match(aiMessageText({ html: apple }), /On 5 Jan 2026[\s\S]*Lunch\?/);
+    // The reader fold still folds that same blockquote (extended), losing nothing it leaves the model.
+    assert.equal(nodesOf(apple).length, 2);
+  });
+});
+
+describe('quotedHistoryStart and splitQuotedHistory', () => {
+  const REPLY = 'Sure, noon works\n\nOn Mon, Jan 5, 2026 at 10:00 Ana <a@x.z> wrote:\n> Lunch?\n>\n> > Hungry\n';
+
+  it('split where the history starts, and nothing is lost', () => {
+    assert.equal(quotedHistoryStart(REPLY), 2);
+    const parts = splitQuotedHistory(REPLY, { subject: 'Re: Lunch' });
+    assert.equal(parts.own, 'Sure, noon works\n');
+    assert.match(parts.quoted, /^On Mon, Jan 5, 2026[\s\S]*> > Hungry\n$/);
+    assert.equal(`${parts.own}\n${parts.quoted}`, REPLY);
+  });
+
+  it('split an Outlook reply at its header run, in the sender\'s language', () => {
+    const outlook = 'Danke!\n\nVon: Ana <a@x.z>\nGesendet: Montag, 5. Januar 2026 10:00\nBetreff: AW: Mittag\n\nMittag?';
+    assert.match(splitQuotedHistory(outlook, { subject: 'AW: Mittag' }).quoted, /^Von: Ana/);
+  });
+
+  it('split trailing bare "> " lines too: the fold hides them, never drops them', () => {
+    const text = 'Agreed, see below.\n\n> Can we ship Friday?\n> > Only if QA signs off\n';
+    const parts = splitQuotedHistory(text, { subject: 'Re: Ship date' });
+    assert.equal(parts.own, 'Agreed, see below.\n');
+    assert.equal(parts.quoted, '> Can we ship Friday?\n> > Only if QA signs off\n');
+    assert.equal(`${parts.own}\n${parts.quoted}`, text);
+    // The AI cut and the reader agree on where the history starts.
+    assert.equal(stripQuotedHistory('Focus on what the author wrote:\n> Simplicity is key'), 'Focus on what the author wrote:');
+    assert.equal(splitQuotedHistory('Focus on what the author wrote:\n> Simplicity is key'), null);
+    assert.equal(splitQuotedHistory('Focus on what the author wrote:\n> Simplicity is key\n>'), null);
+  });
+
+  it('leave a mid-message "> " quote, localized forwards and a body that is only the quote in view', () => {
+    assert.equal(splitQuotedHistory('Answer.\n> quoted\nMore answer.\n> second\nAnd more.'), null);
+    assert.equal(splitQuotedHistory('FYI\n\n-------- Пересланное сообщение --------\nОт: Ana\n> old'), null);
+    assert.equal(splitQuotedHistory(REPLY, { subject: 'Fwd: Lunch' }), null);
+    assert.equal(splitQuotedHistory('On Mon, Jan 5, 2026 at 10:00 Ana <a@x.z> wrote:\n> Lunch?'), null);
+    assert.equal(splitQuotedHistory('Answer.\n> quoted\nMore answer.'), null);
+    assert.equal(splitQuotedHistory(''), null);
   });
 });

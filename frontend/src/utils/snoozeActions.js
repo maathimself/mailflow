@@ -6,7 +6,8 @@ import { formatDateTime } from './formatDate.js';
 
 // Where snoozed mail waits (the backend's SNOOZED_FOLDER). On a server with an INBOX. namespace
 // prefix that is INBOX.Snoozed, which the Snoozed view gives each row as its snooze's folder.
-export const SNOOZED_FOLDER = 'Snoozed';
+import { SNOOZED_FOLDER } from './snoozeFolder.js';
+export { SNOOZED_FOLDER } from './snoozeFolder.js';
 export const isSnoozed = (message) => message?.folder === SNOOZED_FOLDER
   || (message?.snoozed_folder != null && message.folder === message.snoozed_folder);
 

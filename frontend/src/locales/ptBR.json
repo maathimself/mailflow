@@ -288,6 +288,12 @@
     "smtpAuthDisabled": "A Microsoft desativou o envio por apps de e-mail (SMTP) nesta conta. Você ainda pode enviar pelo Outlook na web. Em uma conta corporativa ou de estudante, o administrador pode reativá-lo."
   },
   "message": {
+    "olderMessages_one": "{{count}} mensagem mais antiga",
+    "olderMessages_other": "{{count}} mensagens mais antigas",
+    "expandAll": "Expandir tudo",
+    "collapseAll": "Recolher tudo",
+    "showTrimmed": "Mostrar conteúdo cortado",
+    "hideTrimmed": "Ocultar conteúdo cortado",
     "find": {
       "title": "Pesquisar",
       "close": "Fechar pesquisa",
@@ -432,6 +438,11 @@
     }
   },
   "messageList": {
+    "inboxType": "Tipo de caixa de entrada",
+    "inboxDefault": "Padrão",
+    "unreadFirst": "Não lidas primeiro",
+    "sectionUnread": "Não lidas",
+    "sectionEverythingElse": "Todo o resto",
     "replyDraftChanged": "O rascunho de resposta mudou. Tente abri-lo novamente.",
     "replyDraftKeepCurrent": "Salve a mensagem atual e resolva seus anexos antes de abrir este rascunho.",
     "replyDraftUnavailable": "Este rascunho de resposta não está mais disponível.",
@@ -560,6 +571,10 @@
     "changeLayout": "Alterar layout",
     "layout": "Layout",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Caixa de entrada e leitura em largura total no estilo do Gmail"
+      },
       "focused": {
         "label": "Focado",
         "description": "Painel de lista mínimo, área de leitura máxima"
@@ -672,7 +687,24 @@
     "scheduledAttention": "Precisam de atenção: {{n}}",
     "favorites": "Favoritos",
     "reorderFolder": "Arraste para reordenar a pasta",
-    "draftsTotal": "Rascunhos: {{n}}"
+    "draftsTotal": "Rascunhos: {{n}}",
+    "gmail": {
+      "folders": "Pastas de e-mail",
+      "starred": "Com estrela",
+      "categories": "Categorias",
+      "more": "Mais",
+      "less": "Menos",
+      "labels": "Marcadores",
+      "createLabel": "Criar marcador",
+      "createLabelIn": "Criar o marcador em",
+      "labelName": "Nome do marcador",
+      "labelOptions": "Opções de {{name}}",
+      "expandLabel": "Expandir {{name}}",
+      "collapseLabel": "Recolher {{name}}",
+      "account": "Conta",
+      "allAccounts": "Todas as contas",
+      "draftsTitle": "Rascunhos salvos"
+    }
   },
   "scheduled": {
     "refresh": "Atualizar",
@@ -1257,7 +1289,7 @@
       "antispamEnabledDesc": "As mensagens recebidas são classificadas automaticamente; spam com alta confiança é movido para a pasta Lixo eletrônico.",
       "trustedAuthservLabel": "ID confiável de Authentication-Results",
       "trustedAuthservPlaceholder": "mx.exemplo.com",
-      "trustedAuthservDesc": "Apenas cabeçalhos Authentication-Results escritos por este ID são confiáveis. Deixe vazio para ignorar todos — um cabeçalho não confiável pode alegar qualquer resultado, inclusive aprovação.",
+      "trustedAuthservDesc": "Apenas cabeçalhos Authentication-Results escritos por este ID são confiáveis. Deixe vazio para ignorar todos — um cabeçalho não confiável pode alegar qualquer resultado, inclusive aprovação. Configure-o somente se esse servidor remover ou substituir cabeçalhos Authentication-Results já presentes nos e-mails recebidos. Os logotipos de remetentes (BIMI) refletem o resultado DMARC desse servidor para o domínio do remetente e o logotipo publicado por esse domínio; certificados de marca não são verificados.",
       "trustedAuthservDetected": "Visto nos seus e-mails recentes (clique para usar):",
       "trustedAuthservDetectedNone": "Sem dados ainda — as mensagens são inspecionadas assim que o antispam for ativado para esta conta.",
       "trustedAuthservWarn": "Confie apenas em um ID que você reconheça como o servidor de recebimento do seu provedor de e-mail.",
@@ -1340,7 +1372,7 @@
       "autosaveDraftsDesc": "Salva a mensagem em Rascunhos durante a escrita, a cada pausa e ao mudar para outra coisa. Desativado, uma mensagem só é salva com “Salvar rascunho” ou ao começar outra mensagem. Um navegador pergunta antes de fechar uma página com texto não salvo, mas em um celular ou no app MailFlow uma mensagem não salva pode ser perdida.",
       "title": "Lista de mensagens",
       "senderFavicons": "Favicons dos remetentes",
-      "senderFaviconsDesc": "Mostrar ícones de sites para remetentes sem foto de contato. Apenas o domínio do remetente, nunca o endereço de e-mail completo, é enviado ao Twenty Icons.",
+      "senderFaviconsDesc": "Mostrar ícones de sites para remetentes sem foto de contato. Apenas o domínio do remetente, nunca o endereço de e-mail completo, é enviado ao Twenty Icons. Para e-mails cujo domínio do remetente passa no DMARC, o servidor do MailFlow também consulta em segundo plano o registro BIMI do domínio e baixa o logotipo da URL que ele publica.",
       "senderFaviconsSaveError": "Não foi possível salvar a configuração de favicons dos remetentes.",
       "scrollingMode": "Modo de rolagem",
       "infiniteScroll": "Rolagem infinita",

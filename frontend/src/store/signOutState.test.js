@@ -51,7 +51,7 @@ test('the next user is not shown the compose that was left open', () => {
 test('nor the mailbox that was on screen', () => {
   const mailbox = {
     accounts: [{ id: 'acct-a', enabled: true }], accountsReady: true,
-    folders: { 'acct-a': [{ path: 'HR' }] },
+    folders: { 'acct-a': [{ path: 'HR' }] }, folderLoadErrors: { 'acct-a': 'synthetic failure' },
     messages: [{ id: 'm1', account_id: 'acct-a', subject: 'Salary review' }], selectedMessageId: 'm1',
     searchQuery: 'salary', searchResults: [{ id: 'm1', account_id: 'acct-a', subject: 'Salary review' }],
     threadMessages: { t1: [{ id: 'm1', subject: 'Salary review' }] }, expandedThreadId: 't1',
@@ -125,7 +125,9 @@ test('updating the signed-in user keeps their compose and mailbox', () => {
 
 test('unlocking reopens the message that was open at the lock, after a reload too', () => {
   s().setSelectedMessage('m1');
+  s().setFolderLoadError('acct-a', 'synthetic failure');
   s().setLocked(true);
+  assert.deepEqual(s().folderLoadErrors, {});
   s().setLocked(false);
   assert.equal(s().selectedMessageId, 'm1');
   // Locked again, then reloaded: /me finds the session alive and locked, so App.jsx signs the

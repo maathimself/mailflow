@@ -288,6 +288,12 @@
     "smtpAuthDisabled": "Microsoft has turned off sending from mail apps (SMTP) for this account. You can still send from Outlook on the web. For a work or school account, your admin can turn it back on."
   },
   "message": {
+    "olderMessages_one": "{{count}} older message",
+    "olderMessages_other": "{{count}} older messages",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
+    "showTrimmed": "Show trimmed content",
+    "hideTrimmed": "Hide trimmed content",
     "find": {
       "title": "Search",
       "close": "Close search",
@@ -432,6 +438,11 @@
     }
   },
   "messageList": {
+    "inboxType": "Inbox type",
+    "inboxDefault": "Default",
+    "unreadFirst": "Unread first",
+    "sectionUnread": "Unread",
+    "sectionEverythingElse": "Everything else",
     "replyDraftChanged": "The reply draft changed. Try opening it again.",
     "replyDraftKeepCurrent": "Save the current message and resolve its attachments before opening this draft.",
     "replyDraftUnavailable": "This reply draft is no longer available.",
@@ -560,6 +571,10 @@
     "changeLayout": "Change layout",
     "layout": "Layout",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Gmail-inspired full-width inbox and reading view"
+      },
       "focused": {
         "label": "Focused",
         "description": "Minimal list panel, maximum reading area"
@@ -672,7 +687,24 @@
     "scheduledAttention": "Need attention: {{n}}",
     "favorites": "Favorites",
     "reorderFolder": "Drag to reorder folder",
-    "draftsTotal": "Drafts: {{n}}"
+    "draftsTotal": "Drafts: {{n}}",
+    "gmail": {
+      "folders": "Mail folders",
+      "starred": "Starred",
+      "categories": "Categories",
+      "more": "More",
+      "less": "Less",
+      "labels": "Labels",
+      "createLabel": "Create new label",
+      "createLabelIn": "Create the label in",
+      "labelName": "Label name",
+      "labelOptions": "Options for {{name}}",
+      "expandLabel": "Expand {{name}}",
+      "collapseLabel": "Collapse {{name}}",
+      "account": "Account",
+      "allAccounts": "All accounts",
+      "draftsTitle": "Drafts saved"
+    }
   },
   "scheduled": {
     "refresh": "Refresh",
@@ -1257,7 +1289,7 @@
       "antispamEnabledDesc": "Incoming messages are classified automatically; high-confidence spam is moved to the Junk folder.",
       "trustedAuthservLabel": "Trusted Authentication-Results ID",
       "trustedAuthservPlaceholder": "mx.example.com",
-      "trustedAuthservDesc": "Only Authentication-Results headers written by this ID are trusted. Leave empty to ignore them all — an untrusted header can claim any result, including a pass.",
+      "trustedAuthservDesc": "Only Authentication-Results headers written by this ID are trusted. Leave empty to ignore them all — an untrusted header can claim any result, including a pass. Set it only if that server removes or replaces Authentication-Results headers already present on incoming mail. Sender logos (BIMI) reflect this server's DMARC result for the sender domain and the logo that domain publishes; mark certificates are not verified.",
       "trustedAuthservDetected": "Seen on your recent mail (click to use):",
       "trustedAuthservDetectedNone": "No data yet — messages are inspected once antispam is enabled for this account.",
       "trustedAuthservWarn": "Only trust an ID you recognize as your mail provider's receiving server.",
@@ -1340,7 +1372,7 @@
       "autosaveDraftsDesc": "Save the message to Drafts while writing, at each pause and when switching away. When off, a message is saved only with \"Save draft\" or when another message is started. A browser asks before closing a page with unsaved text, but on a phone or in the MailFlow app, an unsaved message can be lost.",
       "title": "Message List",
       "senderFavicons": "Sender favicons",
-      "senderFaviconsDesc": "Show website icons for senders without a contact photo. Only the sender's domain, never their full email address, is sent to Twenty Icons.",
+      "senderFaviconsDesc": "Show website icons for senders without a contact photo. Only the sender's domain, never their full email address, is sent to Twenty Icons. For mail whose sender domain passes DMARC, the MailFlow server also looks up the domain's BIMI record in the background and fetches the logo from the URL it publishes.",
       "senderFaviconsSaveError": "Could not save the sender favicon setting.",
       "scrollingMode": "Scrolling mode",
       "infiniteScroll": "Infinite scroll",

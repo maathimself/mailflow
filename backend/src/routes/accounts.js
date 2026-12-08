@@ -1,3 +1,4 @@
+import { TRASH_FOLDER_SQL, DRAFTS_FOLDER_SQL, SPAM_FOLDER_SQL } from '../utils/mailUtils.js';
 import { publicFolderCounts } from '../services/folderStatus.js';
 import { Router } from 'express';
 import { query } from '../services/db.js';
@@ -542,7 +543,11 @@ router.get('/:id/folders', async (req, res) => {
   if (!(await findOwnedAccount(req.session.userId, id, { columns: 'id' }))) return res.status(404).json({ error: 'Account not found' });
 
   const result = await query(
-    'SELECT * FROM folders WHERE account_id = $1 ORDER BY path',
+    `SELECT *, COALESCE(${TRASH_FOLDER_SQL}, false) AS trash_rule,
+            COALESCE(${DRAFTS_FOLDER_SQL}, false) AS drafts_rule,
+            COALESCE(${SPAM_FOLDER_SQL}, false) AS spam_rule,
+            COALESCE(lower(name) LIKE '%archive%', false) AS archive_rule
+     FROM folders WHERE account_id = $1 ORDER BY path`,
     [id]
   );
   // Freshness depends on how long this account's rotation takes, so every row needs the count.

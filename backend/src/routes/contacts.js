@@ -187,6 +187,8 @@ router.get('/gravatar', async (req, res) => {
     return res.send(cached.buf);
   }
 
+  if (req.query.cacheOnly === '1') return res.status(404).end();
+
   try {
     // Host is fixed (only the hex hash varies) so there is no SSRF surface; safeFetch still
     // pins to the resolved public IP and blocks private ranges. d=404 → Gravatar returns 404

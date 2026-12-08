@@ -210,8 +210,8 @@ describe('references chain', () => {
 describe('rowOwnMessage', () => {
   it('gives a conversation row its own message\'s sender and subject', () => {
     const row = { id: 'm2', thread_id: 't', message_count: 2, subject: 'Question', from_name: 'Oldest', from_email: 'old@example.com',
-      reply_subject: 'Re: Question', reply_from_name: 'Latest', reply_from_email: 'latest@example.com' };
-    assert.deepEqual(compose.rowOwnMessage(row), { ...row, subject: 'Re: Question', from_name: 'Latest', from_email: 'latest@example.com' });
+      reply_subject: 'Re: Question', reply_from_name: 'Latest', reply_from_email: 'latest@example.com', has_contact_photo: false, reply_has_contact_photo: true };
+    assert.deepEqual(compose.rowOwnMessage(row), { ...row, subject: 'Re: Question', from_name: 'Latest', from_email: 'latest@example.com', has_contact_photo: true });
   });
 
   it('leaves a plain message, or a row from before reply_subject, as it is', () => {

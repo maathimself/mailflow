@@ -288,6 +288,12 @@
     "smtpAuthDisabled": "Microsoft가 이 계정에서 메일 앱(SMTP)으로 보내기를 껐습니다. 웹용 Outlook에서는 계속 보낼 수 있습니다. 회사 또는 학교 계정이라면 관리자가 다시 켤 수 있습니다."
   },
   "message": {
+    "olderMessages_one": "이전 메일 {{count}}개",
+    "olderMessages_other": "이전 메일 {{count}}개",
+    "expandAll": "모두 펼치기",
+    "collapseAll": "모두 접기",
+    "showTrimmed": "잘린 콘텐츠 표시",
+    "hideTrimmed": "잘린 콘텐츠 숨기기",
     "printConversation": "대화 인쇄",
     "conversationActions": "대화 작업",
     "preparingPrint": "인쇄 준비 중…",
@@ -432,6 +438,11 @@
     }
   },
   "messageList": {
+    "inboxType": "받은편지함 유형",
+    "inboxDefault": "기본값",
+    "unreadFirst": "읽지 않은 메일 먼저",
+    "sectionUnread": "읽지 않음",
+    "sectionEverythingElse": "나머지",
     "replyDraftChanged": "답장 초안이 변경되었습니다. 다시 열어 보세요.",
     "replyDraftKeepCurrent": "이 초안을 열기 전에 현재 메시지를 저장하고 첨부 파일을 확인하세요.",
     "replyDraftUnavailable": "이 답장 초안은 더 이상 사용할 수 없습니다.",
@@ -557,6 +568,10 @@
     "composeAriaLabel": "새 메시지 작성",
     "noAccounts": "아직 계정이 없습니다",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Gmail 스타일의 전체 너비 받은편지함 및 읽기 화면"
+      },
       "compact": {
         "label": "좁게",
         "description": "행 간격을 좁혀 한 화면에 더 많은 메일을 표시합니다"
@@ -672,7 +687,24 @@
     "scheduledAttention": "확인 필요: {{n}}",
     "favorites": "즐겨찾기",
     "reorderFolder": "끌어서 폴더 순서 변경",
-    "draftsTotal": "임시보관함: {{n}}"
+    "draftsTotal": "임시보관함: {{n}}",
+    "gmail": {
+      "folders": "메일 폴더",
+      "starred": "별표편지함",
+      "categories": "카테고리",
+      "more": "더보기",
+      "less": "간략히",
+      "labels": "라벨",
+      "createLabel": "새 라벨 만들기",
+      "createLabelIn": "라벨을 만들 계정",
+      "labelName": "라벨 이름",
+      "labelOptions": "{{name}} 옵션",
+      "expandLabel": "{{name}} 펼치기",
+      "collapseLabel": "{{name}} 접기",
+      "account": "계정",
+      "allAccounts": "모든 계정",
+      "draftsTitle": "저장된 임시보관함"
+    }
   },
   "scheduled": {
     "refresh": "새로 고침",
@@ -1253,7 +1285,7 @@
       "antispamSection": "스팸방지",
       "unifiedInboxEnabledDesc": "모든 받은편지함, 통합 검색, 카테고리 개수에 이 계정의 메시지를 표시합니다.",
       "trustedAuthservDetectedNone": "아직 데이터가 없습니다. 이 계정에 스팸 방지가 활성화되면 메시지가 검사됩니다.",
-      "trustedAuthservDesc": "이 ID로 작성된 인증-결과 헤더만 신뢰할 수 있습니다. 모두 무시하려면 비워 두십시오. 신뢰할 수 없는 헤더는 패스를 포함한 모든 결과를 요구할 수 있습니다.",
+      "trustedAuthservDesc": "이 ID로 작성된 인증-결과 헤더만 신뢰할 수 있습니다. 모두 무시하려면 비워 두십시오. 신뢰할 수 없는 헤더는 패스를 포함한 모든 결과를 요구할 수 있습니다. 해당 서버가 수신 메일에 이미 있는 Authentication-Results 헤더를 제거하거나 교체하는 경우에만 설정하십시오. 발신자 로고(BIMI)는 발신자 도메인에 대한 이 서버의 DMARC 결과와 해당 도메인이 게시한 로고를 반영하며, 마크 인증서는 검증하지 않습니다.",
       "antispamEnabledDesc": "수신 메시지는 자동으로 분류됩니다. 신뢰도가 높은 스팸은 정크 폴더로 이동됩니다.",
       "trustedAuthservLabel": "신뢰할 수 있는 인증-결과 ID",
       "trustedAuthservDetected": "최근 메일에 표시됨(사용하려면 클릭):",
@@ -1338,7 +1370,7 @@
       "autoOpenReplyDrafts": "받은편지함 메시지를 선택할 때 저장된 답장 자동으로 열기",
       "autosaveDrafts": "작성 중인 메일 자동 임시 저장",
       "autosaveDraftsDesc": "메일을 작성하는 동안 잠시 멈출 때마다, 그리고 다른 곳으로 전환할 때 임시보관함에 저장합니다. 끄면 “임시 저장”을 누르거나 다른 메일을 새로 시작할 때만 저장됩니다. 브라우저는 저장되지 않은 텍스트가 있는 페이지를 닫기 전에 확인하지만, 휴대폰이나 MailFlow 앱에서는 저장하지 않은 메일이 사라질 수 있습니다.",
-      "senderFaviconsDesc": "연락처 사진이 없는 발신자의 웹사이트 아이콘을 표시합니다. 전체 이메일 주소가 아닌 발신자의 도메인만 Twenty Icons로 전송됩니다.",
+      "senderFaviconsDesc": "연락처 사진이 없는 발신자의 웹사이트 아이콘을 표시합니다. 전체 이메일 주소가 아닌 발신자의 도메인만 Twenty Icons로 전송됩니다. 발신자 도메인이 DMARC를 통과한 메일의 경우 MailFlow 서버가 백그라운드에서 해당 도메인의 BIMI 레코드도 조회하고, 도메인이 게시한 URL에서 로고를 가져옵니다.",
       "title": "메시지 목록",
       "senderFavicons": "발신자 파비콘",
       "senderFaviconsSaveError": "발신자 파비콘 설정을 저장할 수 없습니다.",

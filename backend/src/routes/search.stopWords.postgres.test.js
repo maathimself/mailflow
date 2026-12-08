@@ -29,7 +29,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('stop-word body search 
         from_email text DEFAULT 'sender@example.test', to_addresses jsonb, cc_addresses jsonb, reply_to jsonb, delivery_addresses jsonb, thread_id text,
         in_reply_to text, thread_references text, date timestamptz DEFAULT now(), snippet text,
         is_read boolean, is_starred boolean, has_attachments boolean, is_deleted boolean DEFAULT false,
-        search_vector tsvector, body_text text, provider_msgid text);
+        search_vector tsvector, body_text text, provider_msgid text, bimi_domain text, bimi_authserv_id text);
       CREATE TEMP TABLE message_search (message_id text PRIMARY KEY, body_text text NOT NULL);
       INSERT INTO email_accounts VALUES
         ('main','owner',true,true,'Primary','owner@example.test',NULL),

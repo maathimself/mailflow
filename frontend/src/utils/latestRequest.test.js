@@ -35,4 +35,14 @@ describe('createLatestRequest', () => {
 
     assert.deepEqual(applied, []);
   });
+  it('does not report a superseded failure as the latest request failure', async () => {
+    let reject;
+    const latest = createLatestRequest();
+    const older = latest.run(() => new Promise((_, fail) => { reject = fail; }), () => {});
+    const newer = latest.run(async () => 'new', () => {});
+    reject(new Error('stale failure'));
+    assert.equal(await older, false);
+    assert.equal(await newer, true);
+  });
+
 });

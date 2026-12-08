@@ -571,6 +571,20 @@ describe('conversation actions', () => {
     assert.equal(starred('m1'), true, 'starred again once the server refused');
   });
 
+  test('a card star change refreshes Starred membership', async () => {
+    let refreshes = 0;
+    const onRefresh = () => { refreshes++; };
+    window.addEventListener('mailflow:refresh', onRefresh);
+    try {
+      await React.act(async () => useStore.setState({ selectedFolder: '\u0000starred' }));
+      await click(button('m1', 'message.star'));
+      assert.equal(refreshes, 1);
+    } finally {
+      window.removeEventListener('mailflow:refresh', onRefresh);
+      await React.act(async () => useStore.setState({ selectedFolder: 'INBOX' }));
+    }
+  });
+
   test('mark unread sends the unread change and the button offers mark read', async () => {
     await click(button('m1', 'contextMenu.markUnread'));
     assert.deepEqual(bulkReads.at(-1), { ids: ['m1'], read: false });
@@ -957,6 +971,95 @@ describe('a conversation another account also received', () => {
   // The titles of the notices on screen; the i18n stub renders each as its key.
   const notices = () => useStore.getState().notifications.map(n => n.title);
 
+  test('aggregate Sent and picked-account Starred keep actions on the row account', async () => {
+    const row = { ...B3, folder: 'Sent Items' };
+    served['<1@x>'] = [...THREAD, row];
+    const layout = useStore.getState().layout;
+    await React.act(async () => useStore.setState({ layout: 'gmail' }));
+    try {
+      for (const [selectedAccountId, folder, unified] of [
+        [null, '\u0000role:sent', 'true'], ['acct-b', '\u0000starred', null],
+      ]) {
+        const options = { selectedAccountId, selected: row, rows: [row], folder };
+        await open(options);
+        assert.deepEqual(cardIds(), ['b3', 'm1', 'm2', 'm3']);
+        const params = new URL(threadFetches().at(-1).url, window.location.href).searchParams;
+        assert.equal(params.get('unified'), unified);
+        if (selectedAccountId === null) {
+          assert.equal(params.get('preferAccount'), row.account_id);
+          assert.equal(params.get('preferFolder'), 'Sent Items');
+        }
+        const reply = [...document.querySelectorAll('.mail-conversation-replies button')].find(el => el.textContent === 'message.reply');
+        assert.equal(Boolean(reply), true);
+        await click(reply);
+        assert.equal(useStore.getState().composeData.accountId, 'acct-b');
+        await React.act(async () => useStore.getState().closeCompose());
+        for (const [title, endpoint] of [['message.archive', /bulk-archive/], ['message.delete', /bulk-delete/]]) {
+          await open(options);
+          await commitWindow(button(title));
+          assert.deepEqual(sentIds(endpoint), ['b3']);
+        }
+      }
+    } finally {
+      delete served['<1@x>'];
+      await React.act(async () => useStore.setState({ layout }));
+    }
+  });
+
+  test('Gmail reader archive waits for the displayed thread scope to match', async () => {
+    await open();
+    let release;
+    held['<1@x>'] = new Promise(resolve => { release = resolve; });
+    try {
+      await React.act(async () => useStore.setState({
+        selectedFolder: '\u0000role:sent',
+        selectedAccountId: null,
+      }));
+      assert.equal(new URL(threadFetches().at(-1).url, window.location.href).searchParams.get('unified'), 'true');
+      const before = useStore.getState().messages;
+      const archive = button('message.archive');
+      assert.ok(archive, 'the previous conversation is still visible');
+      await click(archive);
+      assert.deepEqual(useStore.getState().messages, before);
+      assert.deepEqual(sentIds(/bulk-archive/), []);
+    } finally {
+      delete held['<1@x>'];
+      await React.act(async () => release());
+    }
+  });
+
+  test('expanded unread Gmail cards fetch and mark read only when visible', async () => {
+    const observers = [];
+    globalThis.IntersectionObserver = class {
+      constructor(callback) { this.callback = callback; observers.push(this); }
+      observe(element) { this.element = element; }
+      disconnect() {}
+    };
+    const unread = THREAD.map(m => ({ ...m, is_read: false }));
+    served['<1@x>'] = unread;
+    try {
+      bodyRequests.length = 0;
+      bulkReads.length = 0;
+      await React.act(async () => useStore.setState({ layout: 'gmail' }));
+      await open();
+      assert.equal(openCards().length, 3);
+      assert.deepEqual(bodyRequests, ['m3']);
+      assert.ok(!bulkReads.some(call => call.ids?.includes('m1')));
+      const first = observers.find(observer => observer.element?.dataset.messageId === 'm1');
+      await React.act(async () => { first.callback([{ isIntersecting: true }]); });
+      await wait(30);
+      assert.ok(bodyRequests.includes('m1'));
+      assert.ok(bulkReads.some(call => call.ids?.includes('m1')));
+    } finally {
+      delete globalThis.IntersectionObserver;
+      delete served['<1@x>'];
+      await React.act(async () => useStore.setState({ layout: 'comfortable' }));
+    }
+  });
+
+  // The Gmail footer's Reply / Reply all / Forward, with the last eligible message (not a draft, not
+  // trashed) of the action account, are in ConversationPane.gmail.render.test.js.
+
   // A conversation row stands for its newest message: a reply that arrives gives the row a new id,
   // and the conversation the reader had open used to close under them.
   test('a reply that arrives keeps the conversation open, and comes in closed and unread', async () => {
@@ -1216,10 +1319,7 @@ describe('a conversation another account also received', () => {
     }
   });
 
-  test('a picker opened while the next conversation loads closes when that one lands', async () => {
-    // The previous conversation's cards and buttons stay on screen until the next one arrives. A
-    // picker opened on them kept that conversation's copy for its menu (the folders listed, GTD
-    // classify) while its pick went to the conversation that had landed.
+  test('a picker only opens once the selected conversation has loaded', async () => {
     const NEXT = [
       { ...THREAD[0], id: 'x1', message_id: '<20@x>', thread_id: '<20@x>', subject: 'Other' },
       { ...THREAD[2], id: 'x2', message_id: '<21@x>', thread_id: '<20@x>', subject: 'Re: Other' },
@@ -1229,15 +1329,19 @@ describe('a conversation another account also received', () => {
     await open({ rows: [ROW, OTHER] });
     let land;
     held['<20@x>'] = new Promise(resolve => { land = resolve; });
-    await React.act(async () => { useStore.setState({ selectedMessageId: OTHER.id }); });
-    await wait(20);
-    assert.deepEqual(cardIds(), ['b3', 'm1', 'm2', 'm3'], 'the previous conversation is still on screen');
-    await click(button('contextMenu.snooze.label'));
-    assert.ok(textShown('contextMenu.snooze.threeHours'), 'a picker opens on it');
-    await React.act(async () => { land(); delete held['<20@x>']; });
-    await wait(50);
+    try {
+      await React.act(async () => { useStore.setState({ selectedMessageId: OTHER.id }); });
+      await wait(20);
+      assert.deepEqual(cardIds(), ['b3', 'm1', 'm2', 'm3'], 'the previous conversation is still on screen');
+      await click(button('contextMenu.snooze.label'));
+      assert.equal(textShown('contextMenu.snooze.threeHours'), false);
+    } finally {
+      await React.act(async () => { land(); delete held['<20@x>']; });
+      await wait(50);
+    }
     assert.deepEqual(cardIds(), ['x1', 'x2'], 'the next conversation landed');
-    assert.equal(textShown('contextMenu.snooze.threeHours'), false, 'and the picker opened on the previous one is gone');
+    await click(button('contextMenu.snooze.label'));
+    assert.ok(textShown('contextMenu.snooze.threeHours'));
   });
 
   test('a message opened from a notification in another account\'s view acts on its own account\'s copies', async () => {

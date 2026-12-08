@@ -43,8 +43,8 @@ const INERT_SELECTOR = 'script, style, head, title, noscript, template';
 // Thunderbird), plus Gmail's div.gmail_quote/div.gmail_attr and Yahoo's yahoo_quoted. A
 // blockquote without type=cite is not necessarily quoting mail at all — a message that
 // ends by quoting a contract clause or a saying loses it otherwise (#647 review) — and
-// Outlook's quotes are unclassed plain paragraphs, caught by the text-level pass
-// (stripQuotedHistory) below.
+// Outlook's quotes are unclassed plain paragraphs, found by their header run instead
+// (outlookHistoryNodes, and the text-level pass, stripQuotedHistory, below).
 const QUOTE_WRAPPER_SELECTOR = 'blockquote[type=cite], [class*="gmail_quote"], [class*="gmail_attr"], [class*="yahoo_quoted"]';
 
 // Forward markers: Gmail's "---------- Forwarded message ---------" (in the client's UI
@@ -128,12 +128,49 @@ function isForwardWrapper(node) {
   return node.tagName !== 'BLOCKQUOTE' && !node.querySelector('blockquote');
 }
 
-// Cut a wrapper only where it is trailing quoted history: real text above it (else the
-// wrapper is the whole message — a Gmail forward with no note lives entirely inside
-// div.gmail_quote), no real text after it (a newsletter pull-quote is a mid-document
-// blockquote, an inline answer continues below its quote), and not a forward (#647
-// review). Wrappers nested in wrappers are content of their parent, not their own call.
-function cutTrailingQuoteWrappers(root) {
+// A blockquote whose class or attribute the server's sanitizer dropped (Apple Mail's and
+// Thunderbird's type=cite) still quotes mail when an attribution names who wrote it and when:
+// on the element just above it (Thunderbird's moz-cite-prefix, Apple's "On … wrote:" div), or
+// on its own first line. A blockquote without one stays content (#647 review).
+function attributionLine(node) {
+  if (node?.nodeType !== 1 /* element */) return false;
+  if (node.classList.contains('moz-cite-prefix')) return true;
+  const lines = nodeText(node).split('\n').filter(line => line.trim());
+  return lines.length === 1 && QUOTE_INTRO_RE.test(lines[0]) && looksAttributed(lines[0]);
+}
+
+// The element just before `node`, past blank text and line breaks.
+function previousElement(node) {
+  let prev = node.previousSibling;
+  while (prev && ((prev.nodeType === 3 && !prev.nodeValue.trim()) || prev.nodeType === 8
+    || (prev.nodeType === 1 && prev.tagName === 'BR'))) prev = prev.previousSibling;
+  return prev?.nodeType === 1 ? prev : null;
+}
+
+function isAttributedBlockquote(node) {
+  if (node.tagName !== 'BLOCKQUOTE') return false;
+  if (attributionLine(previousElement(node))) return true;
+  const first = nodeText(node).split('\n').find(line => line.trim());
+  return Boolean(first) && QUOTE_INTRO_RE.test(first) && looksAttributed(first);
+}
+
+// The trailing quoted history of an HTML body, as the nodes that hold it, in document order: a
+// wrapper only where it is trailing — real text above it (else the wrapper is the whole message:
+// a Gmail forward with no note lives entirely inside div.gmail_quote), no real text after it (a
+// newsletter pull-quote is a mid-document blockquote, an inline answer continues below its
+// quote), and not a forward (#647 review) — with the attribution element just above it, when the
+// message has its own text above that too. Wrappers nested in wrappers are content of their
+// parent, not their own call. A forward prefix on the envelope subject says the wrappers are the
+// forwarded mail (Apple Mail forwards inside the same cite blockquote a reply quotes in), so
+// nothing is history. The AI text cuts these nodes; the reader folds them (utils/emailFrameDoc.js).
+//
+// `extended` adds three detections that only the reversible reader fold turns on (#781) and the AI
+// cut leaves off, so AI input stays the #647 baseline: a cite-stripped attributed blockquote
+// (isAttributedBlockquote), the attribution element above a wrapper, and an unwrapped Outlook
+// header run and its siblings (outlookHistoryNodes). Cutting those from AI input would drop text
+// the model used to receive, which the reversible reader fold — losing nothing — can.
+export function trailingQuoteNodes(root, { subject = '', extended = false } = {}) {
+  if (FORWARD_SUBJECT_PREFIX_RE.test(subject)) return [];
   const segments = [];
   let run = null;
   const flush = () => {
@@ -150,7 +187,7 @@ function cutTrailingQuoteWrappers(root) {
       const name = child.tagName.toLowerCase();
       const breaks = name === 'br' || BLOCK_TAGS.has(name);
       if (breaks && !wrapped) (run || (run = [])).push('\n');
-      const quote = !wrapped && child.matches(QUOTE_WRAPPER_SELECTOR);
+      const quote = !wrapped && (child.matches(QUOTE_WRAPPER_SELECTOR) || (extended && isAttributedBlockquote(child)));
       if (quote) { flush(); segments.push({ node: child }); }
       walk(child, wrapped || quote);
       if (breaks && !wrapped) (run || (run = [])).push('\n');
@@ -159,17 +196,102 @@ function cutTrailingQuoteWrappers(root) {
   walk(root, false);
   flush();
 
-  const real = seg => seg.text && seg.text.join('').replace(/\s+/g, ' ').trim();
-  const before = new Array(segments.length).fill(false);
+  const real = seg => (seg.text ? seg.text.join('').replace(/\s+/g, ' ').trim() : '');
+  // How much real text comes before each segment, and whether any comes after it.
+  const before = new Array(segments.length).fill(0);
   const after = new Array(segments.length).fill(false);
-  let seen = false;
-  for (let i = 0; i < segments.length; i++) { before[i] = seen; if (real(segments[i])) seen = true; }
-  seen = false;
-  for (let i = segments.length - 1; i >= 0; i--) { after[i] = seen; if (real(segments[i])) seen = true; }
+  let seen = 0;
+  for (let i = 0; i < segments.length; i++) { before[i] = seen; seen += real(segments[i]).length; }
+  let later = false;
+  for (let i = segments.length - 1; i >= 0; i--) { after[i] = later; if (real(segments[i])) later = true; }
+  // An unwrapped Outlook reply is history to the end, so any wrapper it holds is its content.
+  const outlook = extended ? outlookHistoryNodes(root, subject) : [];
+  const inOutlook = node => outlook.some(held => held === node || held.contains?.(node));
+  const nodes = [];
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i];
-    if (seg.node && before[i] && !after[i] && !isForwardWrapper(seg.node)) seg.node.remove();
+    if (!seg.node || !before[i] || after[i] || isForwardWrapper(seg.node) || inOutlook(seg.node)) continue;
+    // An attribution above it is the quote's: with nothing of the sender's above that, the quote
+    // is the whole message. Reader-only, so the AI cut's #647 baseline leaves the attribution in view.
+    if (extended) {
+      const attribution = previousElement(seg.node);
+      if (attributionLine(attribution)) {
+        if (before[i] <= nodeText(attribution).replace(/\s+/g, ' ').trim().length) continue;
+        nodes.push(attribution);
+      }
+    }
+    nodes.push(seg.node);
   }
+  // In document order, as the fold groups neighbours.
+  return nodes.concat(outlook).sort((a, b) => (a.compareDocumentPosition(b) & 4 /* FOLLOWING */ ? -1 : 1));
+}
+
+// Outlook quotes a reply with no wrapper: a block opening a full header run (From, Sent or Date,
+// Subject; quoteHeaderRunSubject), sometimes under an <hr>, then the old body as plain siblings.
+// That block is trailing history when the run quotes this thread (quotesThread, as the text cut
+// decides), the sender has own text above it, no forward marker or other mail's header run comes
+// first, and nothing real follows the block's parent: the block, its following siblings and the
+// <hr> above it. One pass over the lines, each with the outermost element that opens it (null
+// inside a quote wrapper, which trailingQuoteNodes handles), so hostile input stays linear.
+function outlookHistoryNodes(root, subject) {
+  const lines = [];
+  let line = null;
+  let openers = [];
+  // A boundary on a line with no text yet keeps its openers: they still open the next text.
+  const endLine = () => { if (line) { line = null; openers = []; } };
+  const walk = (node, wrapped) => {
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3 /* text */) {
+        if (!child.nodeValue.trim() && !line) continue;
+        if (!line) {
+          line = { text: '', node: child, opener: wrapped ? null : (openers[0] || child) };
+          lines.push(line);
+        }
+        line.text += child.nodeValue;
+        continue;
+      }
+      if (child.nodeType !== 1 /* element */) continue;
+      const name = child.tagName.toLowerCase();
+      if (name === 'br') { endLine(); continue; }
+      const block = BLOCK_TAGS.has(name);
+      if (block) endLine();
+      if (!line) openers.push(child);
+      walk(child, wrapped || child.matches(QUOTE_WRAPPER_SELECTOR) || isAttributedBlockquote(child));
+      // Exits come in reverse order of entries, so an empty element is the last opener.
+      if (openers.at(-1) === child) openers.pop();
+      if (block) endLine();
+    }
+  };
+  walk(root, false);
+
+  const texts = lines.map(l => l.text);
+  let sawContent = false;
+  for (let i = 0; i < lines.length; i++) {
+    const text = texts[i];
+    if (!text.trim()) continue;
+    if (FORWARD_MARKER_RE.test(text)) return [];
+    if (!QUOTE_HEADER_LINE_RE.test(text)) {
+      if (!/^\s{0,8}>/.test(text) && !(QUOTE_INTRO_RE.test(text) && looksAttributed(text))) sawContent = true;
+      continue;
+    }
+    const runSubject = quoteHeaderRunSubject(texts, i);
+    if (runSubject === null) continue;
+    if (!quotesThread(runSubject, subject)) return [];
+    if (!sawContent) continue;
+    const { opener } = lines[i];
+    const parent = opener?.parentNode;
+    if (!opener || !parent) return [];
+    // Real text after the block's parent: the header sits mid-message, so it stays in view.
+    for (let j = i + 1; j < lines.length; j++) {
+      if (texts[j].trim() && !parent.contains(lines[j].node)) return [];
+    }
+    const nodes = [];
+    const rule = previousElement(opener);
+    if (rule?.tagName === 'HR') nodes.push(rule);
+    for (let node = opener; node; node = node.nextSibling) nodes.push(node);
+    return nodes;
+  }
+  return [];
 }
 
 function htmlToText(html, keepQuotes, subject = '') {
@@ -190,8 +312,8 @@ function htmlToText(html, keepQuotes, subject = '') {
     // blockquote — the same element that carries a reply's quote — and marks it in the
     // client's language, so a Fwd: prefix on the envelope subject decides here too,
     // before any label list can miss (#647 review).
-    if (!keepQuotes && !FORWARD_SUBJECT_PREFIX_RE.test(subject)) {
-      cutTrailingQuoteWrappers(doc.body || doc.documentElement);
+    if (!keepQuotes) {
+      trailingQuoteNodes(doc.body || doc.documentElement, { subject }).forEach(node => node.remove());
     }
     return nodeText(doc.body || doc.documentElement, keepQuotes);
   } catch {
@@ -277,6 +399,15 @@ const FORWARD_SUBJECT_PREFIX_RE = /^\s*(?:fwd|fw|wg|tr|rv|i|vs)\s*:/i;
 const SUBJECT_PREFIXES_RE = /^(?:\s*(?:(?:re|aw|sv|vs|odp|odw|antw|r|ref|ответ|fwd|fw|wg|tr|rv|i)(?:\[\d+\])?\s*[:：]|\[[^\]]{0,60}\]))+/i;
 const baseSubject = s => s.replace(SUBJECT_PREFIXES_RE, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
+// A header block is this thread's history only when this mail is a reply and the block names
+// the same thread; a digest's first message or a contact form can carry a Re: subject of its
+// own without quoting anything (#647 review). Shared by the text cut and the HTML fold.
+function quotesThread(runSubject, subject) {
+  return subject
+    ? REPLY_SUBJECT_VALUE_RE.test(subject) && baseSubject(runSubject) === baseSubject(subject)
+    : REPLY_SUBJECT_VALUE_RE.test(runSubject);
+}
+
 // Cut the message at the line that opens trailing quoted history — the previous turn,
 // which the sender did not write. Four shapes, in order:
 //   1. a forward marker, or a full header run that does not quote this thread (a forward
@@ -289,7 +420,8 @@ const baseSubject = s => s.replace(SUBJECT_PREFIXES_RE, '').replace(/\s+/g, ' ')
 //   4. `>`-quoted lines running to the end.
 // A cut only lands where the message has real content above it: a body that is nothing
 // but a quote, or that opens with a pasted header block, keeps its text.
-export function stripQuotedHistory(text, { subject = '' } = {}) {
+// Returns the index of the line the cut starts at, or -1 when nothing trails.
+export function quotedHistoryStart(text, { subject = '' } = {}) {
   const lines = text.split('\n');
   const isQuoteLine = line => /^\s{0,8}>/.test(line)
     || (QUOTE_INTRO_RE.test(line) && looksAttributed(line));
@@ -311,25 +443,38 @@ export function stripQuotedHistory(text, { subject = '' } = {}) {
     const line = lines[i];
     if (!line.trim()) continue;
     if (isQuoteLine(line)) {
-      if (sawContent && i > lastOwn) return lines.slice(0, i).join('\n');
+      if (sawContent && i > lastOwn) return i;
     } else if (FORWARD_MARKER_RE.test(line)) {
-      return text;
+      return -1;
     } else if (QUOTE_HEADER_LINE_RE.test(line)) {
       const runSubject = quoteHeaderRunSubject(lines, i);
       if (runSubject === null) continue;
-      // A header block is this thread's history only when this mail is a reply and the
-      // block names the same thread; a digest's first message or a contact form can
-      // carry a Re: subject of its own without quoting anything (#647 review).
-      const quotesThread = subject
-        ? REPLY_SUBJECT_VALUE_RE.test(subject) && baseSubject(runSubject) === baseSubject(subject)
-        : REPLY_SUBJECT_VALUE_RE.test(runSubject);
-      if (envelopeForward || !quotesThread) return text;
-      if (sawContent) return lines.slice(0, i).join('\n');
+      if (envelopeForward || !quotesThread(runSubject, subject)) return -1;
+      if (sawContent) return i;
     } else {
       sawContent = true;
     }
   }
-  return text;
+  return -1;
+}
+
+export function stripQuotedHistory(text, { subject = '' } = {}) {
+  const start = quotedHistoryStart(text, { subject });
+  return start < 0 ? text : text.split('\n').slice(0, start).join('\n');
+}
+
+// A plain-text body split where its trailing quoted history starts, for the reader to fold
+// (`${own}\n${quoted}` is the text as given), or null: an attribution naming a time or address, a
+// header run quoting this thread, or a trailing block of marked quote lines. Keep a lone
+// unattributed quote, inline answers and forwarded content visible in full.
+export function splitQuotedHistory(text, { subject = '' } = {}) {
+  if (typeof text !== 'string' || !text || FORWARD_SUBJECT_PREFIX_RE.test(subject)) return null;
+  const start = quotedHistoryStart(text, { subject });
+  if (start < 0) return null;
+  const lines = text.split('\n');
+  const quoted = lines.slice(start);
+  if (/^\s{0,8}>/.test(quoted[0]) && quoted.filter(line => /^\s{0,8}>[>\t ]*[^>\s]/.test(line)).length < 2) return null;
+  return { own: lines.slice(0, start).join('\n'), quoted: quoted.join('\n') };
 }
 
 // Junk that carries nothing the model needs (mirrors the backend snippet cleanup in

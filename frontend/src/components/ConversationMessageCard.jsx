@@ -12,12 +12,16 @@ import { buildPrintDocument, openPrintWindow, printInWindow } from '../utils/pri
 import { openReplyFromMessage, openForwardFromMessage } from '../utils/composeFromMessage.js';
 import { shortcutBus } from '../utils/shortcutBus.js';
 import MessageBodyView from './MessageBodyView.jsx';
+import TrimmedToggle from './TrimmedToggle.jsx';
+import SenderAvatar from './SenderAvatar.jsx';
 import AttachmentStrip from './AttachmentStrip.jsx';
 import { isDarkTheme, canShowDark, showDark } from '../utils/darkScheme.js';
 import AiResultBox from './AiResultBox.jsx';
 import { useAiActions } from '../hooks/useAiActions.js';
 import { BUILTIN_SUMMARIZE } from '../aiActions.js';
-import { formatDateTime } from '../utils/formatDate.js';
+import { formatDateTime, formatMessageDateTime } from '../utils/formatDate.js';
+import { splitQuotedHistory } from '../utils/aiMessageText.js';
+import { STARRED_VIEW } from '../utils/mailboxScope.js';
 import { bodyCache } from '../utils/bodyCache.js';
 import { useMobile } from '../hooks/useMobile.js';
 import MessageHeaderModal from './MessageHeaderModal.jsx';
@@ -38,8 +42,10 @@ import {
 
 // Design from #317 by YunQue0912.
 // `onUpdate(id, patch)` applies a flag change to the conversation's own copy of the message and to
-// the list's, since the pane holds the thread apart from the list.
-export default function ConversationMessageCard({ message, expanded, onToggle, onUpdate, aiEnabled = false, aiReplyEnabled = false, selected = false }) {
+// the list's, since the pane holds the thread apart from the list. `gmail` (the Gmail layout) puts the
+// sender's avatar at the card's left, folds the body's trailing quoted history behind a toggle and
+// dates the card as the reader's header does.
+export default function ConversationMessageCard({ message, expanded, onToggle, onUpdate, aiEnabled = false, aiReplyEnabled = false, selected = false, gmail = false }) {
   const { t } = useTranslation();
   const accounts = useStore(s => s.accounts);
   const openCompose = useStore(s => s.openCompose);
@@ -76,6 +82,19 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
   const remoteRequestedRef = useRef(null);
   const unsubscribingRef = useRef(false);
 
+  // Expanded unread cards keep their open state, but only load and mark read when surfaced.
+  const cardRef = useRef(null);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined' || !cardRef.current) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setVisible(true);
+    });
+    observer.observe(cardRef.current);
+    return () => observer.disconnect();
+  }, [message.id]);
+  const surfaced = expanded && (!gmail || visible || selected);
+
   // Latest message, so the mark-read effect does not have to depend on an object
   // identity that changes on every list poll.
   const messageRef = useRef(message);
@@ -92,7 +111,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
   // flag, the unread badge and the category count stay in step, and it honors the
   // user's markReadBehavior/markReadDelay preferences.
   useEffect(() => {
-    if (!expanded || markScheduledRef.current === message.id) return;
+    if (!surfaced || markScheduledRef.current === message.id) return;
     markScheduledRef.current = message.id;
     // The card's copy of the message follows the read, so its read toggle offers the right thing.
     const id = message.id;
@@ -105,7 +124,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
       cancelScheduledMarkRead(timer);
       markScheduledRef.current = null;
     };
-  }, [expanded, message.id]);
+  }, [surfaced, message.id]);
 
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
@@ -120,7 +139,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
   // collapsing and reopening does not cost another round trip. Collapsing mid-flight does
   // not abort it either: the reply is cheap to keep and makes reopening instant.
   useEffect(() => {
-    if (!expanded || fetchedRef.current === message.id) return;
+    if (!surfaced || fetchedRef.current === message.id) return;
     fetchedRef.current = message.id;
     // Seen before, in this view or the reading pane, or loaded ahead: no round trip.
     const cached = bodyCache.get(message.id);
@@ -146,7 +165,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
         fetchedRef.current = null;
       })
       .finally(() => { if (mountedRef.current) setLoading(false); });
-  }, [expanded, message.id]);
+  }, [surfaced, message.id]);
 
   const loadedBody = async () => body;
   const ai = useAiActions(message.id, body, message.subject);
@@ -160,6 +179,8 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
     } catch (err) {
       onUpdate?.(message.id, { is_starred: !starred });
       addNotification({ type: 'error', title: t('common.error', { message: err.message }) });
+    } finally {
+      if (useStore.getState().selectedFolder === STARRED_VIEW) window.dispatchEvent(new CustomEvent('mailflow:refresh'));
     }
   };
 
@@ -313,19 +334,25 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
     onManage: () => { const st = useStore.getState(); st.setAdminTab('ai-actions'); st.setShowAdmin(true); },
   } : null;
 
-  const when = formatDateTime(message.date);
+  const textParts = gmail && body && !body.html ? splitQuotedHistory(body.text, { subject: message.subject }) : null;
+  const when = gmail ? formatMessageDateTime(message.date, { withYear: !isMobile }) : formatDateTime(message.date);
   const who = message.from_name || message.from_email || '';
 
   return (
     <div
       // The pane scrolls to this when the reader picks this message in the list.
+      ref={cardRef}
       data-message-id={message.id}
+      className="mail-conversation-card"
+      data-expanded={expanded}
+      data-selected={selected}
       style={{
         border: `1px solid ${selected ? 'var(--accent)' : 'var(--border)'}`,
         borderRadius: 6, marginBottom: 8, background: 'var(--bg-primary)',
       }}
     >
       <button
+        className="mail-conversation-sender"
         onClick={() => onToggle(message.id)}
         aria-expanded={expanded}
         style={{
@@ -334,17 +361,18 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
           color: 'var(--text-primary)', font: 'inherit',
         }}
       >
-        <span style={{ fontWeight: message.is_read ? 400 : 600, flex: '0 1 auto' }}>{who}</span>
+        {gmail && <SenderAvatar message={message} className="mail-conversation-avatar" />}
+        <span className="mail-conversation-name" style={{ fontWeight: message.is_read ? 400 : 600, flex: '0 1 auto' }}>{who}</span>
         {!expanded && (
           <span style={{ color: 'var(--text-secondary)', fontSize: 13, flex: '1 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {message.snippet || ''}
           </span>
         )}
-        <span style={{ color: 'var(--text-secondary)', fontSize: 12, marginLeft: 'auto', flex: '0 0 auto' }}>{when}</span>
+        <span className="mail-conversation-date" style={{ color: 'var(--text-secondary)', fontSize: 12, marginLeft: 'auto', flex: '0 0 auto' }}>{when}</span>
       </button>
 
       {expanded && (
-        <div style={{ padding: '0 12px 12px' }}>
+        <div className="mail-conversation-content" style={{ padding: '0 12px 12px' }}>
           {/* The reading pane's toolbar, from the same buttons in the same order (#650), less what the
               conversation's own bar does for all of it. Reply and forward are per message, not per
               thread: replying to a conversation means replying to one message in it, and which one
@@ -352,7 +380,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
               it is handed over, not refetched. Keyed by message, as the reading pane's. In a pane
               too narrow for all of them (about 370 px) they wrap to a second line, rather than
               make the whole conversation scroll sideways. */}
-          <div role="group" aria-label={t('shortcuts.groups.messageActions')} style={{
+          <div className="mail-conversation-actions" role="group" aria-label={t('shortcuts.groups.messageActions')} style={{
             display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: isMobile ? 0 : 6, rowGap: 4, margin: '0 -4px 8px',
           }}>
             <ReplySplitButton
@@ -426,7 +454,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
             // the frame edge. Now both views agree, and newsletters and fixed layouts are
             // untouched — they keep whatever padding their own HTML carries, inside the
             // same card the reading pane already gives them.
-            <div className="msg-card" style={{
+            <div className="msg-card mail-reader-body-card" style={{
               padding: '14px 16px 12px',
               // The frame's own background, so the card and the body read as one surface: the
               // sender's dark background where their design sets one, otherwise the theme's.
@@ -442,13 +470,15 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
                 onDarkResult={setDarkResult}
                 messageId={message.id}
                 emailScaleRef={emailScaleRef}
+                foldQuoted={gmail}
+                subject={message.subject}
               />
             </div>
           )}
           {!body?.html && body?.text && (
             // translate="yes" undoes <body>'s translate="no" for the message itself; React writes
             // it as the element's whole text, so a translator has no React text node to break.
-            <div translate="yes" style={{
+            <div translate={textParts ? undefined : 'yes'} style={{
               whiteSpace: 'pre-wrap', wordBreak: 'break-word',
               // Plain text follows a dark theme; switched to its original colors it gets the
               // reading pane's white card (#228). A light theme leaves it as it always was.
@@ -456,7 +486,14 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
                 padding: '14px 16px 12px', background: 'white', color: '#1a1a1a',
                 borderRadius: 4, border: '1px solid var(--border-subtle)',
               } : {}),
-            }}>{body.text}</div>
+            }}>{textParts ? (
+              <>
+                <div translate="yes">{textParts.own.replace(/\s+$/, '')}</div>
+                <TrimmedToggle light={darkToggleShown && !bodyDark}>
+                  <div translate="yes">{textParts.quoted}</div>
+                </TrimmedToggle>
+              </>
+            ) : body.text}</div>
           )}
 
         </div>

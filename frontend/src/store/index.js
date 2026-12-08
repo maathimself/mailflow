@@ -10,6 +10,7 @@ import { aiRuns } from '../utils/aiRunRegistry.js';
 import { applyTheme, applyCustomCss, getInitialTheme } from '../themes.js';
 import { applyFontSet, applyFontSize, effectiveFontSet, isRetroFont, THEME_FONT } from '../fonts.js';
 import { applyLayout, normalizeLayout } from '../layouts.js';
+import { aggregateTargets, isScopeToken, labelTargetsReplaced, parseScopeToken } from '../utils/mailboxScope.js';
 import { DEFAULT_AI_ACTIONS } from '../aiActions.js';
 import {
   removeGtdThreadFromSections,
@@ -31,7 +32,7 @@ import {
 import { removeThreadCacheEntry } from '../utils/threadedArchive.js';
 import i18n, { initialLanguage } from '../i18n.js';
 import { createPrefSaveQueue } from '../utils/prefSaveQueue.js';
-import { compareListOrder, isDefaultListOrder, listOrderFor, listSortKey } from '../utils/listSort.js';
+import { compareListOrder, effectiveListOrder, isDefaultListOrder, listSortKey } from '../utils/listSort.js';
 import { isThreadedList, listRowKey, uniqueListRows } from '../utils/listRows.js';
 
 // Accumulate rapid preference changes and flush at most once per second. The queue itself
@@ -126,7 +127,7 @@ function expirePendingCounts() {
 const removedFromView = new Map();
 const listViewOf = state => JSON.stringify([state.selectedAccountId ?? null, state.selectedFolder ?? null,
   String(state.searchQuery || '').trim(), Boolean(state.searchAllFolders), state.activeGtdTab ?? null, Boolean(state.threadedView),
-  listOrderFor(state.listSort, state.selectedAccountId, state.selectedFolder), state.listFilter ?? null]);
+  effectiveListOrder(state.listSort, state.selectedAccountId, state.selectedFolder, state.layout), state.listFilter ?? null]);
 // The rows the list showed, as it showed them, by id, until they are put back. A conversation
 // acted on as a whole is put back message by message from the pane's copies, which carry no
 // conversation counts and include the reader's own replies; a list of conversations takes back the
@@ -140,7 +141,36 @@ function noteRemoved(state, ids) {
   for (const m of state.messages) if (ids.has(m.id)) removedListedRows.set(m.id, m);
 }
 
+// The Gmail sidebar keeps its own mailbox tokens in selectedFolder (utils/mailboxScope.js). No
+// other layout has a row for one, so outside Gmail navigation goes back to All Inboxes, also
+// when a token was persisted and the layout changed on another device.
+function initialSelectedFolder() {
+  const folder = localStorage.getItem('mailflow_selected_folder') || 'INBOX';
+  const token = parseScopeToken(folder);
+  if (!folder.startsWith('\u0000') || (token && token.kind !== 'label' && normalizeLayout(localStorage.getItem('mailflow_layout')) === 'gmail')) return folder;
+  localStorage.setItem('mailflow_selected_account', '');
+  localStorage.setItem('mailflow_selected_folder', 'INBOX');
+  return 'INBOX';
+}
+
+function soleExcludedAccount(accounts) {
+  const enabled = accounts.filter(account => account?.enabled);
+  return enabled.length === 1 && enabled[0].include_in_unified_inbox === false ? enabled[0].id : null;
+}
+
+function reconcileGmailNavigation(get, layout) {
+  const { accounts, selectedAccountId, selectedFolder, setSelectedAccount } = get();
+  if (layout !== 'gmail') {
+    if (isScopeToken(selectedFolder)) setSelectedAccount(null, 'INBOX');
+  } else if (!selectedAccountId) {
+    const accountId = soleExcludedAccount(accounts);
+    if (accountId) setSelectedAccount(accountId, 'INBOX');
+  }
+}
+
 export const useStore = create((set, get) => ({
+  bimiRevision: 0,
+  bumpBimiRevision: () => set(state => ({ bimiRevision: state.bimiRevision + 1 })),
   // Auth
   user: null,
   setUser: (user) => {
@@ -177,7 +207,7 @@ export const useStore = create((set, get) => ({
       ...(state.user && state.user.id !== user?.id ? {
         messages: [], searchResults: [], searchQuery: '', selectedMessageId: null,
         threadMessages: {}, expandedThreadId: null,
-        accounts: [], accountsReady: false, folders: {},
+        accounts: [], accountsReady: false, folders: {}, folderLoadErrors: {},
         notifications: [], backfillProgress: {},
         gtdSections: null, categoryCounts: {}, categoryTotals: {}, activeGtdTab: null,
         // Reply-draft lookups and handoffs still in flight stop on the user id, so the
@@ -259,7 +289,7 @@ export const useStore = create((set, get) => ({
         isLocked: true,
         messages: [], searchResults: [], searchQuery: '',
         accounts: [], accountsReady: false,
-        folders: {}, selectedMessageId: null,
+        folders: {}, folderLoadErrors: {}, selectedMessageId: null,
         unreadCounts: { total: 0, byAccount: {} },
         snoozedCount: 0,
         ...SCHEDULED_RESET,
@@ -320,16 +350,21 @@ export const useStore = create((set, get) => ({
     // account has been deleted. Without this the client stays pinned to a dead id forever,
     // because localStorage restores it on every load. See utils/accountScope.js.
     const previous = get().selectedAccountId;
-    const selectedAccountId = resolveSelectedAccount(accounts, previous);
+    let selectedAccountId = resolveSelectedAccount(accounts, previous);
+    // The Gmail sidebar offers enabled accounts only: one disabled while selected goes back to
+    // All accounts rather than leaving a scope the switcher cannot show.
+    if (selectedAccountId && get().layout === 'gmail'
+      && accounts.some(a => a?.id === selectedAccountId && !a.enabled)) selectedAccountId = null;
+    if (get().layout === 'gmail' && !selectedAccountId) selectedAccountId = soleExcludedAccount(accounts);
     const reselected = selectedAccountId !== previous;
     if (reselected) {
       // Mirror setSelectedAccount's persistence so the fallback survives a reload.
-      localStorage.setItem('mailflow_selected_account', '');
+      localStorage.setItem('mailflow_selected_account', selectedAccountId || '');
       localStorage.setItem('mailflow_selected_folder', 'INBOX');
     }
     set(state => ({
       accounts, accountsReady: true, selectedAccountId,
-      ...(reselected ? { selectedFolder: 'INBOX' } : {}),
+      ...(reselected ? { selectedFolder: 'INBOX', activeCategory: 'primary' } : {}),
       folders: pruneFolders(state.folders, accounts),
       unreadCounts: displayCountSnapshot(state.serverUnreadCounts, state.pendingCounts, accounts),
     }));
@@ -340,8 +375,8 @@ export const useStore = create((set, get) => ({
   }),
 
   // Navigation
+  selectedFolder: initialSelectedFolder(),
   selectedAccountId: localStorage.getItem('mailflow_selected_account') || null, // '' stored as null
-  selectedFolder: localStorage.getItem('mailflow_selected_folder') || 'INBOX',
   messagesRefreshToken: 0, // incremented on every nav click so the effect always re-fires
   setSelectedAccount: (accountId, folder = 'INBOX') => {
     localStorage.setItem('mailflow_selected_account', accountId ?? '');
@@ -367,6 +402,7 @@ export const useStore = create((set, get) => ({
         expandedThreadId: null,
         threadMessages: {},
         showContacts: false,
+        activeCategory: 'primary',
         ...(navChanged && wasScopedSearch ? { searchQuery: '' } : {}),
       };
     });
@@ -456,7 +492,7 @@ export const useStore = create((set, get) => ({
       : list;
     // Back where the server would list it: the folder's order (#528), newest first for search.
     const sort = arr => [...arr].sort((a, b) => new Date(b.date) - new Date(a.date));
-    const sortList = arr => [...arr].sort(compareListOrder(listOrderFor(state.listSort, state.selectedAccountId, state.selectedFolder)));
+    const sortList = arr => [...arr].sort(compareListOrder(effectiveListOrder(state.listSort, state.selectedAccountId, state.selectedFolder, state.layout)));
     // Deduplicate against both the main list and searchResults by stable identity (Message-ID when
     // present, else id): if the message is already present — including re-added by a network
     // refresh under a regenerated id (matched via Message-ID) — skip it. The local copy carries the
@@ -549,9 +585,25 @@ export const useStore = create((set, get) => ({
   // Folder badges always show observed server values. Row-level read/move optimism
   // remains immediate; aggregate thread estimates must not overwrite these snapshots.
   folders: {},
-  setFolders: (accountId, folders) => set(state => state.isLocked ? {} : ({
-    folders: { ...state.folders, [accountId]: mergeFolderSnapshots(state.folders[accountId], folders) }
-  })),
+  folderLoadErrors: {},
+  setFolderLoadError: (accountId, error) => set(state => {
+    if (state.isLocked) return {};
+    const folderLoadErrors = { ...state.folderLoadErrors };
+    if (error) folderLoadErrors[accountId] = error; else delete folderLoadErrors[accountId];
+    return { folderLoadErrors };
+  }),
+  setFolders: (accountId, folders) => {
+    const state = get();
+    if (state.isLocked) return;
+    const nextFolders = { ...state.folders, [accountId]: mergeFolderSnapshots(state.folders[accountId], folders) };
+    const changedAccount = state.accounts.filter(account => account.id === accountId);
+    if (Array.isArray(state.folders[accountId]) && !state.selectedAccountId && parseScopeToken(state.selectedFolder)?.kind === 'label'
+      && labelTargetsReplaced(aggregateTargets(state.selectedFolder, changedAccount, state.folders),
+        aggregateTargets(state.selectedFolder, changedAccount, nextFolders))) {
+      state.setSelectedAccount(null, 'INBOX');
+    }
+    set({ folders: nextFolders });
+  },
 
   // Where a resync after the app resumes stands (utils/resumeRefresh.js), for the list to say so:
   // 'idle', 'syncing', 'failed' or 'retrying' (#748).
@@ -1084,6 +1136,10 @@ export const useStore = create((set, get) => ({
   // many messages each holds (#597). A caller with only unread counts leaves the totals as they are.
   categoryCounts: {},
   categoryTotals: {},
+  // The Inbox category tab on show. In the store so the Gmail sidebar's Categories can open one;
+  // every navigation goes back to Primary (setSelectedAccount).
+  activeCategory: 'primary',
+  setActiveCategory: (activeCategory) => set({ activeCategory: activeCategory || 'primary' }),
   setCategoryCounts: (counts, totals) => set(totals ? { categoryCounts: counts, categoryTotals: totals } : { categoryCounts: counts }),
   adjustCategoryCount: (category, delta) => set(state => {
     if (!Number.isFinite(delta) || delta === 0) return {};
@@ -1222,6 +1278,7 @@ export const useStore = create((set, get) => ({
     set({ layout: clean });
     applyLayout(clean);
     schedulePrefSave({ layout: clean });
+    reconcileGmailNavigation(get, clean);
   },
 
   // Image privacy
@@ -1355,7 +1412,7 @@ export const useStore = create((set, get) => ({
     const { [key]: _old, ...rest } = get().listSort;
     let next = isDefaultListOrder(order)
       ? rest
-      : { ...rest, [key]: { sort: order.sort, dir: order.dir, starredFirst: Boolean(order.starredFirst) } };
+      : { ...rest, [key]: { sort: order.sort, dir: order.dir, starredFirst: Boolean(order.starredFirst), ...(order.unreadFirst ? { unreadFirst: true } : {}) } };
     // The server refuses more than 500 (and with them every preference saved alongside), so the
     // folders sorted longest ago give way first.
     const keys = Object.keys(next);
@@ -1452,6 +1509,7 @@ export const useStore = create((set, get) => ({
         localStorage.setItem('mailflow_layout', clean);
         set({ layout: clean });
         if (clean !== prevLayout) localStorage.removeItem('mailflow_list_width');
+        reconcileGmailNavigation(get, clean);
         const savedListWidth = clean !== prevLayout
           ? undefined
           : (Number(localStorage.getItem('mailflow_list_width')) || undefined);

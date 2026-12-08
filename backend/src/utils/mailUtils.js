@@ -30,12 +30,12 @@ export async function mappedFolderUsable(accountId, path) {
 // already flags one folder per role, localized names included, so the names only add a second
 // stock-named folder, such as a client-created "Trash" beside iCloud's "Deleted Messages".
 const TOP_LEVEL_FOLDER_SQL = `(path = name OR upper(path) = ('INBOX' || delimiter || upper(name)))`;
-const TRASH_FOLDER_SQL = `(special_use = '\\Trash'
+export const TRASH_FOLDER_SQL = `(special_use = '\\Trash'
   OR (lower(name) IN ('trash', 'deleted', 'deleted items', 'deleted messages') AND ${TOP_LEVEL_FOLDER_SQL}))`;
-const DRAFTS_FOLDER_SQL = `(special_use = '\\Drafts'
+export const DRAFTS_FOLDER_SQL = `(special_use = '\\Drafts'
   OR (lower(name) IN ('drafts', 'draft') AND ${TOP_LEVEL_FOLDER_SQL}))`;
 // Spam has no top-level rule: providers file it under many localized names (see resolveSpamFolder).
-const SPAM_FOLDER_SQL = `(special_use = '\\Junk'
+export const SPAM_FOLDER_SQL = `(special_use = '\\Junk'
   OR lower(name) ~ '(spam|junk|bulk|indesiderata|spamverdacht|courrier ind|posta indesiderata)')`;
 
 // True for a draft, in a query over messages aliased `m`: flagged \Draft, or held in the account's
@@ -63,6 +63,23 @@ export const trashMessageSql = (m = 'm') => `EXISTS (
         WHERE uf.account_id = ${m}.account_id AND uf.path = ea.folder_mappings->>'trash' AND uf.no_select = false
       ), ${TRASH_FOLDER_SQL})
   )`;
+
+// The folder each of `accounts` (a SQL uuid[] expression) has as Trash and as Spam, as (account_id,
+// path) rows, one per account and role: the chosen folder the sidebar shows as that role, not every
+// folder a name rule could match. The account's mapping wins when it names a selectable folder
+// (mappedFolderUsable), then a selectable folder the server flagged, then the name rules above
+// (leaving out Gmail's All Mail), the first path winning a tie as the folder list's order does.
+// Starred hides these, so a label such as "Junk Drawer" keeps its starred mail. Folders are few and
+// the rows are found once per statement, not once per message.
+const roleWinnerSql = (role, rule, flag, accounts) => `(SELECT DISTINCT ON (folders.account_id) folders.account_id, folders.path
+    FROM folders JOIN (SELECT id, folder_mappings->>'${role}' AS mapped FROM email_accounts WHERE id = ANY(${accounts})) mp
+      ON mp.id = folders.account_id
+    WHERE folders.account_id = ANY(${accounts}) AND no_select = false
+      AND (path = mp.mapped OR (${rule} AND lower(special_use) IS DISTINCT FROM '\\all'))
+    ORDER BY folders.account_id, (CASE WHEN path = mp.mapped THEN 0 WHEN special_use = '${flag}' THEN 1 ELSE 2 END), path)`;
+
+export const trashSpamWinnersSql = (accounts) => `${roleWinnerSql('trash', TRASH_FOLDER_SQL, '\\Trash', accounts)}
+  UNION ALL ${roleWinnerSql('spam', SPAM_FOLDER_SQL, '\\Junk', accounts)}`;
 
 // Resolve the canonical trash folder path for an account (used as move destination).
 // folder_mappings.trash (user-configured) takes priority over special_use and name heuristics,

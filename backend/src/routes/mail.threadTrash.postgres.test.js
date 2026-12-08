@@ -34,7 +34,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('thread route in_trash 
         subject text, from_name text, from_email text, to_addresses jsonb, cc_addresses jsonb,
         reply_to jsonb, snippet text, is_read boolean DEFAULT false, is_starred boolean DEFAULT false,
         has_attachments boolean DEFAULT false, category text, list_unsubscribe text,
-        list_unsubscribe_post text, delivery_addresses jsonb, flags jsonb, unsubscribed_at timestamptz)`);
+        list_unsubscribe_post text, delivery_addresses jsonb, flags jsonb, unsubscribed_at timestamptz, bimi_domain text, bimi_authserv_id text)`);
     query.mockImplementation((sql, values) => database.query(sql, values));
     const app = express();
     app.use('/api/mail', mailRoutes);
@@ -124,5 +124,15 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('thread route in_trash 
       const expunged = (await resolveAllTrashPaths(message.account_id, mappings)).has(message.folder);
       expect(message.in_trash, `${labels[message.account_id]} ${message.folder}`).toBe(expunged);
     }
+  });
+
+  it('prefers the aggregate row copy while native threads still prefer INBOX', async () => {
+    const [accountId] = await account('label', [{ path: 'INBOX' }, { path: 'Projects' }]);
+    await database.query("UPDATE messages SET message_id = '<same@x>' WHERE account_id = $1", [accountId]);
+    const get = async params => (await (await fetch(`${base}/api/mail/thread?${new URLSearchParams(params)}`)).json()).messages;
+    const native = await get({ id: '<root@ext>', folder: 'Projects' });
+    expect(native.map(m => m.folder)).toEqual(['INBOX']);
+    const scoped = await get({ id: '<root@ext>', preferAccount: accountId, preferFolder: 'Projects' });
+    expect(scoped.map(m => m.folder)).toEqual(['Projects']);
   });
 });

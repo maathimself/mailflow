@@ -5,6 +5,7 @@
 // direction: 'row' = list beside reading pane; 'column' = list above reading pane
 // listWidth: px width of the message list in row mode (null for column mode)
 // rowPy / rowPx: vertical / horizontal padding inside each message row
+// inlineRows: opt into a single-line desktop message list
 
 export const LAYOUTS = {
   focused: {
@@ -65,6 +66,22 @@ export const LAYOUTS = {
     rowPx: 20,
   },
 
+  // #781: List first's full-width list and in-place reader, with search across the top, a
+  // Gmail-arranged sidebar and single-line rows that keep a checkbox and star.
+  gmail: {
+    labelKey: 'messageList.layouts.gmail.label',
+    label: 'Gmail',
+    descriptionKey: 'messageList.layouts.gmail.description',
+    description: 'Gmail-inspired full-width inbox and reading view',
+    direction: 'row',
+    listWidth: null,
+    listFirst: true,
+    inlineRows: true,
+    rowControls: true,
+    rowPy: 10,
+    rowPx: 16,
+  },
+
   vertical: {
     labelKey: 'messageList.layouts.vertical.label',
     label: 'Vertical Split',
@@ -90,8 +107,10 @@ export function normalizeLayout(layoutKey) {
 // customListWidth: optional px override from drag-to-resize (persisted in localStorage).
 // When provided it is applied instead of the preset listWidth.
 export function applyLayout(layoutKey, customListWidth) {
-  const layout = LAYOUTS[normalizeLayout(layoutKey)];
+  const normalized = normalizeLayout(layoutKey);
+  const layout = LAYOUTS[normalized];
   const root = document.documentElement;
+  root.setAttribute('data-mailflow-layout', normalized);
   root.style.setProperty('--layout-row-py', layout.rowPy + 'px');
   root.style.setProperty('--layout-row-px', layout.rowPx + 'px');
   if (layout.listWidth != null) {

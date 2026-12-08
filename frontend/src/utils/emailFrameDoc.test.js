@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { buildFrameDoc, WIDE_TABLE_ATTR } from './emailFrameDoc.js';
+import { buildFrameDoc, foldQuotedHistory, QUOTED_HISTORY, WIDE_TABLE_ATTR } from './emailFrameDoc.js';
 
 const frame = (html) => {
   const { document } = new JSDOM(buildFrameDoc({ html })).window;
@@ -24,5 +24,92 @@ describe('buildFrameDoc: top-level tables (#757)', () => {
   test('a nested table is never narrowed by the frame', () => {
     const { document, width } = frame(`<table><tr><td><table ${WIDE_TABLE_ATTR}><tr><td>x</td></tr></table></td></tr></table>`);
     assert.notEqual(width(document.querySelectorAll('table')[1]), '100%');
+  });
+});
+
+// The Gmail layout's "•••" (#781): the email's trailing quoted history moved into a <details>.
+describe('foldQuotedHistory', () => {
+  const { document: doc } = new JSDOM('').window;
+  const labels = { show: 'Show trimmed content', hide: 'Hide trimmed content' };
+  const fold = (html, subject = 'Re: Lunch') => foldQuotedHistory(html, { subject, labels, doc });
+  const PROXY = '/api/mail/messages/00000000-0000-4000-8000-000000000000/image?u=';
+  const REPLY = '<div dir="ltr">Sure, noon works<br><img src="cid:sig"></div>'
+    + '<div class="gmail_quote gmail_quote_container"><div dir="ltr" class="gmail_attr">On Mon, Jan 5, 2026 at 10:00 Ana &lt;a@x.z&gt; wrote:<br></div>'
+    + `<blockquote class="gmail_quote" style="margin:0 0 0 .8ex">Lunch?<img src="${PROXY}1"><div class="gmail_quote">On Sun, Jan 4, 2026 Bo wrote:<blockquote>Hungry</blockquote></div></blockquote></div>`;
+  const OUTLOOK = '<div>Noon is good.</div><hr tabindex="-1"><div id="divRplyFwdMsg"><b>From:</b> Ana &lt;ana@example.test&gt;<br>'
+    + '<b>Sent:</b> Monday, January 5, 2026 10:00<br><b>Subject:</b> Re: Lunch</div><div>Lunch?</div><div>Ana Example</div>';
+  // The document the frame shows, with the toggle's own markup taken out again.
+  const unfolded = (html) => {
+    const root = doc.createElement('div');
+    root.innerHTML = html;
+    for (const details of root.querySelectorAll(`details.${QUOTED_HISTORY}`)) {
+      details.querySelector(':scope > summary').remove();
+      details.replaceWith(...details.childNodes);
+    }
+    return root.innerHTML;
+  };
+
+  test('folds the trailing history, every node kept as it was', () => {
+    const out = fold(REPLY);
+    const { document: frame } = new JSDOM(buildFrameDoc({ html: out })).window;
+    const details = frame.querySelector(`#mf-scale-wrapper > details.${QUOTED_HISTORY}`);
+    assert.ok(details);
+    assert.equal(details.open, false);
+    assert.match(details.textContent, /On Mon, Jan 5, 2026[\s\S]*Lunch\?[\s\S]*Hungry/);
+    assert.doesNotMatch(frame.querySelector('#mf-scale-wrapper > div').textContent, /Lunch/);
+    assert.equal(unfolded(out), REPLY, 'opening it shows the email exactly as sent');
+  });
+
+  test('the toggle reads its state aloud and needs no script', () => {
+    const { document: frame } = new JSDOM(buildFrameDoc({ html: fold(REPLY) })).window;
+    const summary = frame.querySelector(`details.${QUOTED_HISTORY} > summary`);
+    assert.equal(summary.querySelector(`.${QUOTED_HISTORY}-show`).title, labels.show);
+    assert.equal(summary.querySelector(`.${QUOTED_HISTORY}-hide`).title, labels.hide);
+    assert.match(summary.textContent, /Show trimmed content/);
+    assert.equal(frame.querySelectorAll('script').length, 0);
+    assert.match(frame.querySelector('meta[http-equiv="Content-Security-Policy"]').content, /script-src 'none'/);
+  });
+
+  // Which histories count as trailing (forwards, localized forwards, a bare quotation, a mid-message
+  // quote, Outlook FW or another mail's header) is trailingQuoteNodes' decision, owned by
+  // aiMessageText.test.js. One case each for what this wrapper hands the finder: the subject and the HTML.
+  test('what the finder leaves alone is left exactly as sent: by its subject, and by its HTML', () => {
+    assert.equal(fold(REPLY, 'Fwd: Lunch'), REPLY);
+    const forwarded = '<p>FYI</p><div class="gmail_quote">---------- Forwarded message ---------<br>From: Ana<br><blockquote>x</blockquote></div>';
+    assert.equal(fold(forwarded, 'Lunch'), forwarded);
+  });
+
+  test('unwrapped Outlook and Apple Mail replies fold multi-node history in one reversible toggle', () => {
+    const out = fold(OUTLOOK, 'RE: Lunch');
+    const root = doc.createElement('div');
+    root.innerHTML = out;
+    const details = root.querySelectorAll(`details.${QUOTED_HISTORY}`);
+    assert.equal(details.length, 1);
+    assert.match(details[0].textContent, /From: Ana[\s\S]*Subject: Re: Lunch[\s\S]*Lunch\?[\s\S]*Ana Example/);
+    assert.ok(details[0].querySelector('hr'), 'the rule above the header goes with it');
+    assert.equal(root.firstElementChild.textContent, 'Noon is good.');
+    assert.equal(unfolded(out), OUTLOOK, 'opening it shows the email exactly as sent');
+    const plain = '<p>Thanks</p><p>From: Ana<br>Sent: Monday<br>Subject: Re: Lunch</p><p>Lunch?</p>';
+    assert.equal(unfolded(fold(plain)), plain);
+    assert.notEqual(fold(plain), plain);
+    const apple = '<div>Yes.</div><div>On 5 Jan 2026, at 10:00, Ana &lt;a@x.z&gt; wrote:</div><br><blockquote><div>Lunch?</div></blockquote>';
+    const appleOut = fold(apple);
+    const appleRoot = doc.createElement('div');
+    appleRoot.innerHTML = appleOut;
+    assert.equal(appleRoot.querySelectorAll('details').length, 1);
+    assert.match(appleRoot.querySelector('details').textContent, /On 5 Jan 2026[\s\S]*Lunch\?/);
+    assert.equal(unfolded(appleOut), apple);
+  });
+
+  test('proxied images stay lazy inside folded history', () => {
+    const html = fold(REPLY.replace('Lunch?', `${`<img src="${PROXY}0">`.repeat(5)}Lunch?`));
+    // Proxied images past the first few still wait for the reader, inside the fold too.
+    assert.match(buildFrameDoc({ html, remoteImagesProxied: true }), /data-mf-src="[^"]*image\?u=1"/);
+  });
+
+  test('without labels or a DOM the HTML is unchanged', () => {
+    assert.equal(foldQuotedHistory(REPLY, { subject: 'Re: Lunch', doc }), REPLY);
+    assert.equal(foldQuotedHistory(REPLY, { subject: 'Re: Lunch', labels, doc: null }), REPLY);
+    assert.equal(foldQuotedHistory('', { labels, doc }), '');
   });
 });

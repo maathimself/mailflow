@@ -420,15 +420,26 @@ export const api = {
   bodyRequestsSettled: () => Promise.allSettled([...messageBodyRequests.values()]),
   // The id rides in the query string, not the path: GitHub's Message-IDs contain slashes, which
   // some reverse proxies reject when encoded in a path (#509).
-  getThread: (threadId, folder, unified = false) => {
+  getThread: (threadId, folder, unified = false, preferredCopy = null) => {
     const qs = new URLSearchParams({ id: threadId });
     if (folder) qs.set('folder', folder);
     if (unified) qs.set('unified', 'true');
+    if (preferredCopy?.accountId && preferredCopy?.folder) {
+      qs.set('preferAccount', preferredCopy.accountId);
+      qs.set('preferFolder', preferredCopy.folder);
+    }
     return request('GET', `/mail/thread?${qs}`);
   },
   // Per message, in the order the user acted (utils/readOrder.js). `since`, from reserveReadIntent,
   // leaves out the messages acted on after it was taken.
-  bulkRead: (ids, read, { since } = {}) => orderedRead(ids, list => request('POST', '/mail/messages/bulk-read', { ids: list, read }), { since }),
+  bulkRead: (ids, read, { since } = {}) => orderedRead(ids, async list => {
+    const result = await request('POST', '/mail/messages/bulk-read', { ids: list, read });
+    // Old servers may omit updated; only a known empty result proves no row changed.
+    if (!Array.isArray(result?.updated) || result.updated.length) {
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('mailflow:read-committed', { detail: result }));
+    }
+    return result;
+  }, { since }),
   bulkStar: (ids, starred) => request('POST', '/mail/messages/bulk-star', { ids, starred }),
   markStarred: (id, starred) => request('PATCH', `/mail/messages/${id}/star`, { starred }),
   markAllRead: (accountId, folder) => request('POST', '/mail/mark-all-read', { accountId, folder }),
