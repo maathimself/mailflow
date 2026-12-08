@@ -170,5 +170,19 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('sessions and kv_store 
       await destroyUserSessions('u1');
       expect(await left()).toEqual(['c', 'pending']);
     });
+
+    // GHSA-38cw-mmrg-jvp3: a sign-in waiting for its second step is stored without a user_id.
+    it("destroyUserSessions also ends the user's sign-ins still waiting for a second step", async () => {
+      const pending = (userId) => ({ cookie: { expires: new Date(Date.now() + 60000).toISOString() }, pendingUserId: userId, pendingSecondFactor: 'enroll' });
+      await call(cb => store.set('full', sess('u1'), cb));
+      await call(cb => store.set('p-u1', pending('u1'), cb));
+      await call(cb => store.set('p-u2', pending('u2'), cb));
+      await call(cb => store.set('anon', sess(undefined), cb));
+      const { rows } = await boundary.pool.query("SELECT user_id FROM sessions WHERE sid = 'p-u1'");
+      expect(rows).toEqual([{ user_id: null }]);
+      await destroyUserSessions('u1');
+      const left = (await boundary.pool.query('SELECT sid FROM sessions ORDER BY sid')).rows.map(r => r.sid);
+      expect(left).toEqual(['anon', 'p-u2']);
+    });
   });
 });
