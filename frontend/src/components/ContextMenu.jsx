@@ -2,6 +2,7 @@ import { Fragment, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { copyToClipboard } from '../utils/clipboard.js';
 import { useStore } from '../store/index.js';
+import { useAccountFolders } from '../hooks/useAccountFolders.js';
 import { api } from '../utils/api.js';
 import { getContextMenuPolicy, resolveContextMenuMessage } from '../utils/contextMenuPolicy.js';
 import { downloadEml } from '../utils/downloadEml.js';
@@ -36,7 +37,9 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
   // Pull the current account so we can render the spam/ham visibility based on
   // folder_mappings.spam + special_use heuristics instead of a fragile name match.
   const account = useStore(s => s.accounts.find(a => a.id === message.account_id));
-  const accountFolders = useStore(s => s.folders[message.account_id] || []);
+  // Loaded when missing: without it an account whose list the sidebar has not loaded shows no
+  // Mark as spam.
+  const accountFolders = useAccountFolders(message.account_id);
   const categorizationEnabled = useStore(s => s.categorizationEnabled);
   const categorizationActive = categorizationEnabled || !!account?.categorization_enabled;
   const menuRef = useRef(null);

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useState, useRef, useCallback, us
 import AccountMark from './AccountMark.jsx';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/index.js';
+import { useAccountFolders } from '../hooks/useAccountFolders.js';
 import { api } from '../utils/api.js';
 import { inboxShare, inboxMoveDelta } from '../utils/inboxBadge.js';
 import { formatMessageDateTime } from '../utils/formatDate.js';
@@ -160,7 +161,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   // Antispam (v0.1) — toolbar visibility for the spam / ham buttons.
   // Mirrors the heuristic in ContextMenu.jsx so the toolbar matches the menu.
   const account = accounts.find(a => a.id === message?.account_id);
-  const accountFolders = useStore(s => s.folders[message?.account_id] || []);
+  const accountFolders = useAccountFolders(message?.account_id);
   // Dark email bodies (#228): the setting, and each message's own choice made with the toggle.
   const theme = useStore(s => s.theme);
   const darkEmailBodies = useStore(s => s.darkEmailBodies);

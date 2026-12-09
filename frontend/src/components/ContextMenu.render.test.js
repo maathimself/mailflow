@@ -231,3 +231,27 @@ describe('ContextMenu — fits the window at a larger font size (#777)', () => {
     assert.equal(menu.style.top, '300px');
   });
 });
+
+// In All Inboxes the sidebar has loaded no folder list for a collapsed account, which hid
+// "Mark as spam" for its messages: the menu loads the list itself.
+test('Mark as spam shows for an account whose folder list the sidebar has not loaded', async () => {
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    const body = String(url).includes('/accounts/acct-1/folders')
+      ? [{ path: 'INBOX', name: 'INBOX' }, { path: 'Junk', name: 'Junk', special_use: '\\Junk' }]
+      : {};
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) };
+  };
+  try {
+    await openMenu({ id: 'm-spam', account_id: 'acct-1', folder: 'INBOX', is_read: true, subject: 'Offer' });
+    await React.act(async () => { await new Promise(resolve => globalThis.setTimeout(resolve, 0)); });
+    assert.ok(asked.some(u => u.includes('/accounts/acct-1/folders')), 'the folder list was requested');
+    assert.ok(byText('contextMenu.markAsSpam'), 'Mark as spam is offered');
+  } finally {
+    globalThis.fetch = realFetch;
+    if (root) await React.act(async () => root.unmount());
+    root = null;
+  }
+});
