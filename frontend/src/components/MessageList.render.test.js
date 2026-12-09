@@ -9,7 +9,7 @@
 // hook transforms .jsx with sucrase, and react-i18next is stubbed because the component only
 // needs t() to return something.
 
-import { test, describe } from 'node:test';
+import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -86,6 +86,10 @@ globalThis.fetch = async (url, opts = {}) => {
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { useStore } = await import('../store/index.js');
+// A read here is an optimistic unread change, which the store checks again every 15 s until the
+// server reports a count, for up to three minutes. Nothing here reports one, so the process sat that
+// long after the last test. A different user stops it, as a sign-out does.
+after(() => { useStore.getState().setUser({ id: 'after-all-tests' }); });
 const { shortcutBus } = await import('../utils/shortcutBus.js');
 const { resolveConversationSelection } = await import('../utils/conversation.js');
 const { openAdjacentRow } = await import('../utils/listSelection.js');

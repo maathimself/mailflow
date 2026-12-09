@@ -62,9 +62,26 @@ let notifications = [];
 const addNotification = n => notifications.push(n);
 
 const ids = () => useStore.getState().messages.map(m => m.id).sort();
-const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
 // The request goes out when the undo window has passed, a little after the toast closes.
 const UNDO_WINDOW = 4750;
+// The undo window runs on a mocked clock: on the real one each test waited it out, some twice, and
+// the file took five minutes. The clock moves in small steps with pending promises settled between
+// them, so a read that answers within a step lands before a timer later in the window, as it would
+// in real time.
+const STEP_MS = 10;
+const settle = () => new Promise(r => setImmediate(r));
+async function tick(ms = 0) {
+  await settle();
+  for (let elapsed = 0; elapsed < ms; elapsed += STEP_MS) {
+    mock.timers.tick(Math.min(STEP_MS, ms - elapsed));
+    await settle();
+  }
+}
+beforeEach(() => { mock.timers.enable({ apis: ['setTimeout'] }); });
+// What a test left on the clock (the delete guards' expiry, a recent-folder save) runs before the
+// reset: a module still holding a mocked timer would clear an unrelated one later. A minute rather
+// than runAll(), which ticks only to the last timer in its queue, not the latest.
+afterEach(() => { mock.timers.tick(60_000); mock.timers.reset(); });
 
 beforeEach(() => {
   requests = [];
@@ -430,14 +447,8 @@ describe('a conversation another account also received', () => {
   const fetchWithDrafts = async () => ({ messages: WITH_DRAFTS });
   // Every request to the endpoint, so ids sent in a second request are not missed.
   const sentIds = pattern => requests.filter(r => pattern.test(r.url)).flatMap(r => r.body?.ids || []).sort();
-  // These tests are about which copies an action takes, not when, so the undo window runs on a
-  // mocked clock rather than the real 4.5 s in every test.
-  const commit = async () => { mock.timers.tick(UNDO_WINDOW + 50); await new Promise(r => setImmediate(r)); };
-  beforeEach(() => { mock.timers.enable({ apis: ['setTimeout'] }); });
-  // What a test left on the clock (the delete guards' expiry, a recent-folder save) runs before
-  // the reset: a module still holding a mocked timer would clear an unrelated one later. A minute
-  // rather than runAll(), which ticks only to the last timer in its queue, not the latest.
-  afterEach(() => { mock.timers.tick(60_000); mock.timers.reset(); });
+  // These tests are about which copies an action takes, not when: the whole window at once.
+  const commit = async () => { mock.timers.tick(UNDO_WINDOW + 50); await settle(); };
 
   test('archive takes the row account\'s copies, the late reply included', async () => {
     archiveThread(SPREAD, { t, addNotification, fetchThread: fetchSpread, ...fromRow });
