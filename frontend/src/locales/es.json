@@ -1371,6 +1371,8 @@
       "swipeReplyDesc": "Abrir el compositor de respuesta",
       "swipeReplyAll": "Responder a todos",
       "swipeReplyAllDesc": "Abrir el compositor de respuesta a todos",
+      "swipeSnooze": "Posponer",
+      "swipeSnoozeDesc": "Elegir cuándo vuelve el mensaje",
       "swipeDisabled": "Desactivado",
       "swipeDisabledDesc": "Desactivar esta dirección de deslizamiento",
       "syncFrequency": "Frecuencia de sincronización de correo",

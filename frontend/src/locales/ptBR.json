@@ -1371,6 +1371,8 @@
       "swipeReplyDesc": "Abrir uma janela de resposta",
       "swipeReplyAll": "Responder a todos",
       "swipeReplyAllDesc": "Abrir uma janela de resposta a todos",
+      "swipeSnooze": "Adiar",
+      "swipeSnoozeDesc": "Escolher quando a mensagem volta",
       "swipeDisabled": "Desativado",
       "swipeDisabledDesc": "Desativar esta direção de deslize",
       "syncFrequency": "Frequência de sincronização de e-mails",

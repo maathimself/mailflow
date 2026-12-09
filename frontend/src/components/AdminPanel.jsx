@@ -2253,6 +2253,7 @@ function BehaviorTab() {
     { id: 'markRead', label: t('admin.messageList.swipeMarkRead'), desc: t('admin.messageList.swipeMarkReadDesc') },
     { id: 'reply', label: t('admin.messageList.swipeReply'), desc: t('admin.messageList.swipeReplyDesc') },
     { id: 'replyAll', label: t('admin.messageList.swipeReplyAll'), desc: t('admin.messageList.swipeReplyAllDesc') },
+    { id: 'snooze', label: t('admin.messageList.swipeSnooze'), desc: t('admin.messageList.swipeSnoozeDesc') },
     { id: 'disabled', label: t('admin.messageList.swipeDisabled'), desc: t('admin.messageList.swipeDisabledDesc') },
   ];
 

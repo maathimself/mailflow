@@ -1715,6 +1715,8 @@
       "swipeReplyDesc": "Otevřít okno odpovědi",
       "swipeReplyAll": "Odpovědět všem",
       "swipeReplyAllDesc": "Otevřít okno odpovědi všem",
+      "swipeSnooze": "Odložit",
+      "swipeSnoozeDesc": "Vybrat čas, kdy se zpráva vrátí",
       "swipeDisabled": "Vypnuto",
       "swipeDisabledDesc": "Vypnout tento směr přejetí",
       "syncFrequency": "Frekvence synchronizace e-mailů",

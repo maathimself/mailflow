@@ -1371,6 +1371,8 @@
       "swipeReplyDesc": "Открыть редактор ответа",
       "swipeReplyAll": "Ответить всем",
       "swipeReplyAllDesc": "Открыть редактор ответа всем",
+      "swipeSnooze": "Отложить",
+      "swipeSnoozeDesc": "Выбрать, когда письмо вернётся",
       "swipeDisabled": "Отключено",
       "swipeDisabledDesc": "Отключить это направление смахивания",
       "syncFrequency": "Частота синхронизации почты",

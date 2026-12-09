@@ -1289,6 +1289,8 @@
       "swipeReplyDesc": "Antwort-Editor öffnen",
       "swipeReplyAll": "Allen antworten",
       "swipeReplyAllDesc": "Allen-antworten-Editor öffnen",
+      "swipeSnooze": "Zurückstellen",
+      "swipeSnoozeDesc": "Zeitpunkt wählen, zu dem die Nachricht zurückkommt",
       "swipeDisabled": "Deaktiviert",
       "swipeDisabledDesc": "Diese Wischrichtung deaktivieren",
       "syncFrequency": "E-Mail-Synchronisierungshäufigkeit",

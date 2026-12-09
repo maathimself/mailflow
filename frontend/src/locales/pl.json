@@ -1387,6 +1387,8 @@
       "swipeReplyDesc": "Otwórz okno odpowiadania",
       "swipeReplyAll": "Odpowiedz wszystkim",
       "swipeReplyAllDesc": "Otwórz okno odpowiadania wszystkim",
+      "swipeSnooze": "Odłóż",
+      "swipeSnoozeDesc": "Wybierz, kiedy wiadomość wróci",
       "swipeDisabled": "Wyłączone",
       "swipeDisabledDesc": "Wyłącz przesuwanie w tym kierunku",
       "syncFrequency": "Częstotliwość synchronizacji poczty",

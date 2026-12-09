@@ -1371,6 +1371,8 @@
       "swipeReplyDesc": "打开回复编辑器",
       "swipeReplyAll": "回复全部",
       "swipeReplyAllDesc": "打开全部回复编辑器",
+      "swipeSnooze": "稍后提醒",
+      "swipeSnoozeDesc": "选择邮件重新出现的时间",
       "swipeDisabled": "禁用",
       "swipeDisabledDesc": "关闭此滑动方向",
       "syncFrequency": "邮件同步频率",

@@ -1877,3 +1877,46 @@ describe('MessageList — opening a conversation reads all of it', () => {
     await React.act(async () => { useStore.getState().setSelectedMessage(null); });
   });
 });
+
+// #840: Snooze as a swipe action opens the row's Snooze picker; a time snoozes it, dismissing the
+// picker leaves it where it was.
+test('a swipe set to Snooze opens the picker, and only a chosen time snoozes the row', async () => {
+  const width = window.innerWidth;
+  window.innerWidth = 375;
+  const swipe = async (dir) => {
+    const row = container.querySelector('[data-msgid="msg-1"] .no-callout');
+    assert.ok(row, 'the row is listed');
+    await React.act(async () => {
+      for (const [type, x] of [['touchstart', 200], ['touchmove', dir === 'left' ? 100 : 300], ['touchend', 100]]) {
+        const event = new window.Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'touches', { value: [{ clientX: x, clientY: 100 }] });
+        row.dispatchEvent(event);
+      }
+    });
+  };
+  // The innermost element reading exactly `text` (an option holds its icon beside the label).
+  const byText = text => [...container.ownerDocument.querySelectorAll('div, span, button')].filter(el => el.textContent.trim() === text).at(-1);
+  try {
+    useStore.setState({ swipeActions: { left: 'snooze', right: 'markRead' } });
+    await mount({ rows: [{ ...MESSAGE }], threadedView: false });
+    CALLS = [];
+    await swipe('left');
+    assert.ok(byText('contextMenu.snooze.threeHours'), 'the Snooze picker opens');
+    // Dismissed: the scrim behind the menu closes it, and nothing is snoozed.
+    const scrim = [...container.ownerDocument.querySelectorAll('div[aria-hidden]')].find(el => el.style.zIndex === '3999');
+    await React.act(async () => { scrim.click(); });
+    assert.equal(byText('contextMenu.snooze.threeHours'), undefined, 'the picker closed');
+    assert.ok(container.querySelector('[data-msgid="msg-1"]'), 'the row stays');
+    assert.equal(CALLS.some(c => c.path.includes('/snooze')), false);
+
+    await swipe('left');
+    await React.act(async () => { byText('contextMenu.snooze.threeHours').click(); });
+    const snoozed = CALLS.find(c => c.method === 'POST' && c.path === '/api/mail/messages/msg-1/snooze');
+    assert.ok(snoozed, 'a chosen time snoozes the message');
+    assert.ok(Date.parse(snoozed.body.until) > Date.now() + 2.9 * 3600_000);
+    assert.equal(useStore.getState().messages.some(m => m.id === 'msg-1'), false, 'and takes it out of the list');
+  } finally {
+    window.innerWidth = width;
+    await React.act(async () => { root.unmount(); root = null; useStore.setState({ swipeActions: { left: 'archive', right: 'markRead' }, notifications: [] }); });
+  }
+});

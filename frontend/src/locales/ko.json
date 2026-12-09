@@ -1373,6 +1373,8 @@
       "swipeArchiveDesc": "메시지를 보관함으로 이동",
       "threadingOff": "끔",
       "swipeReplyAllDesc": "모두 답장 작성기 열기",
+      "swipeSnooze": "다시 알림",
+      "swipeSnoozeDesc": "메시지를 다시 표시할 시간 선택",
       "swipeDisabledDesc": "이 스와이프 방향을 끄세요",
       "folderSyncFrequency": "폴더 구조 동기화 빈도",
       "folderSyncFrequencyDesc": "MailFlow가 서버에서 각 계정의 폴더 목록(다른 앱에서 생성된 폴더)을 새로 고치는 빈도",
