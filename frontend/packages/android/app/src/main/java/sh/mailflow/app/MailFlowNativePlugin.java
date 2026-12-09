@@ -553,6 +553,11 @@ public class MailFlowNativePlugin extends Plugin {
             + "window.mailflowNative.updates.installAuto=window.mailflowNative.updates.installDownloaded;"
             + "window.mailflowNative.updates.openDownload=function(){return call('openDownloadedUpdate',{});};"
             + "window.mailflowNative.updates.onStatus=function(callback){if(typeof callback!=='function')return function(){};var handler=function(event){callback(event.detail);};window.addEventListener('mailflow:update-status',handler);return function(){window.removeEventListener('mailflow:update-status',handler);};};"
+            + "if(androidBridge&&typeof androidBridge.postMessage==='function'){window.mailflowNative.downloads={"
+            + "begin:function(a){return nativeCall('downloadBegin',a,null);},"
+            + "chunk:function(a){return nativeCall('downloadChunk',a,null);},"
+            + "finish:function(a){return nativeCall('downloadFinish',a,null);},"
+            + "cancel:function(a){return nativeCall('downloadCancel',a,null);}};}"
             + "window.mailflowNative.notifications=window.mailflowNative.notifications||{};"
             + "window.mailflowNative.notifications.showNewMail=function(notification){return nativeCall('showNewMail',notification||{},null).then(function(result){return result||call('showNewMail',notification||{});});};"
             + "window.mailflowNative.notifications.checkPermission=function(){return call('checkNotificationPermission',{},{}).then(function(result){return result&&result.permission||'default';});};"
@@ -1259,7 +1264,7 @@ public class MailFlowNativePlugin extends Plugin {
         return hasNotificationPermission(getContext());
     }
 
-    private static boolean hasNotificationPermission(Context context) {
+    static boolean hasNotificationPermission(Context context) {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
             return false;
         }
@@ -1289,6 +1294,12 @@ public class MailFlowNativePlugin extends Plugin {
     }
 
     static JSObject handleNativeBridgeRequest(Context context, String method, JSONObject args) throws JSONException {
+        // Saving a file the page fetched (#857); see MailFlowDownloads.
+        if ("downloadBegin".equals(method)) return MailFlowDownloads.begin(context, args);
+        if ("downloadChunk".equals(method)) return MailFlowDownloads.chunk(context, args);
+        if ("downloadFinish".equals(method)) return MailFlowDownloads.finish(context, args);
+        if ("downloadCancel".equals(method)) return MailFlowDownloads.cancel(context, args);
+
         if ("showNewMail".equals(method)) {
             JSONObject notification = args == null ? new JSONObject() : args;
             JSONObject messageObject = notification.optJSONObject("message");

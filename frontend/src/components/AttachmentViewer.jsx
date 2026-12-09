@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   sniffPreview, nextZoom, fitScale, canvasPixelRatio, printDocumentHtml, passwordReason,
 } from '../utils/attachmentPreview.js';
+import { saveBlob } from '../utils/saveFile.js';
 
 // Full-screen preview of a message's PDF and image attachments, with Download and Print, so a
 // boleto or a photo can be read without saving a copy to the computer first.
@@ -591,14 +592,7 @@ function releasePage(canvasHost, textLayer) {
 }
 
 function saveBytes(bytes, filename, type) {
-  const url = URL.createObjectURL(new Blob([bytes], { type: type || 'application/octet-stream' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename || '';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  saveBlob(new Blob([bytes], { type: type || 'application/octet-stream' }), filename || '');
 }
 
 // Prints the given images, one per sheet, from a hidden same-origin frame: no pop-up to be

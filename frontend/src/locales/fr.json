@@ -2605,5 +2605,9 @@
     "adminEnable": "Autoriser les webhooks de notification pour les utilisateurs",
     "origins": "Origines privées autorisées (une par ligne)",
     "originsHelp": "Saisissez les origines exactes avec protocole, hôte et port, sans chemin. Les destinations publiques exigent HTTPS. Les destinations privées autorisées peuvent utiliser HTTP ; les adresses de boucle locale, de liaison locale et réservées restent bloquées."
+  },
+  "downloads": {
+    "saved": "Enregistré dans Téléchargements",
+    "failed": "Échec du téléchargement"
   }
 }

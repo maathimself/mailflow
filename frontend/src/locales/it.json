@@ -2605,5 +2605,9 @@
     "adminEnable": "Consenti webhook di notifica agli utenti",
     "origins": "Origini private consentite (una per riga)",
     "originsHelp": "Inserisci origini esatte con protocollo, host e porta, senza percorso. Gli endpoint pubblici richiedono HTTPS. Le destinazioni private consentite possono usare HTTP; gli indirizzi di loopback, link-local e riservati restano bloccati."
+  },
+  "downloads": {
+    "saved": "Salvato in Download",
+    "failed": "Download non riuscito"
   }
 }

@@ -2605,5 +2605,9 @@
     "adminEnable": "Benachrichtigungs-Webhooks für Benutzer erlauben",
     "origins": "Erlaubte private Ursprünge (einer pro Zeile)",
     "originsHelp": "Exakte Ursprünge mit Protokoll, Host und Port ohne Pfad eingeben. Öffentliche Endpunkte benötigen HTTPS. Erlaubte private Ziele dürfen HTTP verwenden; Loopback-, Link-Local- und reservierte Adressen bleiben gesperrt."
+  },
+  "downloads": {
+    "saved": "In Downloads gespeichert",
+    "failed": "Download fehlgeschlagen"
   }
 }

@@ -4,6 +4,8 @@ import AttachmentViewer from './AttachmentViewer.jsx';
 import { classifyAttachmentRisk } from '../utils/attachmentRisk.js';
 import { previewKind } from '../utils/attachmentPreview.js';
 import { fileIcon, formatBytes } from '../utils/attachmentUi.jsx';
+import { saveBlob, saveUrl, savesNatively } from '../utils/saveFile.js';
+import { useStore } from '../store/index.js';
 
 // riskArmed value for the "Download all" link. A Symbol, so no attachment part can ever equal it.
 const DOWNLOAD_ALL = Symbol('download-all');
@@ -21,6 +23,7 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
   const [riskArmed, setRiskArmed] = useState(null);
   const [downloadingPart, setDownloadingPart] = useState(null);
   const [viewerStart, setViewerStart] = useState(null);
+  const addNotification = useStore(state => state.addNotification);
 
   const list = attachments || [];
   const previewable = list.filter(att => previewKind(att));
@@ -31,18 +34,27 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
     ['block', 'warn'].includes(classifyAttachmentRisk(att.filename, att.type).level));
   const downloadAllArmed = riskArmed === DOWNLOAD_ALL;
   const downloadAllUrl = `/api/mail/messages/${messageId}/attachments.zip`;
+  // A download, not navigation: an error body (413 over the size cap, 404, an expired session)
+  // must fail in the downloads panel, not replace the app. The Android app has no downloads panel
+  // and ignores download links, so there saveUrl fetches the file and hands it over (#857).
+  const startDownloadAll = () => saveUrl(downloadAllUrl, { fallbackName: 'attachments.zip' });
   const confirmDownloadAll = () => {
     if (!downloadAllArmed) { setRiskArmed(DOWNLOAD_ALL); return; }
     setRiskArmed(null);
-    const a = document.createElement('a');
-    a.href = downloadAllUrl;
-    // download, not navigation: an error body (413 over the size cap, 404, an
-    // expired session) must fail in the downloads panel, not replace the app.
-    a.download = '';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    startDownloadAll();
   };
+  // With nothing to confirm, a plain link in a browser (so a long press or "Save link as" works);
+  // in the app, a button that saves through it.
+  const downloadAllProps = anyRiskyAttachment || savesNatively() ? {
+    role: 'button',
+    tabIndex: 0,
+    onClick: anyRiskyAttachment ? confirmDownloadAll : startDownloadAll,
+    onKeyDown: e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      (anyRiskyAttachment ? confirmDownloadAll : startDownloadAll)();
+    },
+  } : { href: downloadAllUrl, download: true };
 
   const handleDownload = async (part, filename) => {
     setDownloadingPart(part);
@@ -50,18 +62,11 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
       const res = await fetch(`/api/mail/messages/${messageId}/attachments/${encodeURIComponent(part)}`, {
         credentials: 'include'
       });
-      if (!res.ok) throw new Error('Download failed');
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await saveBlob(await res.blob(), filename);
     } catch (err) {
       console.error('Download error:', err);
+      addNotification({ type: 'error', title: t('downloads.failed'), body: err?.message || '' });
     } finally {
       setDownloadingPart(null);
     }
@@ -77,12 +82,7 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
         </div>
         {list.length > 1 && (
           <a
-            {...(anyRiskyAttachment ? {
-              role: 'button',
-              tabIndex: 0,
-              onClick: confirmDownloadAll,
-              onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); confirmDownloadAll(); } },
-            } : { href: downloadAllUrl, download: true })}
+            {...downloadAllProps}
             style={{
               fontSize: 12, color: downloadAllArmed ? 'var(--red)' : 'var(--accent)', textDecoration: 'none',
               display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer',

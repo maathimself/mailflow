@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/index.js';
 import { api } from '../utils/api.js';
+import { saveUrl } from '../utils/saveFile.js';
 
 // Backup and restore (#452), mounted as the admin-only "Backup" tab in AdminPanel: download a
 // backup of this installation, or replace the installation with one.
@@ -107,19 +108,15 @@ export default function BackupSettings({
     }
   };
 
-  // A navigation rather than a fetch, so the browser streams a file of any size to disk. The
-  // check first catches what would otherwise only show as a failed download.
+  // In a browser a download link rather than a fetch, so the browser streams a file of any size to
+  // disk. The check first catches what would otherwise only show as a failed download. The Android
+  // app ignores download links, so there saveUrl fetches it and hands it to the app (#857).
   const download = async () => {
     const scope = includeMail ? 'full' : 'setup';
     setDownloading(true);
     try {
       await api.admin.checkBackup(scope);
-      const a = document.createElement('a');
-      a.href = api.admin.backupUrl(scope);
-      a.download = '';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      await saveUrl(api.admin.backupUrl(scope), { fallbackName: `mailflow-backup-${scope}.json.gz` });
     } catch (err) {
       addNotification({ type: 'error', title: t('admin.backup.downloadFailed'), body: err.message });
     } finally {

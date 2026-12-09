@@ -2628,5 +2628,9 @@
     "adminEnable": "Povolit uživatelům webhooky oznámení",
     "origins": "Povolené soukromé zdroje (jeden na řádek)",
     "originsHelp": "Zadejte přesné zdroje včetně protokolu, hostitele a portu, bez cesty. Veřejné cíle vyžadují HTTPS. Povolené soukromé cíle mohou používat HTTP; adresy zpětné smyčky, link-local a vyhrazené adresy zůstávají blokované."
+  },
+  "downloads": {
+    "saved": "Uloženo do složky Stažené soubory",
+    "failed": "Stahování se nezdařilo"
   }
 }

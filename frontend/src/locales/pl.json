@@ -2628,5 +2628,9 @@
     "adminEnable": "Zezwól użytkownikom na webhooki powiadomień",
     "origins": "Dozwolone prywatne źródła (jedno w wierszu)",
     "originsHelp": "Wpisz dokładne źródła z protokołem, hostem i portem, bez ścieżki. Publiczne adresy wymagają HTTPS. Dozwolone prywatne cele mogą używać HTTP; adresy pętli zwrotnej, link-local i zarezerwowane pozostają zablokowane."
+  },
+  "downloads": {
+    "saved": "Zapisano w Pobranych",
+    "failed": "Pobieranie nie powiodło się"
   }
 }

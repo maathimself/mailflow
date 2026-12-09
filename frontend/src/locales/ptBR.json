@@ -2605,5 +2605,9 @@
     "adminEnable": "Permitir webhooks de notificação para usuários",
     "origins": "Origens privadas permitidas (uma por linha)",
     "originsHelp": "Informe origens exatas com protocolo, host e porta, sem caminho. Destinos públicos exigem HTTPS. Destinos privados permitidos podem usar HTTP; endereços de loopback, link-local e reservados continuam bloqueados."
+  },
+  "downloads": {
+    "saved": "Salvo em Downloads",
+    "failed": "Falha no download"
   }
 }
