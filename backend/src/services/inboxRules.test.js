@@ -1062,4 +1062,20 @@ describe('newMailPushPayload', () => {
     expect(payload).toMatchObject({ title: 'New mail', body: '(no subject)', url: '/' });
     expect(payload).not.toHaveProperty('messageId');
   });
+  // #865: the card comes down once these are read, archived, moved or deleted.
+  it('lists each message announced with the folder it arrived in, the newest last', () => {
+    const payload = newMailPushPayload([{ ...a, folder: 'INBOX' }, { ...b, folder: 'Receipts' }], 2);
+    expect(payload.messages).toEqual([{ id: a.id, folder: 'INBOX' }, { id: b.id, folder: 'Receipts' }]);
+  });
+
+  it('drops the oldest from the list rather than outgrow what a push may carry', () => {
+    const many = Array.from({ length: 200 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, folder: 'INBOX', fromName: 'Ann', subject: 'Hi',
+    }));
+    const payload = newMailPushPayload(many, many.length);
+    expect(JSON.stringify(payload).length).toBeLessThan(3000);
+    expect(payload.messages.length).toBeGreaterThan(20);
+    expect(payload.messages.at(-1).id).toBe(many.at(-1).id);
+    expect(payload.body).toBe('200 new messages');
+  });
 });

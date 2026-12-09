@@ -471,8 +471,17 @@ export function newMailPushPayload(alertMessages, alertCount) {
     url: latest.id ? `/?m=${latest.id}` : '/',
   };
   if (alertCount === 1 && latest.id) payload.messageId = latest.id;
+  // Each message announced, with the folder it arrived in, so the service worker can tell when
+  // they have all been read, archived or deleted and take the card down (#865). The newest last;
+  // the oldest dropped first to keep the push well under the 4 KB push services accept.
+  const messages = alertMessages.filter(m => m.id && m.folder).map(m => ({ id: m.id, folder: m.folder }));
+  while (messages.length && JSON.stringify(messages).length > PUSH_MESSAGES_BUDGET) messages.shift();
+  if (messages.length) payload.messages = messages;
   return payload;
 }
+
+// Bytes of the push payload the message list may take; the rest is the title, body and url.
+const PUSH_MESSAGES_BUDGET = 2500;
 
 // Moves messages from blocked senders to trash before inbox rules run.
 export async function applyBlockList(messages, account, imapManager) {
