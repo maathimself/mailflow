@@ -7,7 +7,9 @@ import { query, withTransaction } from './db.js';
 // the last error handler logs whole errors.
 export const TOKEN_PREFIX = 'mfat_';
 const TOKEN_RE = /^mfat_[A-Za-z0-9_-]{43}$/;
-export const API_TOKEN_SCOPES = ['read', 'organize', 'draft'];
+// attachments (#822): downloading a message's attached files, which read leaves out. Last, so the
+// order of what earlier tokens stored does not change.
+export const API_TOKEN_SCOPES = ['read', 'organize', 'draft', 'attachments'];
 // In days. Every token expires: there is no choice of none.
 export const EXPIRY_CHOICES = [7, 30, 90, 365];
 export const MAX_TOKENS_PER_USER = 20;
