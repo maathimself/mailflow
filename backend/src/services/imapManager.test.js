@@ -5505,10 +5505,10 @@ describe('secondary connection backoff (#474)', () => {
   // is under test. Calling _clearSecondaryCooldown directly passed even with the call site
   // deleted, which proved nothing.
   describe('_withCountClient wiring', () => {
-    // These pin the FRESH-LOGIN path, which every provider without secondaryOverPool still
-    // takes. Yahoo itself now rides the pool (round 5) — see 'secondary work over the
-    // pool' below — so this shadows the describe's Yahoo account with a neutral host.
-    const account = { id: 'acc-count', user_id: 'u1', imap_host: 'imap.example.com' };
+    // These pin the FRESH-LOGIN path, which only a freshStatusLogin provider still takes.
+    // Every other provider rides the pool (#474 round 5, #787) — see 'secondary work over
+    // the pool' below — so this shadows the describe's Yahoo account with PurelyMail.
+    const account = { id: 'acc-count', user_id: 'u1', imap_host: 'imap.purelymail.com' };
     function arrangeConnect(connectImpl) {
       ImapFlow.mockImplementation(function () {
         const client = new EventEmitter();
