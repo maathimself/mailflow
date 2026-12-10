@@ -39,6 +39,7 @@ import { aiReplyAvailable, loadReplyConversation, buildReplyPrompt, MAX_INSTRUCT
 import { frameGeometry } from '../utils/frameGeometry.js';
 import { AI_MESSAGE_MAX_CHARS } from '../aiActions.js';
 import { stripTags } from '../utils/stripTags.js';
+import { mentionsAttachment, writtenEditorText, writtenHtmlText, writtenText } from '../utils/attachmentReminder.js';
 import { aiTextToHtml } from '../utils/aiText.js';
 import { browserTimeZone, checkSendAt, formatSendAt } from '../utils/scheduleTimes.js';
 import {
@@ -1121,12 +1122,11 @@ export default function ComposeModal() {
     }
 
     if (!skipAttachWarn) {
+      // What the sender wrote, without quoted mail (#870).
       const composedText = plaintextEmail
-        ? body
-        : (htmlMode ? stripTags(htmlSource) : (editor?.getText() ?? ''));
-      const keywords = t('compose.attachmentKeywords').split('|');
-      const lower = composedText.toLowerCase();
-      const hasAttachmentWord = keywords.some(kw => lower.includes(kw.toLowerCase()));
+        ? writtenText(body)
+        : (htmlMode ? writtenHtmlText(htmlSource) : writtenEditorText(editor?.state?.doc));
+      const hasAttachmentWord = mentionsAttachment(composedText, t('compose.attachmentKeywords').split('|'));
       const hasNoAttachment = attachments.length === 0 && fwdAttachments.length === 0 && scheduledAttachments.length === 0;
       if (hasAttachmentWord && hasNoAttachment) {
         warnContinueRef.current = resume;

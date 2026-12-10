@@ -1855,3 +1855,53 @@ describe('recipient fields (#806)', () => {
     } finally { await close(); }
   });
 });
+
+// #870: the reminder reads what the sender wrote. A reopened draft brings its quote back into the
+// body, and words in it ask for nothing. The i18n stub hands back keys, so the one keyword is the
+// key itself.
+describe('the forgotten-attachment reminder (#870)', () => {
+  const WORD = 'compose.attachmentKeywords';
+  let realPost;
+  const posted = [];
+  before(() => {
+    realPost = api.post;
+    api.post = async (path, body) => { posted.push({ path, body }); return { sentFolder: 'Sent' }; };
+    globalThis.requestAnimationFrame ??= cb => setTimeout(() => cb(Date.now()), 0);
+  });
+  after(() => { api.post = realPost; });
+
+  async function sendDraft({ body, plaintextEmail = false }) {
+    posted.length = 0;
+    const close = await openDraft({ plaintextEmail, body });
+    try {
+      const send = [...document.querySelectorAll('button')].find(b => b.textContent === 'compose.send');
+      await React.act(async () => { send.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); });
+      await React.act(async () => {});
+      const warned = [...document.querySelectorAll('*')].some(el => el.children.length === 0 && el.textContent === 'compose.forgottenAttachment.title');
+      return { warned, sent: posted.some(p => p.path === '/mail/send') };
+    } finally {
+      await close();
+      useStore.setState({ composing: false, composeData: null, notifications: [] });
+    }
+  }
+
+  test('a word in the quote of a reopened reply does not ask', async () => {
+    const result = await sendDraft({ body: `<p>Thanks, sounds good.</p><p>On 12/8/2026, 9:00 AM, Ann wrote:</p><p>Here is the ${WORD}.</p>` });
+    assert.deepEqual(result, { warned: false, sent: true });
+  });
+
+  test('nor in another client\'s blockquote', async () => {
+    const result = await sendDraft({ body: `<p>Thanks.</p><blockquote><p>See the ${WORD}.</p></blockquote>` });
+    assert.deepEqual(result, { warned: false, sent: true });
+  });
+
+  test('nor in the "> " lines of a reopened plain-text reply', async () => {
+    const result = await sendDraft({ plaintextEmail: true, body: `Thanks.\n\n---\nOn 12/8/2026, Ann wrote:\n> the ${WORD}` });
+    assert.deepEqual(result, { warned: false, sent: true });
+  });
+
+  test('the word in what the sender wrote still asks', async () => {
+    const result = await sendDraft({ body: `<p>The ${WORD} is below.</p><p>On 12/8/2026, Ann wrote:</p><p>ok</p>` });
+    assert.deepEqual(result, { warned: true, sent: false });
+  });
+});
