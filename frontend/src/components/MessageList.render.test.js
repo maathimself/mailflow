@@ -2009,3 +2009,43 @@ describe('MessageList — the spam shortcut (#793)', () => {
     assert.deepEqual(spamSent(), []);
   });
 });
+
+// #866: Escape in the search box gives the keyboard back to the app, keeping the search.
+describe('MessageList — Escape in the search box', () => {
+  const A = { ...MESSAGE, id: 'esc-1', uid: 71, message_id: '<esc1@example.com>' };
+  const B = { ...MESSAGE, id: 'esc-2', uid: 72, message_id: '<esc2@example.com>' };
+  const searchBox = () => container.querySelector('input[placeholder="messageList.search"]');
+  const escapeIn = el => React.act(async () => {
+    el.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
+  const checked = () => [...container.querySelectorAll('[data-msgid]')].filter(r => r.querySelector('svg[stroke-width="3"] polyline[points="20 6 9 17 4 12"]')).length;
+
+  test('leaves the field and keeps the query', async () => {
+    await mount({ rows: [A, B], threadedView: false });
+    const search = searchBox();
+    await React.act(async () => { search.focus(); useStore.getState().setSearchQuery('from:ann'); });
+    assert.equal(document.activeElement, search);
+    await escapeIn(search);
+    assert.notEqual(document.activeElement, search, 'the field is left');
+    assert.equal(useStore.getState().searchQuery, 'from:ann', 'the search stays');
+    await React.act(async () => { useStore.getState().setSearchQuery(''); root.unmount(); root = null; });
+  });
+
+  test('leaves a selection alone, which Escape in the list clears', async () => {
+    await mount({ rows: [A, B], threadedView: false });
+    await React.act(async () => { useStore.getState().setSelectedMessage(A.id); });
+    const rowB = container.querySelector(`[data-msgid="${B.id}"]`);
+    await React.act(async () => {
+      (rowB.querySelector('[draggable]') || rowB).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+    });
+    assert.equal(checked(), 2, 'precondition: two rows selected');
+    const search = searchBox();
+    await React.act(async () => { search.focus(); });
+    await escapeIn(search);
+    assert.notEqual(document.activeElement, search);
+    assert.equal(checked(), 2, 'the selection stays');
+    await escapeIn(document.body);
+    assert.equal(checked(), 0, 'and the next Escape clears it, as before');
+    await React.act(async () => { root.unmount(); root = null; });
+  });
+});

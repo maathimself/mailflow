@@ -1,4 +1,5 @@
 import { useCallback, useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
+import { settingsEscapeAction } from '../utils/settingsEscape.js';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/index.js';
 import { getPluginMeta } from '../plugins/registry.js';
@@ -5848,7 +5849,7 @@ function ConfirmOverlay({ dialog, onClose }) {
       padding: 24,
       animation: 'backdrop-enter var(--motion-fast) var(--ease-standard) both',
     }} onClick={busy ? undefined : onClose}>
-      <div style={{
+      <div role="dialog" aria-modal="true" aria-label={dialog.title} style={{
         background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)',
         borderRadius: 12, padding: '24px 24px 20px', maxWidth: 360, width: '100%',
         boxShadow: 'var(--shadow-modal)',
@@ -9286,6 +9287,23 @@ export default function AdminPanel() {
   const [searchQuery, setSearchQuery] = useState('');
   const [pendingSubTab, setPendingSubTab] = useState(null);
 
+  // Escape leaves a text field, or else closes Settings (#866). Decided after the key has gone
+  // everywhere, so a handler that uses it (recording a shortcut, a dialog closing) comes first.
+  useEffect(() => {
+    let timer = null;
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const action = settingsEscapeAction(e);
+        if (action === 'blur') e.target.blur?.();
+        else if (action === 'close') setShowAdmin(false);
+      }, 0);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); clearTimeout(timer); };
+  }, [setShowAdmin]);
+
   const searchIndex = useMemo(() => makeSearchIndex(t), [t]);
 
   const navigateTo = (tab, subtab) => {
@@ -9315,7 +9333,7 @@ export default function AdminPanel() {
       <input
         value={searchQuery}
         onChange={e => setSearchQuery(e.target.value)}
-        onKeyDown={e => e.key === 'Escape' && setSearchQuery('')}
+        onKeyDown={e => { if (e.key === 'Escape' && searchQuery) { e.preventDefault(); setSearchQuery(''); } }}
         placeholder={t('admin.search.placeholder')}
         style={{
           width: '100%', boxSizing: 'border-box',

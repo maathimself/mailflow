@@ -306,6 +306,13 @@ function MailboxList() {
   const searchFetchedOffsetRef = useRef(0);
   const listRef = useRef(null);
   const searchInputRef = useRef(null); // for focusSearch shortcut
+  // Escape hands the keyboard back to the app (#866): the search keeps its query and results, so
+  // j and k move through them. Kept from the list's own Escape, which would clear a selection.
+  const leaveSearchOnEscape = (e) => {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    e.currentTarget.blur();
+  };
   const pendingDeleteTimers = useRef(new Map()); // id/thread key -> pending delete metadata
   const recentMessageOpenUntilRef = useRef(0);
   const deferredRefreshTimerRef = useRef(null);
@@ -3549,6 +3556,7 @@ function MailboxList() {
             placeholder={t('messageList.search')}
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
+            onKeyDown={leaveSearchOnEscape}
             style={{
               width: '100%', padding: '8px 10px 8px 32px',
               background: 'var(--bg-tertiary)', border: '1px solid var(--border)',
@@ -3637,6 +3645,7 @@ function MailboxList() {
               placeholder={t('messageList.search')}
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
+              onKeyDown={leaveSearchOnEscape}
               style={{
                 width: '100%', padding: '8px 10px 8px 32px',
                 background: 'var(--bg-tertiary)', border: '1px solid var(--border)',
