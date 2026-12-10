@@ -231,8 +231,17 @@ function normalizeTo(arr) {
 // Splits on commas that are not inside quoted strings ("...") or angle brackets (<...>),
 // so display names like "Smith, John <j@example.com>" are kept intact.
 export function parseChips(val) {
-  const str = typeof val === 'string' ? val : normalizeTo(val);
-  if (!str) return [];
+  return splitRecipients(typeof val === 'string' ? val : normalizeTo(val)).parts;
+}
+
+// True while the text ends inside a quoted name or <...>, where a typed comma belongs to the
+// address being written ("Coffin, Doug" <doug@example.com>) rather than ending it.
+export function endsInsideRecipient(str) {
+  return splitRecipients(str || '').open;
+}
+
+function splitRecipients(str) {
+  if (!str) return { parts: [], open: false };
   const parts = [];
   let current = '';
   let inQuote = false;
@@ -258,7 +267,7 @@ export function parseChips(val) {
   }
   const trimmed = current.trim();
   if (trimmed) parts.push(trimmed);
-  return parts;
+  return { parts, open: inQuote || inAngle };
 }
 
 function resolveFrom(val) {
@@ -4709,9 +4718,10 @@ function ChipInput({ chips, onChipsChange, value, onChange, placeholder, autoFoc
 
   const clearSuggestions = () => { setSuggestions([]); setSuggIdx(-1); setDropStyle(null); };
 
+  // A pasted list ("Ann <ann@x.com>, Bob <bob@x.com>") becomes one chip per address (#806).
   const commitInput = () => {
-    const trimmed = value.trim();
-    if (trimmed) { onChipsChange([...chips, trimmed]); onChange(''); }
+    const added = parseChips(value);
+    if (added.length) { onChipsChange([...chips, ...added]); onChange(''); }
     clearSuggestions();
   };
 
@@ -4740,6 +4750,7 @@ function ChipInput({ chips, onChipsChange, value, onChange, placeholder, autoFoc
         return;
       }
     }
+    if (e.key === ',' && endsInsideRecipient(value)) return; // part of a quoted name, typed as is
     if (e.key === ',' || e.key === 'Enter' || e.key === 'Tab') {
       if (value.trim()) { e.preventDefault(); commitInput(); }
     } else if (e.key === 'Backspace' && !value && chips.length) {

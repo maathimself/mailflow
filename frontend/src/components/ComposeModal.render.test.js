@@ -1798,3 +1798,60 @@ describe('AI writing actions and the signature toggle', () => {
     assert.match(system, /No signature is added, so sign the email off as Marty Example\./);
   });
 });
+
+describe('recipient fields (#806)', () => {
+  async function mountNew() {
+    useStore.setState({ plaintextEmail: false, composing: false, composeData: null, prepareComposeSwitch: null });
+    useStore.getState().openCompose({ accountId: 'acct' });
+    const root = createRoot(document.getElementById('root'));
+    await React.act(async () => { root.render(React.createElement(ComposeModal)); });
+    await React.act(async () => {});
+    return () => React.act(async () => root.unmount());
+  }
+  const toRow = () => [...document.querySelectorAll('span')].find(s => s.textContent === 'compose.to').parentElement;
+  const toChips = () => [...toRow().querySelectorAll('span[title]')].map(s => s.title);
+  const toInput = () => toRow().querySelector('input');
+  async function typeInto(input, text) {
+    const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    await React.act(async () => {
+      setValue.call(input, text);
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+  }
+  const key = (input, k) => React.act(async () => {
+    const event = new window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+    input.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+
+  test('a pasted list committed with Enter becomes one chip per address, quoted commas kept', async () => {
+    const close = await mountNew();
+    try {
+      await typeInto(toInput(), 'Doug Coffin <doug@example.invalid>, "Smith, John" <john@example.invalid>,  ann@example.invalid');
+      await key(toInput(), 'Enter');
+      assert.deepEqual(toChips(), ['Doug Coffin <doug@example.invalid>', '"Smith, John" <john@example.invalid>', 'ann@example.invalid']);
+      assert.equal(toInput().value, '');
+    } finally { await close(); }
+  });
+
+  test('a pasted list committed by leaving the field is split the same way', async () => {
+    const close = await mountNew();
+    try {
+      await typeInto(toInput(), 'a@example.invalid, b@example.invalid');
+      await React.act(async () => { toInput().dispatchEvent(new window.FocusEvent('blur')); toInput().dispatchEvent(new window.FocusEvent('focusout', { bubbles: true })); });
+      assert.deepEqual(toChips(), ['a@example.invalid', 'b@example.invalid']);
+    } finally { await close(); }
+  });
+
+  test('a comma typed inside a quoted name is part of the name; outside it, it commits', async () => {
+    const close = await mountNew();
+    try {
+      await typeInto(toInput(), '"Coffin');
+      assert.equal(await key(toInput(), ','), false, 'the comma is typed, not taken as the end of the address');
+      assert.deepEqual(toChips(), []);
+      await typeInto(toInput(), 'bob@example.invalid');
+      assert.equal(await key(toInput(), ','), true);
+      assert.deepEqual(toChips(), ['bob@example.invalid']);
+    } finally { await close(); }
+  });
+});
