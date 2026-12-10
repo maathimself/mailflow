@@ -340,3 +340,39 @@ describe('a right-click on the email', () => {
     assert.equal(opened.length, 1);
   });
 });
+
+// #827: a link says where it goes when the pointer rests on it.
+describe('link destinations on hover', () => {
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  test('every link that opens is titled with its address; the sender\'s titles are not shown', async () => {
+    const iframeRef = React.createRef();
+    await React.act(async () => root.render(null));
+    await React.act(async () => {
+      root.render(React.createElement(MessageBodyView, {
+        body: { html: '<p>x</p>', darkCss: '' }, messageId: 'links-1', emailScaleRef: { current: 1 }, iframeRef,
+        hasNativeContextTarget: false, onContextMenu: null,
+      }));
+    });
+    const iframe = iframeRef.current;
+    const doc = iframe.contentDocument;
+    const wrapper = doc.createElement('div');
+    wrapper.id = 'mf-scale-wrapper';
+    wrapper.setAttribute('data-mf-doc', /data-mf-doc="(\d+)"/.exec(iframe.getAttribute('srcdoc'))[1]);
+    wrapper.innerHTML = [
+      '<a id="plain" href="https://shop.example.invalid/order?id=1">Your order</a>',
+      '<a id="lying" href="https://phish.example.invalid/login" title="https://bank.example.invalid/">Your bank</a>',
+      '<a id="image" href="https://example.invalid/x"><img title="Open your bank" alt=""></a>',
+      '<a id="mail" href="mailto:help@example.invalid">Write to us</a>',
+      '<a id="script" href="javascript:alert(1)" title="Safe">Click</a>',
+    ].join('');
+    doc.body.appendChild(wrapper);
+    for (let i = 0; i < 5; i += 1) await tick();
+    const title = id => wrapper.querySelector(`#${id}`).getAttribute('title');
+    assert.equal(title('plain'), 'https://shop.example.invalid/order?id=1');
+    assert.equal(title('lying'), 'https://phish.example.invalid/login', "the sender's title is replaced");
+    assert.equal(title('image'), 'https://example.invalid/x');
+    assert.equal(wrapper.querySelector('#image img').getAttribute('title'), null, 'a title inside the link would show instead');
+    assert.equal(title('mail'), 'mailto:help@example.invalid');
+    assert.equal(title('script'), null, 'a link the click does not open says nothing');
+  });
+});
