@@ -223,7 +223,10 @@ describe('GET /messages/:id/image, the image proxy', () => {
     expect(first.status).toBe(200);
     const etag = first.headers.get('etag');
     expect(etag).toMatch(/^"[0-9a-f]{40}"$/);
-    await new Promise(r => setTimeout(r, 50)); // the write to disk
+    // The write to disk lands after the response. Waited for, not timed: on a busy runner it took
+    // longer than a fixed 50 ms, the second view fetched again, and the mock's body, already read
+    // by the first, failed as a non-image (415).
+    await vi.waitFor(() => expect(imageCache.stats().entries).toBe(1), { timeout: 5000, interval: 10 });
     const again = await image('//img.example/b.gif');
     expect(again.status).toBe(200);
     expect(Buffer.compare(Buffer.from(await again.arrayBuffer()), PNG)).toBe(0);

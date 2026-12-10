@@ -38,6 +38,10 @@ import { runMigrations } from '../services/migrations.js';
 import { ImapManager } from '../services/imapManager.js';
 import oauthRoutes from './oauth.js';
 
+// Runs every migration against PostgreSQL. Well under a second here, but over the 5 s default on a
+// busy CI runner sharing one database service, and every new migration adds to it.
+const MIGRATIONS_TIMEOUT_MS = 30_000;
+
 const ADMIN_URL = process.env.MAILFLOW_TEST_DATABASE_URL;
 
 // Migration 0070 (#674): sync_error_code, recorded with sync_error and cleared with it, and a
@@ -76,7 +80,7 @@ describe.skipIf(!ADMIN_URL)('account error codes and repair sign-in on PostgreSQ
     await admin?.end();
   });
 
-  it('applies on a fresh database through the migration runner, and again as a no-op', async () => {
+  it('applies on a fresh database through the migration runner, and again as a no-op', { timeout: MIGRATIONS_TIMEOUT_MS }, async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     await runMigrations();
     await runMigrations();
