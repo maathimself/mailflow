@@ -101,6 +101,27 @@ describe('webhook settings', () => {
     assert.equal(write.headers['X-Requested-With'], 'MailFlow');
     assert.equal(button('webhooks.test').disabled, false);
   });
+  // #834: the link back to MailFlow is opt-in, and offered only when the server can build it.
+  test('offers the link off by default and saves it when turned on', async () => {
+    config = { ...config, linkAvailable: true, includeLink: false };
+    await mount();
+    const link = checkbox('webhooks.link');
+    assert.ok(link, 'the toggle is offered');
+    assert.equal(link.getAttribute('aria-checked'), 'false');
+    assert.ok(host.textContent.includes('webhooks.linkDesc'), 'saying what it sends');
+    await click(link);
+    await click(button('common.save'));
+    const write = calls.find(c => c.method === 'PUT');
+    assert.equal(write.body.includeLink, true);
+  });
+  test('without an app address the link is neither offered nor sent', async () => {
+    config = { ...config, linkAvailable: false, includeLink: true };
+    await mount();
+    assert.equal(checkbox('webhooks.link'), undefined);
+    await click(checkbox('webhooks.sender'));
+    await click(button('common.save'));
+    assert.equal('includeLink' in calls.find(c => c.method === 'PUT').body, false, 'a saved link is left as it is');
+  });
   test('clears a saved token only after explicit selection and save', async () => {
     await mount();
     await click(checkbox('webhooks.useToken'));

@@ -2610,6 +2610,8 @@
     "secretKept": "Konfiguriert •••••••• — zum Beibehalten leer lassen",
     "sender": "Absender an den Endpunkt senden",
     "subject": "Betreff an den Endpunkt senden",
+    "link": "Link zum Öffnen von MailFlow senden",
+    "linkDesc": "Ein Tippen auf die Benachrichtigung öffnet die Nachricht. Sendet die Adresse dieses MailFlow und die ID der Nachricht.",
     "testHelp": "Änderungen vor dem Test speichern. Tests verwenden die gespeicherte Konfiguration und zählen zum Limit von 10 Versuchen pro Minute.",
     "test": "Testbenachrichtigung senden",
     "testSent": "Testbenachrichtigung gesendet.",

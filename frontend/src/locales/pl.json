@@ -2633,6 +2633,8 @@
     "secretKept": "Skonfigurowano •••••••• — pozostaw puste, aby zachować",
     "sender": "Wysyłaj nadawcę do punktu docelowego",
     "subject": "Wysyłaj temat do punktu docelowego",
+    "link": "Wyślij link otwierający MailFlow",
+    "linkDesc": "Stuknięcie powiadomienia otwiera wiadomość. Wysyła adres tego MailFlow i identyfikator wiadomości.",
     "testHelp": "Zapisz zmiany przed testem. Testy używają zapisanej konfiguracji i współdzielą limit 10 prób na minutę.",
     "test": "Wyślij powiadomienie testowe",
     "testSent": "Wysłano powiadomienie testowe.",

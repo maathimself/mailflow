@@ -2633,6 +2633,8 @@
     "secretKept": "Nastaveno •••••••• — ponechte prázdné pro zachování",
     "sender": "Odesílat odesílatele do cíle",
     "subject": "Odesílat předmět do cíle",
+    "link": "Odeslat odkaz, který otevře MailFlow",
+    "linkDesc": "Klepnutím na oznámení se otevře zpráva. Odešle adresu tohoto MailFlow a ID zprávy.",
     "testHelp": "Před testem uložte změny. Testy používají uloženou konfiguraci a sdílejí limit 10 pokusů za minutu.",
     "test": "Odeslat testovací oznámení",
     "testSent": "Testovací oznámení odesláno.",

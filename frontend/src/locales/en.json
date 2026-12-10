@@ -2610,6 +2610,8 @@
     "secretKept": "Configured •••••••• — leave blank to keep",
     "sender": "Send the sender to the endpoint",
     "subject": "Send the subject to the endpoint",
+    "link": "Send a link that opens MailFlow",
+    "linkDesc": "A tap on the notification opens the message. Sends this MailFlow's address and the message's ID.",
     "testHelp": "Save changes before testing. Test sends use the saved configuration and share the limit of 10 attempts per minute.",
     "test": "Send test notification",
     "testSent": "Test notification sent.",

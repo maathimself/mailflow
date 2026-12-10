@@ -2610,6 +2610,8 @@
     "secretKept": "Configurato •••••••• — lascia vuoto per mantenere",
     "sender": "Invia il mittente all’endpoint",
     "subject": "Invia l’oggetto all’endpoint",
+    "link": "Invia un link che apre MailFlow",
+    "linkDesc": "Toccando la notifica si apre il messaggio. Invia l’indirizzo di questo MailFlow e l’ID del messaggio.",
     "testHelp": "Salva le modifiche prima del test. I test usano la configurazione salvata e condividono il limite di 10 tentativi al minuto.",
     "test": "Invia notifica di prova",
     "testSent": "Notifica di prova inviata.",

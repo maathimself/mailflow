@@ -61,7 +61,21 @@ export function publicWebhook(row, available) {
   return { available, enabled: row?.enabled ?? false, format: row?.format || 'generic',
     urlConfigured: !!row?.url, tokenConfigured: !!row?.token,
     includeSender: row?.include_sender ?? false, includeSubject: row?.include_subject ?? false,
+    includeLink: row?.include_link ?? false, linkAvailable: !!webhookLink({}),
     failures: row?.failures ?? 0, lastError: row?.last_error || null };
+}
+
+const MESSAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Where a tap on the notification goes (#834): MailFlow at APP_URL, on the newest message as a
+// push notification's does, or on the inbox when there is none (the test notification). Null when
+// APP_URL is unset or not an http(s) address.
+export function webhookLink(latest = {}, appUrl = process.env.APP_URL) {
+  let base;
+  try { base = new URL(String(appUrl || '')); } catch { return null; }
+  if (base.protocol !== 'https:' && base.protocol !== 'http:') return null;
+  const root = `${base.origin}${base.pathname.replace(/\/+$/, '')}/`;
+  return MESSAGE_ID.test(String(latest?.id || '')) ? `${root}?m=${latest.id.toLowerCase()}` : root;
 }
 
 export async function getWebhook(userId) {
@@ -75,8 +89,8 @@ export async function removeWebhook(userId) {
 
 export async function saveWebhook(userId, input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw bad('Invalid webhook settings');
-  for (const key of Object.keys(input)) if (!['enabled', 'format', 'url', 'token', 'includeSender', 'includeSubject'].includes(key)) throw bad('Unknown webhook setting');
-  for (const key of ['enabled', 'includeSender', 'includeSubject']) if (own(input, key) && typeof input[key] !== 'boolean') throw bad('Invalid webhook setting');
+  for (const key of Object.keys(input)) if (!['enabled', 'format', 'url', 'token', 'includeSender', 'includeSubject', 'includeLink'].includes(key)) throw bad('Unknown webhook setting');
+  for (const key of ['enabled', 'includeSender', 'includeSubject', 'includeLink']) if (own(input, key) && typeof input[key] !== 'boolean') throw bad('Invalid webhook setting');
   if (own(input, 'format') && !formats.includes(input.format)) throw bad('Invalid webhook format');
   const admin = await webhookAdminSettings();
   if (!admin.enabled && input.enabled) throw Object.assign(new Error('Webhooks are disabled by the administrator'), { status: 403 });
@@ -98,18 +112,19 @@ export async function saveWebhook(userId, input) {
     if (!existing?.url) throw bad('Configure a webhook URL before enabling notifications');
   }
   if (own(input, 'token') && (typeof input.token !== 'string' || input.token.length > 4096 || /[^\x21-\x7e]/.test(input.token))) throw bad('Invalid webhook token');
-  const result = await query(`INSERT INTO notification_webhooks (user_id, enabled, format, url, token, include_sender, include_subject)
-    VALUES ($1, COALESCE($2,false), COALESCE($3,'generic'), $4, $5, COALESCE($6,false), COALESCE($7,false))
+  const result = await query(`INSERT INTO notification_webhooks (user_id, enabled, format, url, token, include_sender, include_subject, include_link)
+    VALUES ($1, COALESCE($2,false), COALESCE($3,'generic'), $4, $5, COALESCE($6,false), COALESCE($7,false), COALESCE($11,false))
     ON CONFLICT (user_id) DO UPDATE SET
       enabled = COALESCE($2, notification_webhooks.enabled), format = COALESCE($3, notification_webhooks.format),
       url = COALESCE($4, notification_webhooks.url),
       token = CASE WHEN COALESCE($3, notification_webhooks.format) = 'generic' THEN NULL WHEN $8 THEN $5 WHEN $9 OR notification_webhooks.url IS DISTINCT FROM $10 THEN NULL ELSE notification_webhooks.token END,
       include_sender = COALESCE($6, notification_webhooks.include_sender), include_subject = COALESCE($7, notification_webhooks.include_subject),
+      include_link = COALESCE($11, notification_webhooks.include_link),
       failures = CASE WHEN $2 = true THEN 0 ELSE notification_webhooks.failures END,
       last_error = CASE WHEN $2 = true THEN NULL ELSE notification_webhooks.last_error END,
       revision = gen_random_uuid()
     RETURNING *`, [userId, input.enabled ?? null, input.format ?? null, url ?? null,
-    own(input, 'token') && input.token ? encryptSecret(input.token) : null, input.includeSender ?? null, input.includeSubject ?? null, own(input, 'token'), originChanged, existing?.url ?? null]);
+    own(input, 'token') && input.token ? encryptSecret(input.token) : null, input.includeSender ?? null, input.includeSubject ?? null, own(input, 'token'), originChanged, existing?.url ?? null, input.includeLink ?? null]);
   return publicWebhook(result.rows[0], admin.enabled);
 }
 
@@ -121,17 +136,22 @@ export function webhookRequest(row, { accountName, count, latest = {} }) {
   if (row.token && !token) throw new Error('Invalid stored credential');
   const headers = { 'Content-Type': 'application/json' };
   const { title, message } = webhookText(row.language, payload);
+  // Only when the user asked for it: it names this instance and the message to the server (#834).
+  const link = row.include_link ? webhookLink(latest) : null;
   if (row.format === 'ntfy') {
     headers['Content-Type'] = 'text/plain; charset=utf-8';
     // ntfy decodes RFC 2047; ASCII encoding keeps Unicode titles valid HTTP headers.
     headers.Title = `=?UTF-8?B?${Buffer.from(title).toString('base64')}?=`;
     if (token) headers.Authorization = `Bearer ${token}`;
+    if (link) headers.Click = link;
     return { method: 'POST', headers, body: message };
   }
   if (row.format === 'gotify') {
     if (token) headers['X-Gotify-Key'] = token;
-    return { method: 'POST', headers, body: JSON.stringify({ title, message, priority: 5 }) };
+    const extras = link ? { extras: { 'client::notification': { click: { url: link } } } } : {};
+    return { method: 'POST', headers, body: JSON.stringify({ title, message, priority: 5, ...extras }) };
   }
+  if (link) payload.url = link;
   return { method: 'POST', headers, body: JSON.stringify(payload) };
 }
 
