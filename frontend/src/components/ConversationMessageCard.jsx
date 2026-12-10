@@ -274,21 +274,33 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
     }
   };
 
+  const openReply = (replyAll) => openReplyFromMessage(message, { accounts, folders: useStore.getState().folders, openCompose, getMessageBody: loadedBody, replyAll });
   const shortcutRef = useRef(null);
-  shortcutRef.current = { loadRemoteImages, handleUnsubscribe, print: handlePrint };
+  shortcutRef.current = { loadRemoteImages, handleUnsubscribe, print: handlePrint, openReply, star: handleStar, replyDefault };
   useEffect(() => {
     if (!selected) return;
     const onLoadImages = () => { if (expanded) shortcutRef.current.loadRemoteImages(); };
     const onUnsubscribe = () => shortcutRef.current.handleUnsubscribe();
     // Print the selected message, as the print shortcut does in the single-message pane.
     const onPrint = () => { if (expanded) shortcutRef.current.print(); };
+    // Reply, Reply all and Star act on the selected message, as they do in the single-message
+    // pane, which is not mounted while conversations are shown (#867).
+    const onReply = () => shortcutRef.current.openReply(shortcutRef.current.replyDefault === 'replyAll');
+    const onReplyAll = () => shortcutRef.current.openReply(true);
+    const onToggleStar = () => shortcutRef.current.star();
     shortcutBus.on('loadRemoteImages', onLoadImages);
     shortcutBus.on('unsubscribe', onUnsubscribe);
     shortcutBus.on('printMessage', onPrint);
+    shortcutBus.on('reply', onReply);
+    shortcutBus.on('replyAll', onReplyAll);
+    shortcutBus.on('toggleStar', onToggleStar);
     return () => {
       shortcutBus.off('loadRemoteImages', onLoadImages);
       shortcutBus.off('unsubscribe', onUnsubscribe);
       shortcutBus.off('printMessage', onPrint);
+      shortcutBus.off('reply', onReply);
+      shortcutBus.off('replyAll', onReplyAll);
+      shortcutBus.off('toggleStar', onToggleStar);
     };
   }, [selected, expanded]);
 
@@ -358,7 +370,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
             <ReplySplitButton
               key={`reply-${message.id}`}
               defaultReplyAll={replyDefault === 'replyAll'}
-              onReply={replyAll => openReplyFromMessage(message, { accounts, folders: useStore.getState().folders, openCompose, getMessageBody: loadedBody, replyAll })}
+              onReply={openReply}
               touch={isMobile}
             />
             {aiReplyEnabled && !isMobile && (

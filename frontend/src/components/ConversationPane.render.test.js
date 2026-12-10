@@ -718,6 +718,37 @@ describe('conversation actions', () => {
     assert.doesNotMatch(printWin.writes.join(''), /body of m3/);
   });
 
+  // The single-message pane is not mounted while conversations are shown, so the selected card
+  // answers these itself (#867).
+  test('the reply, reply all and star shortcuts act on the selected message', async (t) => {
+    t.after(() => React.act(async () => { useStore.setState({ replyDefault: 'reply' }); useStore.getState().closeCompose(); }));
+    await React.act(async () => { shortcutBus.emit('reply'); });
+    let data = useStore.getState().composeData;
+    assert.equal(data?.inReplyTo, '<1@x>', 'r replies to the selected message');
+    assert.equal(data.isReplyAll, false);
+    assert.equal(data.aiReply, undefined);
+    await React.act(async () => { useStore.getState().closeCompose(); });
+
+    await React.act(async () => { shortcutBus.emit('replyAll'); });
+    data = useStore.getState().composeData;
+    assert.equal(data?.inReplyTo, '<1@x>');
+    assert.equal(data.isReplyAll, true, 'a replies to all');
+    await React.act(async () => { useStore.getState().closeCompose(); });
+
+    await React.act(async () => { useStore.setState({ replyDefault: 'replyAll' }); });
+    await React.act(async () => { shortcutBus.emit('reply'); });
+    assert.equal(useStore.getState().composeData?.isReplyAll, true, 'r follows the reply default, as the button does');
+    await React.act(async () => { useStore.getState().closeCompose(); });
+
+    const wasStarred = starred('m1');
+    requests.length = 0;
+    await React.act(async () => { shortcutBus.emit('toggleStar'); await new Promise(r => setTimeout(r, 50)); });
+    const stars = requests.filter(r => r.url.endsWith('/star'));
+    assert.deepEqual(stars.map(r => [r.url.split('/messages/')[1], JSON.parse(r.body)]), [['m1/star', { starred: !wasStarred }]],
+      's stars the selected message only, once');
+    assert.equal(starred('m1'), !wasStarred);
+  });
+
   // Archive takes the conversation out of the folder it is shown from, as the list's archive does:
   // the reply in Sent stays put.
   test('archive moves the Inbox copies and leaves the Sent reply', async () => {
