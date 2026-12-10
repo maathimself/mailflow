@@ -22,7 +22,7 @@ import { selectListedMessage } from '../utils/conversation.js';
 import { bodyCache, prefetchBody as prefetchCachedBody } from '../utils/bodyCache.js';
 import { unsnooze, changeSnooze, refreshCounts } from '../utils/snoozeActions.js';
 import { isDarkTheme, canShowDark, showDark } from '../utils/darkScheme.js';
-import { markMessageUnread } from '../utils/messageHotkeys.js';
+import { markMessageUnread, topOpenMessageWindow } from '../utils/messageHotkeys.js';
 import { BUILTIN_SUMMARIZE } from '../aiActions.js';
 import { openReplyFromMessage, openForwardFromMessage, openForwardAsAttachmentFromMessage, rowOwnMessage } from '../utils/composeFromMessage.js';
 import { aiReplyAvailable } from '../utils/aiReply.js';
@@ -650,6 +650,8 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     unsubscribe: () => {
       if (!windowMode && message?.list_unsubscribe && !message.unsubscribed_at && unsubscribeStatus !== 'loading' && unsubscribeStatus !== 'done') handleUnsubscribe();
     },
+    // The toolbar's Mark as spam, only where the toolbar shows it (#793).
+    markSpam: () => { if (message && hasSpamFolder && !inSpamFolder) performSingleSpamLabel('spam'); },
     loadRemoteImages: async () => {
       if (windowMode || !message) return;
       const id = message.id;
@@ -668,6 +670,12 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     const onPrintMessage = () => { if (active()) paneActionsRef.current.print?.(); };
     const onUnsubscribe = () => { if (active()) paneActionsRef.current.unsubscribe?.(); };
     const onLoadRemoteImages = () => { if (active()) paneActionsRef.current.loadRemoteImages?.(); };
+    // A message window on top takes the key; the pane behind it does not report a second message.
+    const onMarkSpam = () => {
+      if (!active()) return;
+      if (windowMessageId == null && topOpenMessageWindow(useStore.getState())) return;
+      paneActionsRef.current.markSpam();
+    };
     const onExplicitUnread = () => {
       if (!active()) return;
       cancelScheduledMarkRead(autoMarkReadTimerRef.current);
@@ -681,6 +689,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     shortcutBus.on('unsubscribe', onUnsubscribe);
     shortcutBus.on('loadRemoteImages', onLoadRemoteImages);
     shortcutBus.on('markUnread', onExplicitUnread);
+    shortcutBus.on('markSpamOpen', onMarkSpam);
 
     return () => {
       shortcutBus.off('reply',         onReply);
@@ -690,6 +699,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       shortcutBus.off('unsubscribe', onUnsubscribe);
       shortcutBus.off('loadRemoteImages', onLoadRemoteImages);
       shortcutBus.off('markUnread', onExplicitUnread);
+      shortcutBus.off('markSpamOpen', onMarkSpam);
     };
   }, [windowMessageId]);
 

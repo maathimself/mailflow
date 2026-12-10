@@ -975,6 +975,10 @@
         "label": "Löschen",
         "description": "Nachricht / Auswahl löschen"
       },
+      "markSpam": {
+        "label": "Als Spam markieren",
+        "description": "Nachricht / Auswahl als Spam markieren"
+      },
       "toggleStar": {
         "label": "Markieren",
         "description": "Stern für die aktuelle Nachricht umschalten"

@@ -99,6 +99,7 @@ const { bodyCache } = await import('../utils/bodyCache.js');
 beforeEach(() => bodyCache.clear());
 const { shortcutBus } = await import('../utils/shortcutBus.js');
 const { api } = await import('../utils/api.js');
+const { UNDO_COMMIT_DELAY_MS } = await import('../utils/undoableAction.js');
 const { useGtdTriage } = await import('../hooks/useGtdTriage.js');
 
 let root;
@@ -773,6 +774,40 @@ describe('conversation actions', () => {
     const deleteButton = document.querySelector('button[aria-label="message.delete"]');
     await click(deleteButton);
     assert.equal(useStore.getState().selectedMessageId, 'n1');
+  });
+
+  // #793: the spam shortcut with nothing selected in the list runs this bar's Spam, for the
+  // correspondent's messages, as the button does; a message window on top takes the key instead.
+  test('the spam shortcut reports the open conversation, unless a message window is on top', async (t) => {
+    // The delete just before this is still in its undo window: taken back, so waiting out this
+    // test's window does not commit it (see the before() of the cross-account tests below).
+    await React.act(async () => { useStore.getState().notifications.forEach(n => n.onUndo?.()); useStore.setState({ notifications: [] }); });
+    // m2 is the reader's reply, sent from this account; reporting spam leaves it out.
+    const accounts = useStore.getState().accounts;
+    t.after(() => React.act(async () => { useStore.setState({ messageWindows: [], accounts }); }));
+    useStore.setState({ accounts: [{ id: 'acct', email_address: 'me@x.z', folder_mappings: { sent: '[Gmail]/Sent Mail' } }] });
+    useStore.getState().setSelectedMessage('m1');
+    await React.act(async () => {
+      root.render(React.createElement(ConversationPane, { key: 'spam', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm1' }));
+    });
+    await React.act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    const spamSent = () => requests.filter(r => /\/mail\/messages\/[^/]+\/spam$/.test(r.url)).map(r => r.url.split('/messages/')[1]).sort();
+    requests.length = 0;
+
+    // Past the undo window, after which an action commits.
+    const settle = () => React.act(async () => { await new Promise(r => setTimeout(r, UNDO_COMMIT_DELAY_MS + 300)); });
+
+    await React.act(async () => { useStore.setState({ messageWindows: [{ messageId: 'w1', z: 1, minimized: false }] }); });
+    await React.act(async () => { shortcutBus.emit('markSpamOpen'); });
+    assert.equal(useStore.getState().notifications.some(n => n.title === 'spam.conversationMovedToSpam'), false, 'left to the window on top');
+    await settle();
+    assert.deepEqual(spamSent(), []);
+
+    await React.act(async () => { useStore.setState({ messageWindows: [] }); });
+    await React.act(async () => { shortcutBus.emit('markSpamOpen'); });
+    assert.ok(useStore.getState().notifications.some(n => n.title === 'spam.conversationMovedToSpam'), 'the undo toast, as for the button');
+    await settle();
+    assert.deepEqual(spamSent(), ['m1/spam', 'm3/spam'], "Ana's messages, not the reader's own reply");
   });
 });
 

@@ -975,6 +975,10 @@
         "label": "Eliminar",
         "description": "Eliminar mensaje / selección"
       },
+      "markSpam": {
+        "label": "Marcar como Spam",
+        "description": "Marcar mensaje / selección como spam"
+      },
       "toggleStar": {
         "label": "Destacar",
         "description": "Activar o quitar el destacado del mensaje actual"

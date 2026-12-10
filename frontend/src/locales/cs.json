@@ -1059,6 +1059,10 @@
         "label": "Smazat",
         "description": "Smazat zprávu nebo výběr"
       },
+      "markSpam": {
+        "label": "Označit jako spam",
+        "description": "Označit zprávu nebo výběr jako spam"
+      },
       "toggleStar": {
         "label": "Hvězdička",
         "description": "Přidat nebo odebrat hvězdičku u aktuální zprávy"

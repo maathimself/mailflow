@@ -49,6 +49,8 @@ export const ACTION_DEFS = {
   loadRemoteImages: { groupKey: 'shortcuts.groups.messageActions', labelKey: 'shortcuts.actions.loadRemoteImages.label', descriptionKey: 'shortcuts.actions.loadRemoteImages.description', defaultKey: 'i' },
   archive:       { groupKey: 'shortcuts.groups.messageActions', labelKey: 'shortcuts.actions.archive.label',       descriptionKey: 'shortcuts.actions.archive.description',       defaultKey: 'e'  },
   delete:        { groupKey: 'shortcuts.groups.messageActions', labelKey: 'shortcuts.actions.delete.label',        descriptionKey: 'shortcuts.actions.delete.description',        defaultKey: '#'  },
+  // #793: what the open message's or conversation's Spam button does, or the context menu's on a selection.
+  markSpam:      { groupKey: 'shortcuts.groups.messageActions', labelKey: 'shortcuts.actions.markSpam.label',      descriptionKey: 'shortcuts.actions.markSpam.description',      defaultKey: '!'  },
   toggleStar:    { groupKey: 'shortcuts.groups.messageActions', labelKey: 'shortcuts.actions.toggleStar.label',    descriptionKey: 'shortcuts.actions.toggleStar.description',    defaultKey: 's'  },
   toggleRead:    { groupKey: 'shortcuts.groups.messageActions', labelKey: 'shortcuts.actions.toggleRead.label',    descriptionKey: 'shortcuts.actions.toggleRead.description',    defaultKey: 'm'  },
   selectMessage: { groupKey: 'shortcuts.groups.messageActions', labelKey: 'shortcuts.actions.selectMessage.label', descriptionKey: 'shortcuts.actions.selectMessage.description', defaultKey: 'x'      },
@@ -124,12 +126,16 @@ export function getShortcutConflicts(userOverrides = {}) {
     : []);
 }
 
+// Characters typed with Shift on common layouts, whose event.key already says so: bound and
+// recorded without a separate shift+ (?, help; #, delete; !, spam).
+const SHIFTED_PUNCTUATION = new Set(['?', '#', '!']);
+
 export function shortcutBindingFromEvent(event) {
   if (!event?.key) return null;
   const key = event.key.toLowerCase();
   const modifiers = [
     (event.ctrlKey || event.metaKey) && 'ctrl',
-    event.shiftKey && key !== '?' && key !== '#' && 'shift',
+    event.shiftKey && !SHIFTED_PUNCTUATION.has(key) && 'shift',
     event.altKey && 'alt',
   ].filter(Boolean);
   return modifiers.length ? `${modifiers.join('+')}+${key}` : event.key;
@@ -186,7 +192,7 @@ export function resolveShortcutAction(event, userOverrides = {}) {
     const alt = pieces.includes('alt');
     if (pieces.some(piece => piece !== 'ctrl' && piece !== 'shift' && piece !== 'alt')) continue;
     if (command !== isCommand || alt !== !!event.altKey || bare !== key) continue;
-    if (shift !== !!event.shiftKey && key !== '?' && key !== '#') continue;
+    if (shift !== !!event.shiftKey && !SHIFTED_PUNCTUATION.has(key)) continue;
     if (shift && !event.shiftKey) continue;
     // Keep the last registered action, matching getShortcutConflicts().
     found = action;

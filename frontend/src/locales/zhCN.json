@@ -975,6 +975,10 @@
         "label": "删除",
         "description": "删除邮件 / 所选项"
       },
+      "markSpam": {
+        "label": "标记为垃圾邮件",
+        "description": "将邮件 / 所选项标记为垃圾邮件"
+      },
       "toggleStar": {
         "label": "加星标",
         "description": "切换当前邮件的星标"

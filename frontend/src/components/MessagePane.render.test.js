@@ -78,6 +78,7 @@ const { useStore } = await import('../store/index.js');
 const { aiRuns } = await import('../utils/aiRunRegistry.js');
 const { api } = await import('../utils/api.js');
 const { shortcutBus } = await import('../utils/shortcutBus.js');
+const { flushUndoables } = await import('../utils/undoableAction.js');
 const MessagePane = (await import('./MessagePane.jsx')).default;
 
 const MSG_A = { id: 'a1', account_id: 'acct', folder: 'INBOX', uid: 1, subject: 'First', from_email: 'x@y.z', from_name: 'X', date: new Date().toISOString(), is_read: true, to_addresses: [], cc_addresses: [] };
@@ -1006,6 +1007,50 @@ describe('the next message opens after the pane removes the open one', () => {
     await click(paneButton('message.delete'));
     assert.equal(useStore.getState().selectedMessageId, null);
     useStore.setState({ afterRemove: 'next' });
+  });
+});
+
+// #793: the spam shortcut with nothing selected in the list (markSpamOpen) is the toolbar's Mark as
+// spam: only where the toolbar offers it, and not while a message window is on top.
+describe('the spam shortcut in the reading pane', () => {
+  const MSG_S = { ...MSG_A, id: 'spam-1', uid: 51, subject: 'Prize' };
+  const show = async (message) => {
+    useStore.setState({ afterRemove: 'next', searchQuery: '', notifications: [], messageWindows: [] });
+    useStore.getState().setFolders('acct', [{ path: 'INBOX', name: 'INBOX' }, { path: 'Junk', name: 'Junk', special_use: '\\Junk' }]);
+    useStore.getState().setMessages([{ ...message }, { ...MSG_B }]);
+    await React.act(async () => { useStore.getState().setSelectedMessage(message.id); });
+    await React.act(async () => { root.render(React.createElement(MessagePane)); await new Promise(r => setTimeout(r, 20)); });
+  };
+  const reported = () => useStore.getState().notifications.some(n => typeof n.onUndo === 'function');
+
+  test('reports the open message, and sends it once the undo window closes', async (t) => {
+    const markSpam = t.mock.method(api, 'markSpam', async () => ({}));
+    await show(MSG_S);
+    await React.act(async () => { shortcutBus.emit('markSpamOpen'); });
+    assert.ok(reported(), 'the undo toast, as for the toolbar button');
+    assert.ok(!useStore.getState().messages.some(m => m.id === MSG_S.id), 'it leaves the list');
+    await React.act(async () => { await flushUndoables(); });
+    assert.deepEqual(markSpam.mock.calls.map(call => call.arguments[0]), [MSG_S.id]);
+  });
+
+  test('does nothing in Junk, where the toolbar offers Not spam instead', async (t) => {
+    const markSpam = t.mock.method(api, 'markSpam', async () => ({}));
+    const markHam = t.mock.method(api, 'markHam', async () => ({}));
+    await show({ ...MSG_S, id: 'spam-2', folder: 'Junk' });
+    await React.act(async () => { shortcutBus.emit('markSpamOpen'); });
+    await React.act(async () => { await flushUndoables(); });
+    assert.equal(reported(), false);
+    assert.equal(markSpam.mock.callCount() + markHam.mock.callCount(), 0);
+  });
+
+  test('leaves it to a message window on top', async (t) => {
+    const markSpam = t.mock.method(api, 'markSpam', async () => ({}));
+    await show({ ...MSG_S, id: 'spam-3' });
+    await React.act(async () => { useStore.setState({ messageWindows: [{ messageId: 'b2', z: 1, minimized: false }] }); });
+    t.after(() => { useStore.setState({ messageWindows: [] }); });
+    await React.act(async () => { shortcutBus.emit('markSpamOpen'); });
+    await React.act(async () => { await flushUndoables(); });
+    assert.equal(markSpam.mock.callCount(), 0);
   });
 });
 

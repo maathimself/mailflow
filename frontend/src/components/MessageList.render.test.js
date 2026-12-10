@@ -9,7 +9,7 @@
 // hook transforms .jsx with sucrase, and react-i18next is stubbed because the component only
 // needs t() to return something.
 
-import { test, describe, after } from 'node:test';
+import { test, describe, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -91,6 +91,7 @@ const { useStore } = await import('../store/index.js');
 // long after the last test. A different user stops it, as a sign-out does.
 after(() => { useStore.getState().setUser({ id: 'after-all-tests' }); });
 const { shortcutBus } = await import('../utils/shortcutBus.js');
+const { flushUndoables } = await import('../utils/undoableAction.js');
 const { resolveConversationSelection } = await import('../utils/conversation.js');
 const { openAdjacentRow } = await import('../utils/listSelection.js');
 const MessageList = (await import('./MessageList.jsx')).default;
@@ -1919,4 +1920,92 @@ test('a swipe set to Snooze opens the picker, and only a chosen time snoozes the
     window.innerWidth = width;
     await React.act(async () => { root.unmount(); root = null; useStore.setState({ swipeActions: { left: 'archive', right: 'markRead' }, notifications: [] }); });
   }
+});
+
+// #793: the spam shortcut. With rows selected it is the selection bar's Mark as spam; with none it
+// is left to the pane showing the open message (markSpamOpen). Unmounting sends a pending action at
+// once, so the tests read what reached the server without waiting out the undo window.
+describe('MessageList — the spam shortcut (#793)', () => {
+  // Each test its own ids: a message reported as spam stays held out of the list for a while.
+  let S1, S2, S3;
+  let run = 0;
+  beforeEach(() => {
+    run++;
+    [S1, S2, S3] = [1, 2, 3].map(n => ({ ...MESSAGE, id: `sp${run}-${n}`, uid: 30 + run * 3 + n, message_id: `<sp${run}-${n}@example.com>`, subject: `Spam test ${n}` }));
+  });
+  const FOLDERS = [{ path: 'INBOX', name: 'INBOX' }, { path: 'Junk', name: 'Junk', special_use: '\\Junk' }];
+  const CHECK = 'svg[stroke-width="3"] polyline[points="20 6 9 17 4 12"]';
+  const select = async (...ids) => {
+    await React.act(async () => { useStore.getState().setSelectedMessage(ids[0]); });
+    for (const id of ids.slice(1)) {
+      const row = container.querySelector(`[data-msgid="${id}"]`);
+      await React.act(async () => {
+        (row.querySelector('[draggable]') || row).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+      });
+    }
+    const checked = [...container.querySelectorAll('[data-msgid]')].filter(r => r.querySelector(CHECK)).map(r => r.getAttribute('data-msgid'));
+    assert.deepEqual(checked.sort(), [...ids].sort(), 'precondition: the rows are selected');
+  };
+  const rowIds = () => [...container.querySelectorAll('[data-msgid]')].map(r => r.getAttribute('data-msgid'));
+  const spamSent = () => CALLS.filter(c => c.method === 'POST' && /\/mail\/messages\/[^/]+\/spam$/.test(c.path)).map(c => c.path.split('/messages/')[1]).sort();
+  // What the page does when it is hidden: sends whatever is still in its undo window.
+  async function flush() {
+    await React.act(async () => { await flushUndoables(); await new Promise(r => setTimeout(r, 30)); });
+    await React.act(async () => root.unmount());
+    root = null;
+    await React.act(async () => { await new Promise(r => setTimeout(r, 30)); useStore.setState({ selectedMessageId: null, notifications: [] }); });
+  }
+  let opened;
+  const onOpen = () => { opened++; };
+  beforeEach(() => { opened = 0; shortcutBus.on('markSpamOpen', onOpen); });
+  afterEach(() => { shortcutBus.off('markSpamOpen', onOpen); ROUTES = {}; });
+
+  test('with rows selected, reports exactly those, as the selection bar does', async () => {
+    await mount({ rows: [S1, S2, S3], threadedView: false });
+    await React.act(async () => { useStore.setState({ folders: { 'acct-1': FOLDERS }, notifications: [] }); });
+    await select(S1.id, S3.id);
+    CALLS = [];
+    await React.act(async () => { shortcutBus.emit('markSpam'); });
+    assert.deepEqual(rowIds(), [S2.id], 'the reported rows leave the list');
+    assert.ok(useStore.getState().notifications.some(n => typeof n.onUndo === 'function'), 'with an undo');
+    assert.equal(opened, 0, 'the open message is not reported as well');
+    await flush();
+    assert.deepEqual(spamSent(), [`${S1.id}/spam`, `${S3.id}/spam`]);
+  });
+
+  test('loads a folder list it does not have yet, then reports the selection', async () => {
+    ROUTES['/accounts/acct-1/folders'] = [200, FOLDERS];
+    await mount({ rows: [S1, S2, S3], threadedView: false });
+    await React.act(async () => { useStore.setState({ folders: {}, notifications: [] }); });
+    await select(S1.id, S2.id);
+    CALLS = [];
+    await React.act(async () => { shortcutBus.emit('markSpam'); await new Promise(r => setTimeout(r, 30)); });
+    assert.deepEqual(rowIds(), [S3.id]);
+    await flush();
+    assert.deepEqual(spamSent(), [`${S1.id}/spam`, `${S2.id}/spam`]);
+  });
+
+  test('a selection already in Junk is left alone: the key never means Not spam', async () => {
+    const inJunk = [S1, S3].map(m => ({ ...m, folder: 'Junk' }));
+    await mount({ rows: inJunk, threadedView: false, folder: 'Junk' });
+    await React.act(async () => { useStore.setState({ folders: { 'acct-1': FOLDERS }, notifications: [] }); });
+    await select(S1.id, S3.id);
+    CALLS = [];
+    await React.act(async () => { shortcutBus.emit('markSpam'); await new Promise(r => setTimeout(r, 30)); });
+    assert.deepEqual(rowIds().sort(), [S1.id, S3.id]);
+    assert.equal(opened, 0);
+    await flush();
+    assert.deepEqual(CALLS.filter(c => /\/(spam|ham)$/.test(c.path)), []);
+  });
+
+  test('with nothing selected, the pane showing the open message takes it', async () => {
+    await mount({ rows: [S1, S2], threadedView: false });
+    await React.act(async () => { useStore.setState({ folders: { 'acct-1': FOLDERS }, notifications: [] }); useStore.getState().setSelectedMessage(S1.id); });
+    CALLS = [];
+    await React.act(async () => { shortcutBus.emit('markSpam'); });
+    assert.equal(opened, 1);
+    assert.deepEqual(rowIds(), [S1.id, S2.id], 'the list itself takes nothing');
+    await flush();
+    assert.deepEqual(spamSent(), []);
+  });
 });

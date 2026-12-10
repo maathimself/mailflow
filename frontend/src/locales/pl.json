@@ -991,6 +991,10 @@
         "label": "Usuń",
         "description": "Usuń wiadomość / zaznaczenie"
       },
+      "markSpam": {
+        "label": "Oznacz jako spam",
+        "description": "Oznacz wiadomość / zaznaczenie jako spam"
+      },
       "toggleStar": {
         "label": "Oznacz gwiazdką",
         "description": "Przełącz gwiazdkę bieżącej wiadomości"

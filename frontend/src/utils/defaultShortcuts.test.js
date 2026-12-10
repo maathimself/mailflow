@@ -21,7 +21,7 @@ describe('general shortcut resolution', () => {
     const warn = t.mock.method(console, 'warn', () => {});
     const plain = buildKeyMap();
     const modified = buildModKeyMap();
-    for (const [key, action] of Object.entries({ u: 'markUnread', i: 'loadRemoteImages', f: 'forward', '?': 'showHelp', '#': 'delete' })) assert.equal(plain[key], action);
+    for (const [key, action] of Object.entries({ u: 'markUnread', i: 'loadRemoteImages', f: 'forward', '?': 'showHelp', '#': 'delete', '!': 'markSpam' })) assert.equal(plain[key], action);
     for (const [key, action] of Object.entries({ 'shift+u': 'unsubscribe', enter: 'replyAllFromSelection', '\\': 'toggleLeftSidebar', l: 'openLabelPicker' })) assert.equal(modified[key], action);
     for (let n = 1; n <= 9; n++) assert.equal(modified[String(n)], `goVisibleMailbox${n}`);
     assert.equal(warn.mock.callCount(), 0);
@@ -33,6 +33,11 @@ describe('general shortcut resolution', () => {
     assert.equal(resolveShortcutAction(keyEvent('\\', { ctrlKey: true })), 'toggleLeftSidebar');
     assert.equal(resolveShortcutAction(keyEvent('?', { shiftKey: true })), 'showHelp');
     assert.equal(resolveShortcutAction(keyEvent('#', { shiftKey: true })), 'delete');
+    // #793: ! as typed with Shift (US) and without (AZERTY), and recorded as '!' in Settings.
+    assert.equal(resolveShortcutAction(keyEvent('!', { shiftKey: true })), 'markSpam');
+    assert.equal(resolveShortcutAction(keyEvent('!')), 'markSpam');
+    assert.equal(shortcutBindingFromEvent(keyEvent('!', { shiftKey: true })), '!');
+    assert.equal(resolveShortcutAction(keyEvent('1', { shiftKey: true })), null);
     assert.equal(resolveShortcutAction(keyEvent('e', { ctrlKey: true })), null);
     assert.equal(resolveShortcutAction(keyEvent('Enter', { ctrlKey: true, shiftKey: true })), null);
     assert.equal(resolveShortcutAction(keyEvent('r', { shiftKey: true })), null);

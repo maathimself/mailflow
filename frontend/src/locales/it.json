@@ -975,6 +975,10 @@
         "label": "Elimina",
         "description": "Elimina messaggio / selezione"
       },
+      "markSpam": {
+        "label": "Segnala come Spam",
+        "description": "Segnala messaggio / selezione come spam"
+      },
       "toggleStar": {
         "label": "Segna con stella",
         "description": "Attiva o disattiva la stella sul messaggio corrente"

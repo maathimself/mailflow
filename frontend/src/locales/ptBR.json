@@ -975,6 +975,10 @@
         "label": "Excluir",
         "description": "Excluir a mensagem / seleção"
       },
+      "markSpam": {
+        "label": "Marcar como spam",
+        "description": "Marcar a mensagem / seleção como spam"
+      },
       "toggleStar": {
         "label": "Estrela",
         "description": "Alternar a estrela da mensagem atual"

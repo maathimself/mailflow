@@ -30,6 +30,7 @@ import { useListFirst } from '../hooks/useListFirst.js';
 import { useHeaderControlsFit } from '../hooks/useHeaderControlsFit.js';
 import GtdTabList from './GtdTabList.jsx';
 import { useUiScale, descale } from '../hooks/useUiScale.js';
+import { loadAccountFolders } from '../hooks/useAccountFolders.js';
 import { descaleCss } from '../utils/uiScaleCss.js';
 import {
   gtdActiveForContext, buildGtdDisplaySections, GTD_COLORS, GTD_CHIP_BG, sectionBadge, isSelectedRow,
@@ -2273,6 +2274,13 @@ function MailboxList() {
       }
     };
 
+    // #793: with rows selected, the selection bar's Mark as spam; otherwise the open message's or
+    // conversation's own Spam button, which the pane showing it runs (markSpamOpen).
+    const onMarkSpam = () => {
+      if (scRef.current.selectedIds.size > 0) scRef.current.spamSelection?.();
+      else shortcutBus.emit('markSpamOpen');
+    };
+
     const onToggleRead = () => {
       const { messages, selectedMessageId, updateMessage, decrementUnread, incrementUnread, adjustCategoryCount } = getState();
       if (!selectedMessageId) return;
@@ -2367,6 +2375,7 @@ function MailboxList() {
     shortcutBus.on('selectMessage', onSelect);
     shortcutBus.on('archive',       onArchive);
     shortcutBus.on('delete',        onDelete);
+    shortcutBus.on('markSpam',      onMarkSpam);
     shortcutBus.on('toggleRead',    onToggleRead);
     shortcutBus.on('markUnread',    onMarkUnread);
     shortcutBus.on('forward',       onForward);
@@ -2381,6 +2390,7 @@ function MailboxList() {
       shortcutBus.off('selectMessage', onSelect);
       shortcutBus.off('archive',       onArchive);
       shortcutBus.off('delete',        onDelete);
+      shortcutBus.off('markSpam',      onMarkSpam);
       shortcutBus.off('toggleRead',    onToggleRead);
       shortcutBus.off('markUnread',    onMarkUnread);
       shortcutBus.off('forward',       onForward);
@@ -2991,6 +3001,28 @@ function MailboxList() {
     setShowBulkMore(false);
     performSpamLabel(selectedMsgs, bulkSpam.action);
     clearSelection();
+  };
+  // The spam shortcut on a selection (#793): Mark as spam where the selection bar offers it, never
+  // Not spam. Accounts whose folders have not loaded are loaded first, and asked about once more.
+  // Read from the store at the time, as the folder lists it loads land there before any re-render.
+  scRef.current.spamSelection = (retry = true) => {
+    const { selectedIds: ids, displayMessages: shown } = scRef.current;
+    const chosen = shown.filter(m => ids.has(m.id));
+    const state = useStore.getState();
+    const verdict = selectionSpamAction(chosen, acct => {
+      const account = state.accounts.find(a => a.id === acct);
+      if (!state.folders[acct] && !account?.folder_mappings?.spam) return null;
+      return spamFolderPaths(account, state.folders[acct]);
+    });
+    if (verdict.action === 'spam' && verdict.enabled) {
+      setShowBulkMore(false);
+      performSpamLabel(chosen, 'spam');
+      clearSelection();
+      return;
+    }
+    if (!retry || !verdict.pending) return;
+    Promise.all([...new Set(chosen.map(m => m.account_id))].map(loadAccountFolders))
+      .then(() => scRef.current.spamSelection?.(false));
   };
   // messages are the selected rows as shown: a thread row is its representative message, not
   // expanded to every member the way handleBulkMove expands it. A plugin that needs every member

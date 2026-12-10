@@ -975,6 +975,10 @@
         "label": "Delete",
         "description": "Delete message / selection"
       },
+      "markSpam": {
+        "label": "Mark as Spam",
+        "description": "Mark message / selection as spam"
+      },
       "toggleStar": {
         "label": "Star",
         "description": "Toggle star on the current message"
