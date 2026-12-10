@@ -2085,18 +2085,51 @@ describe('walkStructure attached messages', () => {
     expect(results.attachments.map(a => [a.part, a.filename, a.type])).toEqual([['2', 'x.eml', 'message/rfc822']]);
   });
 
-  it('keeps walking into an embedded message with no file marker, as a bounce report has', () => {
-    const results = walk({
-      type: 'multipart/report',
-      childNodes: [
-        { part: '1', type: 'text/plain', encoding: '7bit', parameters: { charset: 'utf-8' } },
-        { part: '2', type: 'message/delivery-status', encoding: '7bit' },
-        { part: '3', type: 'message/rfc822', encoding: '7bit', envelope: { subject: 'Original' },
-          childNodes: [{ part: '3', type: 'text/plain', encoding: '7bit', parameters: { charset: 'utf-8' } }] },
-      ],
-    });
+  // #812: a report's own notice is its body, and the original it carries is listed as an .eml. It
+  // used to be walked into, and an original with HTML replaced the notice: a bounce showed the
+  // message that bounced and not why.
+  const bounce = (notice, original) => ({
+    type: 'multipart/report',
+    childNodes: [
+      ...notice,
+      { part: '2', type: 'message/delivery-status', encoding: '7bit' },
+      { part: '3', type: 'message/rfc822', encoding: '7bit', size: 2048, envelope: { subject: 'Original' }, childNodes: original },
+    ],
+  });
+  const plainNotice = [{ part: '1', type: 'text/plain', encoding: '7bit', parameters: { charset: 'utf-8' } }];
+  const htmlOriginal = [{ part: '3', type: 'multipart/alternative', childNodes: [
+    { part: '3.1', type: 'text/plain', encoding: '7bit', parameters: { charset: 'utf-8' } },
+    { part: '3.2', type: 'text/html', encoding: 'quoted-printable', parameters: { charset: 'utf-8' } },
+  ] }];
+
+  it('shows a bounce\'s own notice and lists the message that bounced as an .eml (Postfix)', () => {
+    const results = walk(bounce(plainNotice, htmlOriginal));
+    expect(results.textParts.map(p => p.part)).toEqual(['1']);
+    expect(results.attachments).toEqual([{
+      part: '3', filename: 'Original.eml', type: 'message/rfc822', encoding: '7bit', size: 2048, disposition: '',
+    }]);
+  });
+
+  it('takes a notice with plain and HTML alternatives as the report\'s own text (Exchange)', () => {
+    const results = walk(bounce([{ part: '1', type: 'multipart/alternative', childNodes: [
+      { part: '1.1', type: 'text/plain', encoding: '7bit', parameters: { charset: 'utf-8' } },
+      { part: '1.2', type: 'text/html', encoding: '7bit', parameters: { charset: 'utf-8' } },
+    ] }], htmlOriginal));
+    expect(results.textParts.map(p => p.part)).toEqual(['1.1', '1.2']);
+    expect(results.attachments.map(a => [a.part, a.filename])).toEqual([['3', 'Original.eml']]);
+  });
+
+  it('still shows the original inline when a report has no text of its own', () => {
+    const results = walk(bounce([], htmlOriginal));
     expect(results.attachments).toEqual([]);
-    expect(results.textParts.map(p => p.part)).toEqual(['1', '3']);
+    expect(results.textParts.map(p => p.part)).toEqual(['3.1', '3.2']);
+  });
+
+  it('does not take an attached file in a report for its own text', () => {
+    const results = walk(bounce([{ part: '1', type: 'text/plain', encoding: '7bit', disposition: 'attachment',
+      dispositionParameters: { filename: 'log.txt' } }], htmlOriginal));
+    expect(results.textParts.map(p => p.part)).toEqual(['3.1', '3.2']);
+    expect(results.attachments.map(a => a.filename)).toEqual(['log.txt']);
   });
 
   it('records files nested in a forward of a forward, flattened and capped', () => {

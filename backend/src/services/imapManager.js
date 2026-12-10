@@ -1362,6 +1362,20 @@ function pushAttachedMessage(node, results) {
   });
 }
 
+// A report (multipart/report: a bounce, a delivery delay, a read receipt) says what happened in its
+// own text, then carries the original message, usually unmarked. Walked into, the original's HTML
+// became the body over the report's plain-text notice, so a bounce showed the message that bounced
+// and not why (#812). When the report has text of its own, that is the body and the original is
+// listed as an .eml, as an attached forward is; with none, its original is still shown inline.
+function reportOwnText(node) {
+  const type = (node?.type || '').toLowerCase();
+  if (type.startsWith('message/')) return false;
+  if (node.childNodes?.length) return node.childNodes.some(reportOwnText);
+  return (type === 'text/plain' || type === 'text/html')
+    && (node.disposition || '').toLowerCase() !== 'attachment'
+    && !(node.dispositionParameters?.filename || node.parameters?.name);
+}
+
 // inRelated: the part sits inside a multipart/related, whose images the HTML may reference by
 // Content-Location or file name rather than by Content-ID (RFC 2557).
 function walkNode(node, results, inRelated) {
@@ -1369,6 +1383,14 @@ function walkNode(node, results, inRelated) {
   const type = (node.type || '').toLowerCase();
   if (isAttachedMessage(node, type)) {
     pushAttachedMessage(node, results);
+    return;
+  }
+  if (type === 'multipart/report' && node.childNodes?.some(reportOwnText)) {
+    for (const child of node.childNodes) {
+      const childType = (child.type || '').toLowerCase();
+      if (childType === 'message/rfc822' && child.childNodes?.length) pushAttachedMessage(child, results);
+      else walkNode(child, results, inRelated);
+    }
     return;
   }
   if (node.childNodes && node.childNodes.length > 0) {
