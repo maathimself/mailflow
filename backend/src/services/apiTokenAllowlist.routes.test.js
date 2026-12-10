@@ -111,7 +111,7 @@ describe('the API token allowlist against the routers', () => {
     for (const entry of API_TOKEN_ROUTES) {
       const label = `${entry.method} ${entry.path}`;
       // No route registered earlier, in another router, a literal sibling or a parameter route, takes the request first.
-      const reached = dispatch(entry.method, entry.path.replaceAll(':uuid', ID));
+      const reached = dispatch(entry.method, entry.path.replaceAll(':uuid', ID).replaceAll(':part', '2'));
       expect(reached && shape(reached.path), label).toBe(shape(entry.path));
       if (reached.owner === 'index.js') expect(INLINE, label).toContain(entry.path);
       else expect(REVIEWED.has(reached.owner), `${label} is served by ${reached.owner}`).toBe(true);
@@ -139,7 +139,7 @@ describe('the API token allowlist against the routers', () => {
 
   it('refuses the allowlisted paths for every method no entry names', () => {
     for (const entry of API_TOKEN_ROUTES) {
-      const url = entry.path.replaceAll(':uuid', ID);
+      const url = entry.path.replaceAll(':uuid', ID).replaceAll(':part', '2');
       for (const method of ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
         const listed = API_TOKEN_ROUTES.find(r => r.method === method && r.path === entry.path) ?? null;
         expect(matchApiTokenRoute(method, url), `${method} ${url}`).toBe(listed);

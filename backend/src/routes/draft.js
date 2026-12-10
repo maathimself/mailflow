@@ -11,7 +11,7 @@ import { storeFetchedBody } from '../services/messageBodyStore.js';
 import { embedInlineDataImages } from '../utils/inlineImages.js';
 import { imapManager } from '../index.js';
 import { noteDraftsChanged, resolveDraftsFolder, isDraftsPath, findReplacedDraft } from '../services/draftCopies.js';
-import { draftFolderPaths, createReplyGraph, replyChainIdsFor, indexReplyDrafts, createReplyDraftIndex, headerIds } from '../services/replyDraftLookup.js';
+import { draftFolderPaths, createReplyGraph, replyChainIdsFor, indexReplyDrafts, indexDirectReplyDrafts, createReplyDraftIndex, headerIds } from '../services/replyDraftLookup.js';
 
 // deleteSentDraft lived here before it moved to services/draftCopies.js.
 export { deleteSentDraft } from '../services/draftCopies.js';
@@ -129,9 +129,12 @@ function rowMembers(seed, context, threaded) {
   return threaded ? context.groups?.get(seed.thread_key || seed.thread_id) || [] : [seed];
 }
 
+// index: { component } drafts matched across a conversation's reply chain, for conversation rows;
+// { direct } drafts by the message they reply to, for a single message (#794).
 function rowDraft(seed, context, index, threaded) {
+  if (!threaded) return index.direct.get(seed.account_id)?.get(seed.message_id) || null;
   const matches = rowMembers(seed, context, threaded).map(member =>
-    index.get(member.account_id)?.get(member.message_id)).filter(Boolean);
+    index.component.get(member.account_id)?.get(member.message_id)).filter(Boolean);
   return matches.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0)
     || String(a.id).localeCompare(String(b.id)))[0] || null;
 }
@@ -147,7 +150,8 @@ const CACHED_DRAFT_PAGE_SIZE = 500;
 async function cachedReplyDraftIndex(context) {
   const accountIds = [...context.accounts.keys()];
   const paths = [...new Set([...context.paths.values()].flat())];
-  if (!accountIds.length || !paths.length) return new Map();
+  const none = { component: new Map(), direct: new Map() };
+  if (!accountIds.length || !paths.length) return none;
   const pageAfter = async after => (await query(`
     /* draft_candidates */ SELECT id, account_id, folder, uid, message_id,
       in_reply_to, thread_references, thread_id, thread_key, date FROM messages
@@ -156,14 +160,14 @@ async function cachedReplyDraftIndex(context) {
       AND ($3::uuid IS NULL OR id > $3::uuid)
     ORDER BY id LIMIT $4`, [accountIds, paths, after, CACHED_DRAFT_PAGE_SIZE])).rows;
   let page = await pageAfter(null);
-  if (!page.length) return new Map();
+  if (!page.length) return none;
   const index = createReplyDraftIndex(await replyGraph(context), context.paths);
   while (page.length) {
     index.add(page);
     if (page.length < CACHED_DRAFT_PAGE_SIZE) break;
     page = await pageAfter(page.at(-1).id);
   }
-  return index.result(context.members);
+  return { component: index.result(context.members), direct: index.replies(context.members) };
 }
 
 router.post('/reply-drafts/indicators', async (req, res) => {
@@ -206,7 +210,7 @@ router.get('/messages/:id/reply-draft', async (req, res) => {
       searches.set(accountId, { account, paths, ids });
       candidates.push(...await imapManager.findReplyDrafts(account, paths, ids));
     }
-    const index = indexReplyDrafts(graph, candidates, context.paths);
+    const index = { component: indexReplyDrafts(graph, candidates, context.paths), direct: indexDirectReplyDrafts(candidates, context.paths) };
     const draft = rowDraft(selected, context, index, scope.threaded);
     if (!draft || req.query.open !== 'true') return res.json({ draft });
     if (!draft.message_id) throw new Error('This draft has no verifiable Message-ID');

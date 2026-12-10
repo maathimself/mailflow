@@ -195,3 +195,48 @@ describe('incremental cached draft index', () => {
     expect(result.get('account-a').get(A.message_id).id).toBe('a');
   });
 });
+
+// #794: with conversations off, a row is one message, and only a draft replying to it is its own.
+describe('drafts by the message they reply to (#794)', () => {
+  const msg = (id, irt, refs, date) => ({ id, account_id: 'acc', folder: 'INBOX', message_id: `<${id}@t>`,
+    in_reply_to: irt && `<${irt}@t>`, thread_references: refs, date });
+  const R = msg('r', null, null, '2026-01-01T10:00:00Z');
+  const A = msg('a', 'r', '<r@t>', '2026-01-01T10:10:00Z');
+  const B = msg('b', 'a', '<r@t> <a@t>', '2026-01-01T10:20:00Z');
+  const C = msg('c', 'b', '<r@t> <a@t> <b@t>', '2026-01-01T10:40:00Z'); // arrives after the draft
+  const toB = { id: 'd', account_id: 'acc', folder: 'Drafts', uid: '1', message_id: '<d@t>',
+    in_reply_to: '<b@t>', thread_references: '<r@t> <b@t>', date: '2026-01-01T10:30:00Z' };
+  const paths = new Map([['acc', ['Drafts']]]);
+  const members = [R, A, B, C];
+  const marked = index => members.filter(m => index.get('acc')?.get(m.message_id)).map(m => m.id);
+
+  it('marks only the message a draft replies to; the conversation index still marks the chain', () => {
+    const index = lookup.createReplyDraftIndex(lookup.createReplyGraph(members), paths);
+    index.add([toB]);
+    expect(marked(index.replies(members))).toEqual(['b']);
+    expect(marked(index.result(members))).toEqual(['r', 'a', 'b', 'c']);
+    expect(marked(lookup.indexDirectReplyDrafts([toB], paths))).toEqual(['b']);
+  });
+
+  it('keeps each message its own draft when two in one chain answer different messages', () => {
+    const toA = { ...toB, id: 'd2', uid: '2', message_id: '<d2@t>', in_reply_to: '<a@t>', thread_references: '<r@t> <a@t>', date: '2026-01-01T09:00:00Z' };
+    const index = lookup.createReplyDraftIndex(lookup.createReplyGraph(members), paths);
+    index.add([toB, toA]);
+    const replies = index.replies(members).get('acc');
+    expect(replies.get('<a@t>').id).toBe('d2');
+    expect(replies.get('<b@t>').id).toBe('d');
+    // The conversation index keeps one, the newest, for the whole chain.
+    expect(new Set(members.map(m => index.result(members).get('acc').get(m.message_id).id))).toEqual(new Set(['d']));
+  });
+
+  it('marks nothing for a draft without In-Reply-To, or one in another folder or account', () => {
+    expect(marked(lookup.indexDirectReplyDrafts([{ ...toB, in_reply_to: null }], paths))).toEqual([]);
+    expect(marked(lookup.indexDirectReplyDrafts([{ ...toB, folder: 'Archive' }], paths))).toEqual([]);
+    expect(marked(lookup.indexDirectReplyDrafts([{ ...toB, account_id: 'other' }], paths))).toEqual([]);
+  });
+
+  it('keeps the newer of two drafts to the same message', () => {
+    const newer = { ...toB, id: 'd3', uid: '3', message_id: '<d3@t>', date: '2026-01-01T11:00:00Z' };
+    expect(lookup.indexDirectReplyDrafts([toB, newer], paths).get('acc').get('<b@t>').id).toBe('d3');
+  });
+});

@@ -381,7 +381,7 @@ describe('API tokens card', () => {
     await openForm();
     // The descriptions are where a user learns the limits (nothing into Trash or Junk, drafts
     // only), so each one must sit with its own checkbox.
-    for (const [id, key] of [['read', 'Read'], ['organize', 'Organize'], ['draft', 'Draft']]) {
+    for (const [id, key] of [['read', 'Read'], ['organize', 'Organize'], ['draft', 'Draft'], ['attachments', 'Attachments']]) {
       assert.equal(scopeBox(id).closest('label').textContent,
         `admin.apiTokens.scope${key}Label` + `admin.apiTokens.scope${key}Desc`, `the ${id} checkbox`);
     }
@@ -407,6 +407,12 @@ describe('API tokens card', () => {
     assert.equal(scopeBox('read').disabled, false, 'free again once neither is ticked');
     assert.equal(scopeBox('read').checked, true, 'and still ticked, as the lock left it');
     assert.ok(!text().includes('admin.apiTokens.readLocked'));
+
+    // #822: Attachments finds its files through Read as well.
+    await click(scopeBox('attachments'));
+    assert.equal(scopeBox('read').disabled, true, 'Attachments locks it too');
+    await click(scopeBox('attachments'));
+    assert.equal(scopeBox('read').disabled, false);
 
     await click(scopeBox('read'));
     await click(scopeBox('draft'));

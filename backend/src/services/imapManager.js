@@ -1362,6 +1362,20 @@ function pushAttachedMessage(node, results) {
   });
 }
 
+// A report (multipart/report: a bounce, a delivery delay, a read receipt) says what happened in its
+// own text, then carries the original message, usually unmarked. Walked into, the original's HTML
+// became the body over the report's plain-text notice, so a bounce showed the message that bounced
+// and not why (#812). When the report has text of its own, that is the body and the original is
+// listed as an .eml, as an attached forward is; with none, its original is still shown inline.
+function reportOwnText(node) {
+  const type = (node?.type || '').toLowerCase();
+  if (type.startsWith('message/')) return false;
+  if (node.childNodes?.length) return node.childNodes.some(reportOwnText);
+  return (type === 'text/plain' || type === 'text/html')
+    && (node.disposition || '').toLowerCase() !== 'attachment'
+    && !(node.dispositionParameters?.filename || node.parameters?.name);
+}
+
 // inRelated: the part sits inside a multipart/related, whose images the HTML may reference by
 // Content-Location or file name rather than by Content-ID (RFC 2557).
 function walkNode(node, results, inRelated) {
@@ -1369,6 +1383,14 @@ function walkNode(node, results, inRelated) {
   const type = (node.type || '').toLowerCase();
   if (isAttachedMessage(node, type)) {
     pushAttachedMessage(node, results);
+    return;
+  }
+  if (type === 'multipart/report' && node.childNodes?.some(reportOwnText)) {
+    for (const child of node.childNodes) {
+      const childType = (child.type || '').toLowerCase();
+      if (childType === 'message/rfc822' && child.childNodes?.length) pushAttachedMessage(child, results);
+      else walkNode(child, results, inRelated);
+    }
     return;
   }
   if (node.childNodes && node.childNodes.length > 0) {
@@ -4942,6 +4964,18 @@ export class ImapManager {
     });
   }
 
+  // The account's own new-mail notification toggle, read fresh from the DB so a change takes
+  // effect on the next arrival without a reconnect. Defaults to enabled on any error, so a
+  // transient DB failure never silently drops notifications.
+  async _notificationsEnabled(accountId) {
+    try {
+      const r = await query('SELECT notifications_enabled FROM email_accounts WHERE id = $1', [accountId]);
+      return r.rows[0]?.notifications_enabled !== false;
+    } catch {
+      return true;
+    }
+  }
+
   async syncMessages(account, client, folder = 'INBOX', limit = 50, prefetchBody = true, noBodyParts = false) {
     const provider = providerProfile(account);
 
@@ -5497,7 +5531,15 @@ export class ImapManager {
           }
           // alertMessages: remaining messages not silenced by a mark_read rule, and mail a "Notify
           // me" rule filed elsewhere. A push for one of those opens it by id, in its new folder.
-          const { alertMessages, alertCount, send } = newMailAlerts({ remaining: newMessages, mutedIds, notifyMessages });
+          // notifications_enabled is read fresh here, not from the sync's account object: an IDLE
+          // connection captures that object at connect time, and a per-account notifications toggle
+          // must take effect without forcing a reconnect (reconnects churn the IMAP connection and
+          // some providers throttle them). Only for new INBOX mail — where the alerts live — so
+          // other folder syncs and quiet syncs add no query.
+          const notificationsEnabled = (folder === 'INBOX' && newMessages.length > 0)
+            ? await this._notificationsEnabled(account.id)
+            : true;
+          const { alertMessages, alertCount, send } = newMailAlerts({ remaining: newMessages, mutedIds, notifyMessages, notificationsEnabled });
           if (send) this.broadcast({
             type: 'new_messages', accountId: account.id,
             folder, messages: newMessages.slice(-5), count: newMessages.length,

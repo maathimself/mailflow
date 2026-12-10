@@ -2041,10 +2041,11 @@ export default function ComposeModal() {
       return;
     }
     setCloseDialogMode('close');
+    // Something unsaved: ask. Nothing to save closes, a draft reopened from Drafts and left as it
+    // was included: it stays in Drafts unchanged. It used to ask here too, with only Discard and
+    // Keep editing on offer, so the only ways out were deleting it or not closing (#868). Deleting
+    // stays on the Discard button.
     if (isDirty() || switchBlockRef.current()) {
-      setShowCloseDialog(true);
-    } else if (draftUid != null && draftWasPreExisting.current) {
-      // Opened from the drafts list with no modifications — ask to discard or keep.
       setShowCloseDialog(true);
     } else {
       closeCompose();
@@ -2444,7 +2445,8 @@ export default function ComposeModal() {
           <button
             onClick={() => {
               if (scheduledEdit) { handleClose(); return; }
-              if (isDirty() || switchBlockRef.current() || (draftUid != null && draftWasPreExisting.current)) {
+              // As handleClose: an untouched reopened draft closes and stays in Drafts (#868).
+              if (isDirty() || switchBlockRef.current()) {
                 setCloseDialogMode('close');
                 setShowDiscardSheet(true);
               } else {
