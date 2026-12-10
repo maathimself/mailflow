@@ -245,3 +245,51 @@ test('the Discard confirmation never offers Save, even with unsaved edits', asyn
     assert.equal(useStore.getState().composing, false);
   } finally { await unmount(root); }
 });
+
+// #868: a draft reopened from Drafts and left as it was has nothing to save. Closing it used to ask
+// with only Discard and Keep editing on offer; now it closes, and the draft stays in Drafts.
+const REOPENED = { accountId: 'on', draftUid: 12, draftFolder: 'Drafts', draftAccountId: 'on', to: ['to@example.test'], subject: 's', body: 'hi' };
+
+test('closing a reopened draft left untouched closes, and the draft stays', async () => {
+  const root = await mount(REOPENED);
+  try {
+    await click(buttons().find(b => b.getAttribute('title') === 'compose.toolbar.close'));
+    await settle();
+    assert.equal(useStore.getState().composing, false, 'closed without a prompt');
+    assert.ok(!document.body.textContent.includes('compose.discardDraft.title'));
+    assert.deepEqual(deletes(), [], 'nothing deleted');
+    assert.deepEqual(drafts(), [], 'nothing rewritten');
+  } finally { await unmount(root); }
+});
+
+test('on mobile, Cancel on a reopened draft left untouched closes as well', async () => {
+  const width = window.innerWidth;
+  window.innerWidth = 390;
+  const root = await mount(REOPENED);
+  try {
+    await click(byText('common.cancel'));
+    await settle();
+    assert.equal(useStore.getState().composing, false);
+    assert.deepEqual(deletes(), []);
+    assert.deepEqual(drafts(), []);
+  } finally { await unmount(root); window.innerWidth = width; }
+});
+
+test('a reopened draft that was edited still asks, with Save', async () => {
+  const root = await mount(REOPENED);
+  try {
+    await edit('changed');
+    await click(buttons().find(b => b.getAttribute('title') === 'compose.toolbar.close'));
+    assert.ok(byText('compose.closeDraft.save'), 'the close prompt offers Save');
+    assert.equal(useStore.getState().composing, true);
+  } finally { await unmount(root); }
+});
+
+test('Discard on a reopened draft left untouched still asks before deleting it', async () => {
+  const root = await mount(REOPENED);
+  try {
+    await click(discardButton());
+    assert.ok(document.body.textContent.includes('compose.discardDraft.title'));
+    assert.deepEqual(deletes(), []);
+  } finally { await unmount(root); }
+});
