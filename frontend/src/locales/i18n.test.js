@@ -532,6 +532,8 @@ const SAME_VALUE_ALLOWED = {
   'gtd.classified':                                  [['es', 'ptBR']], // "Etiqueta aplicada"
   'gtd.inboxZero':                                   [['en', 'ptBR']], // "Inbox Zero ✓"
   'gtd.showLess':                                    [['es', 'ptBR']], // "Mostrar menos"
+  'message.attachmentsShowAll':                      [['es', 'ptBR']], // "Mostrar todos ({{count}})"
+  'message.attachmentsShowLess':                     [['es', 'ptBR']], // "Mostrar menos"
   'gtd.showSome':                                    [['es', 'ptBR']], // "Mostrar {{available}} de {{total}}"
   'gtd.toggleSection':                               [['es', 'ptBR']], // "Alternar {{section}}"
   'lockScreen.unlockButton':                         [['es', 'ptBR']], // "Desbloquear"

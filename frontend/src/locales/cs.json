@@ -535,6 +535,8 @@
       "armed": "{{label}} — kliknutím znovu přesto stáhnete"
     },
     "downloadAll": "Stáhnout vše",
+    "attachmentsShowAll": "Zobrazit vše ({{count}})",
+    "attachmentsShowLess": "Zobrazit méně",
     "reply": "Odpovědět",
     "replyAll": "Odpovědět všem",
     "replyOptions": "Možnosti odpovědi",

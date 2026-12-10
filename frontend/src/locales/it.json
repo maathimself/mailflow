@@ -322,6 +322,8 @@
       "armed": "{{label}} — fai di nuovo clic per scaricare comunque"
     },
     "downloadAll": "Scarica tutto",
+    "attachmentsShowAll": "Mostra tutti ({{count}})",
+    "attachmentsShowLess": "Mostra meno",
     "reply": "Rispondi",
     "replyAll": "Rispondi a tutti",
     "replyOptions": "Opzioni di risposta",

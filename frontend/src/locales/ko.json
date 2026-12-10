@@ -322,6 +322,8 @@
       "doubleExt": "숨겨진 확장자: .{{ext}} — 실제 파일 형식은 마지막 확장자입니다"
     },
     "downloadAll": "모두 다운로드",
+    "attachmentsShowAll": "{{count}}개 모두 표시",
+    "attachmentsShowLess": "간략히 보기",
     "remoteImagesBlocked": "원격 이미지가 차단되었습니다.",
     "noContent": "메시지 내용을 찾을 수 없습니다.",
     "forward": "전달",

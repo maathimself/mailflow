@@ -322,6 +322,8 @@
       "armed": "{{label}} — erneut klicken, um trotzdem herunterzuladen"
     },
     "downloadAll": "Alle herunterladen",
+    "attachmentsShowAll": "Alle {{count}} anzeigen",
+    "attachmentsShowLess": "Weniger anzeigen",
     "reply": "Antworten",
     "replyAll": "Allen antworten",
     "replyOptions": "Antwortoptionen",

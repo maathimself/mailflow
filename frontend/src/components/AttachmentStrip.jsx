@@ -10,6 +10,16 @@ import { useStore } from '../store/index.js';
 // riskArmed value for the "Download all" link. A Symbol, so no attachment part can ever equal it.
 const DOWNLOAD_ALL = Symbol('download-all');
 
+// A long list starts collapsed (#653): more than COLLAPSE_ABOVE files show the first SHOWN_COLLAPSED,
+// plus every risky one wherever it is in the list, so a dangerous file is never behind the toggle.
+// Below that, hiding one or two files would save nothing.
+export const COLLAPSE_ABOVE = 6;
+export const SHOWN_COLLAPSED = 4;
+const isRisky = att => ['block', 'warn'].includes(classifyAttachmentRisk(att.filename, att.type).level);
+export function collapsedAttachments(list) {
+  return list.filter((att, i) => i < SHOWN_COLLAPSED || isRisky(att));
+}
+
 // The attachments strip: `messageId` + `attachments` (the array the GET
 // /api/mail/messages/:id response carries). One component for every view that shows a
 // fetched message body — the reading pane (MessagePane) and the conversation-view card,
@@ -23,6 +33,7 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
   const [riskArmed, setRiskArmed] = useState(null);
   const [downloadingPart, setDownloadingPart] = useState(null);
   const [viewerStart, setViewerStart] = useState(null);
+  const [expanded, setExpanded] = useState(false);
   const addNotification = useStore(state => state.addNotification);
 
   const list = attachments || [];
@@ -30,8 +41,9 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
   // "Download all" hands over every file at once, so it asks first whenever one of them would. While
   // it does, the link has no href, so a right-click "Save link as", a middle click or a long press has
   // nothing to fetch; the confirming click starts the download itself.
-  const anyRiskyAttachment = list.some(att =>
-    ['block', 'warn'].includes(classifyAttachmentRisk(att.filename, att.type).level));
+  const anyRiskyAttachment = list.some(isRisky);
+  const collapsible = list.length > COLLAPSE_ABOVE;
+  const shown = collapsible && !expanded ? collapsedAttachments(list) : list;
   const downloadAllArmed = riskArmed === DOWNLOAD_ALL;
   const downloadAllUrl = `/api/mail/messages/${messageId}/attachments.zip`;
   // A download, not navigation: an error body (413 over the size cap, 404, an expired session)
@@ -100,7 +112,7 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
         )}
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        {list.map((att, i) => {
+        {shown.map(att => {
           const risk = classifyAttachmentRisk(att.filename, att.type);
           const risky = risk.level === 'block' || risk.level === 'warn';
           const riskColor = risk.level === 'block' ? 'var(--red)' : risk.level === 'warn' ? 'var(--amber)' : 'var(--text-tertiary)';
@@ -111,7 +123,7 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
             : t(`message.attachmentRisk.${risk.level}`, { ext: risk.ext });
           return (
           <button
-            key={i}
+            key={list.indexOf(att)}
             title={canPreview ? t('message.preview.open') : undefined}
             onClick={() => {
               if (risky && !armed) { setRiskArmed(att.part); return; }
@@ -168,6 +180,19 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
           </button>
           );
         })}
+        {collapsible && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(open => !open)}
+            style={{
+              padding: '8px 12px', borderRadius: 8, background: 'transparent',
+              border: '1px dashed var(--border)', color: 'var(--accent)', fontSize: 12, cursor: 'pointer',
+            }}
+          >
+            {expanded ? t('message.attachmentsShowLess') : t('message.attachmentsShowAll', { count: list.length })}
+          </button>
+        )}
       </div>
       {viewerStart !== null && previewable.length > 0 && (
         <AttachmentViewer
