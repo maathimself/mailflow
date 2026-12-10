@@ -51,6 +51,9 @@ export const ACTION_DEFS = {
   delete:        { groupKey: 'shortcuts.groups.messageActions', labelKey: 'shortcuts.actions.delete.label',        descriptionKey: 'shortcuts.actions.delete.description',        defaultKey: '#'  },
   // #793: what the open message's or conversation's Spam button does, or the context menu's on a selection.
   markSpam:      { groupKey: 'shortcuts.groups.messageActions', labelKey: 'shortcuts.actions.markSpam.label',      descriptionKey: 'shortcuts.actions.markSpam.description',      defaultKey: '!'  },
+  // #849: the Move picker of the selection, the open message or the conversation. Gmail's v is GTD
+  // Reference here.
+  moveToFolder:  { groupKey: 'shortcuts.groups.messageActions', labelKey: 'shortcuts.actions.moveToFolder.label',  descriptionKey: 'shortcuts.actions.moveToFolder.description',  defaultKey: 'shift+v' },
   toggleStar:    { groupKey: 'shortcuts.groups.messageActions', labelKey: 'shortcuts.actions.toggleStar.label',    descriptionKey: 'shortcuts.actions.toggleStar.description',    defaultKey: 's'  },
   toggleRead:    { groupKey: 'shortcuts.groups.messageActions', labelKey: 'shortcuts.actions.toggleRead.label',    descriptionKey: 'shortcuts.actions.toggleRead.description',    defaultKey: 'm'  },
   selectMessage: { groupKey: 'shortcuts.groups.messageActions', labelKey: 'shortcuts.actions.selectMessage.label', descriptionKey: 'shortcuts.actions.selectMessage.description', defaultKey: 'x'      },

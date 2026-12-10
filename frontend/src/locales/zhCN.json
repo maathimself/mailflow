@@ -981,6 +981,10 @@
         "label": "标记为垃圾邮件",
         "description": "将邮件 / 所选项标记为垃圾邮件"
       },
+      "moveToFolder": {
+        "label": "移动",
+        "description": "将邮件 / 所选项移动到文件夹"
+      },
       "toggleStar": {
         "label": "加星标",
         "description": "切换当前邮件的星标"

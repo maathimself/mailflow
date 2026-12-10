@@ -2049,3 +2049,42 @@ describe('MessageList — Escape in the search box', () => {
     await React.act(async () => { root.unmount(); root = null; });
   });
 });
+
+// #849: the move shortcut. With rows selected it opens the selection bar's Move picker; with none
+// it is left to the pane showing the open message (moveToFolderOpen).
+describe('MessageList — the move shortcut (#849)', () => {
+  const R1 = { ...MESSAGE, id: 'mv-1', uid: 81, message_id: '<mv1@example.com>' };
+  const R2 = { ...MESSAGE, id: 'mv-2', uid: 82, message_id: '<mv2@example.com>' };
+  const filter = () => container.querySelector('input[placeholder="contextMenu.folders.search"]');
+  let opened = 0;
+  const onOpen = () => { opened++; };
+  beforeEach(() => { opened = 0; shortcutBus.on('moveToFolderOpen', onOpen); });
+  afterEach(async () => {
+    shortcutBus.off('moveToFolderOpen', onOpen);
+    ROUTES = {};
+    if (root) { await React.act(async () => root.unmount()); root = null; }
+  });
+
+  test('with rows selected, opens the selection bar\'s Move picker, once', async () => {
+    ROUTES['/accounts/acct-1/folders'] = [200, [{ path: 'INBOX', name: 'INBOX' }, { path: 'Projects', name: 'Projects' }]];
+    await mount({ rows: [R1, R2], threadedView: false });
+    await React.act(async () => { useStore.getState().setSelectedMessage(R1.id); });
+    const row = container.querySelector(`[data-msgid="${R2.id}"]`);
+    await React.act(async () => {
+      (row.querySelector('[draggable]') || row).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+    });
+    assert.equal(filter(), null);
+    await React.act(async () => { shortcutBus.emit('moveToFolder'); await new Promise(r => setTimeout(r, 30)); });
+    assert.ok(filter(), 'the picker is open');
+    await React.act(async () => { shortcutBus.emit('moveToFolder'); await new Promise(r => setTimeout(r, 30)); });
+    assert.ok(filter(), 'pressed again it stays open');
+    assert.equal(opened, 0);
+  });
+
+  test('with nothing selected, the pane takes it', async () => {
+    await mount({ rows: [R1, R2], threadedView: false });
+    await React.act(async () => { useStore.getState().setSelectedMessage(R1.id); shortcutBus.emit('moveToFolder'); });
+    assert.equal(opened, 1);
+    assert.equal(filter(), null);
+  });
+});

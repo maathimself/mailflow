@@ -534,6 +534,7 @@ const SAME_VALUE_ALLOWED = {
   'gtd.showLess':                                    [['es', 'ptBR']], // "Mostrar menos"
   'message.attachmentsShowAll':                      [['es', 'ptBR']], // "Mostrar todos ({{count}})"
   'message.attachmentsShowLess':                     [['es', 'ptBR']], // "Mostrar menos"
+  'shortcuts.actions.moveToFolder.label':           [['es', 'ptBR']], // "Mover"
   'gtd.showSome':                                    [['es', 'ptBR']], // "Mostrar {{available}} de {{total}}"
   'gtd.toggleSection':                               [['es', 'ptBR']], // "Alternar {{section}}"
   'lockScreen.unlockButton':                         [['es', 'ptBR']], // "Desbloquear"

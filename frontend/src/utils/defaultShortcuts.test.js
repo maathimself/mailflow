@@ -38,6 +38,9 @@ describe('general shortcut resolution', () => {
     assert.equal(resolveShortcutAction(keyEvent('!')), 'markSpam');
     assert.equal(shortcutBindingFromEvent(keyEvent('!', { shiftKey: true })), '!');
     assert.equal(resolveShortcutAction(keyEvent('1', { shiftKey: true })), null);
+    // #849: Shift+V moves; a plain v stays GTD Reference.
+    assert.equal(resolveShortcutAction(keyEvent('V', { shiftKey: true })), 'moveToFolder');
+    assert.equal(resolveShortcutAction(keyEvent('v')), 'gtdReference');
     assert.equal(resolveShortcutAction(keyEvent('e', { ctrlKey: true })), null);
     assert.equal(resolveShortcutAction(keyEvent('Enter', { ctrlKey: true, shiftKey: true })), null);
     assert.equal(resolveShortcutAction(keyEvent('r', { shiftKey: true })), null);

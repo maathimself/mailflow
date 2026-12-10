@@ -17,6 +17,7 @@ import { useUiScale } from '../hooks/useUiScale.js';
 import { descaleCss } from '../utils/uiScaleCss.js';
 import { useMobile } from '../hooks/useMobile.js';
 import { spamFolderPaths as spamFolderPathsFor } from '../utils/spamFolders.js';
+import { pickerKeyDown } from '../utils/pickerKeys.js';
 
 // Module-level regex — spam-name heuristic shared with MessagePane.jsx so
 // it isn't recompiled on every render. Mirrors resolveAllSpamPaths on the
@@ -47,6 +48,7 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
   // A plugin submenu (render fn) takes over the menu content area, like categorizeView/moveView.
   // Set via the openSubmenu capability handed to context-menu-item contributions; null = item list.
   const [pluginSubmenu, setPluginSubmenu] = useState(null);
+  const movePickerRef = useRef(null);
   const [moveView, setMoveView] = useState(defaultMoveView);
   const [moveFolders, setMoveFolders] = useState(null);
   const [moveFoldersLoading, setMoveFoldersLoading] = useState(defaultMoveView);
@@ -669,8 +671,8 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
             </>
           )
         ) : moveView ? (
-          /* Folder picker view */
-          <>
+          /* Folder picker view: the arrow keys and Enter work it too (#849) */
+          <div ref={movePickerRef} onKeyDown={e => pickerKeyDown(e, movePickerRef.current, { onType: ch => setFolderSearch(q => q + ch) })}>
             {defaultMoveView ? (
               <div style={{
                 padding: '8px 14px',
@@ -738,6 +740,7 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
                       )}
                       {section.rows.map(row => row.kind === 'action' ? (
                         <FolderMenuItem
+                          kind="action"
                           key={`action-${row.item.key}`}
                           icon={row.item.renderIcon(13)}
                           label={row.item.label}
@@ -745,6 +748,7 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
                         />
                       ) : (
                         <FolderMenuItem
+                          kind="folder"
                           key={row.folder.path}
                           folder={row.folder}
                           onClick={() => { onAction('moveTo', row.folder.path); onClose(); }}
@@ -766,7 +770,7 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
                 );
               })()}
             </div>
-          </>
+          </div>
         ) : (
           /* Normal groups */
           <>
@@ -836,7 +840,7 @@ function MenuItem({ icon, label, onClick, danger, hasSubmenu, disabled }) {
   );
 }
 
-function FolderMenuItem({ folder, icon: iconOverride, label, onClick }) {
+function FolderMenuItem({ folder, icon: iconOverride, label, onClick, kind }) {
   const [hov, setHov] = useState(false);
   const su = (folder?.special_use || '').toLowerCase();
   const icon = iconOverride ? iconOverride
@@ -853,6 +857,8 @@ function FolderMenuItem({ folder, icon: iconOverride, label, onClick }) {
   return (
     <div
       onClick={onClick}
+      data-picker-row={kind}
+      tabIndex={kind ? -1 : undefined}
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
       style={{

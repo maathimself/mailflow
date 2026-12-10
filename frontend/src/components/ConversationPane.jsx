@@ -246,13 +246,27 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
 
   // The spam shortcut with no rows selected (#793): this bar's Spam, for the whole conversation, as
   // the single-message pane's shortcut runs its own Spam button. A message window on top takes it.
+  const moveButtonRef = useRef(null);
   const spamShortcutRef = useRef(null);
   spamShortcutRef.current = () => runAction('spam', spamThread);
+  // And the move shortcut (#849): this bar's Move picker, under its button.
+  const moveShortcutRef = useRef(null);
+  moveShortcutRef.current = () => {
+    if (picker?.view === 'move') return;
+    const button = moveButtonRef.current;
+    if (button) openPicker({ currentTarget: button }, 'move');
+  };
   useEffect(() => {
     if (!selectedHere) return;
-    const onMarkSpam = () => { if (!topOpenMessageWindow(useStore.getState())) spamShortcutRef.current(); };
+    const onTop = () => Boolean(topOpenMessageWindow(useStore.getState()));
+    const onMarkSpam = () => { if (!onTop()) spamShortcutRef.current(); };
+    const onMoveToFolder = () => { if (!onTop()) moveShortcutRef.current(); };
     shortcutBus.on('markSpamOpen', onMarkSpam);
-    return () => shortcutBus.off('markSpamOpen', onMarkSpam);
+    shortcutBus.on('moveToFolderOpen', onMoveToFolder);
+    return () => {
+      shortcutBus.off('markSpamOpen', onMarkSpam);
+      shortcutBus.off('moveToFolderOpen', onMoveToFolder);
+    };
   }, [selectedHere]);
 
   // A flag change on one card: the pane's copy of the thread and the list's copy both change.
@@ -370,7 +384,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
         <ActionBtn onClick={() => runAction('archive', archiveThread)} label={t('message.archive')} title={withShortcut(t('message.archive'), 'archive')} touch={isMobile}>
           <ArchiveIcon />
         </ActionBtn>
-        <ActionBtn onClick={e => openPicker(e, 'move')} label={t('contextMenu.moveToFolder')} touch={isMobile} popup expanded={picker?.view === 'move'}>
+        <ActionBtn btnRef={moveButtonRef} onClick={e => openPicker(e, 'move')} label={t('contextMenu.moveToFolder')} title={withShortcut(t('contextMenu.moveToFolder'), 'moveToFolder')} touch={isMobile} popup expanded={picker?.view === 'move'}>
           <MoveIcon />
         </ActionBtn>
         <ActionBtn onClick={e => openPicker(e, 'snooze')} label={t('contextMenu.snooze.label')} touch={isMobile} popup expanded={picker?.view === 'snooze'}>

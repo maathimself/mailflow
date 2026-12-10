@@ -1065,6 +1065,10 @@
         "label": "Označit jako spam",
         "description": "Označit zprávu nebo výběr jako spam"
       },
+      "moveToFolder": {
+        "label": "Přesunout",
+        "description": "Přesunout zprávu nebo výběr do složky"
+      },
       "toggleStar": {
         "label": "Hvězdička",
         "description": "Přidat nebo odebrat hvězdičku u aktuální zprávy"

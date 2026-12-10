@@ -981,6 +981,10 @@
         "label": "Segnala come Spam",
         "description": "Segnala messaggio / selezione come spam"
       },
+      "moveToFolder": {
+        "label": "Sposta",
+        "description": "Sposta messaggio / selezione in una cartella"
+      },
       "toggleStar": {
         "label": "Segna con stella",
         "description": "Attiva o disattiva la stella sul messaggio corrente"

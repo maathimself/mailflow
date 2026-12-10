@@ -1043,6 +1043,19 @@ describe('the spam shortcut in the reading pane', () => {
     assert.equal(markSpam.mock.callCount() + markHam.mock.callCount(), 0);
   });
 
+  test('the move shortcut opens the toolbar\'s Move picker, and pressed again leaves it open (#849)', async (t) => {
+    const getFolders = t.mock.method(api, 'getFolders', async () => [{ path: 'INBOX', name: 'INBOX' }, { path: 'Projects', name: 'Projects' }]);
+    await show({ ...MSG_S, id: 'move-1' });
+    const filter = () => document.querySelector('input[placeholder="contextMenu.folders.search"]');
+    assert.equal(filter(), null);
+    await React.act(async () => { shortcutBus.emit('moveToFolderOpen'); await new Promise(r => setTimeout(r, 20)); });
+    assert.ok(filter(), 'the picker is open');
+    assert.equal(getFolders.mock.callCount(), 1);
+    await React.act(async () => { shortcutBus.emit('moveToFolderOpen'); await new Promise(r => setTimeout(r, 20)); });
+    assert.ok(filter(), 'still open');
+    await React.act(async () => { root.render(null); });
+  });
+
   test('leaves it to a message window on top', async (t) => {
     const markSpam = t.mock.method(api, 'markSpam', async () => ({}));
     await show({ ...MSG_S, id: 'spam-3' });

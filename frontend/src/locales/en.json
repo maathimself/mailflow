@@ -981,6 +981,10 @@
         "label": "Mark as Spam",
         "description": "Mark message / selection as spam"
       },
+      "moveToFolder": {
+        "label": "Move",
+        "description": "Move message / selection to a folder"
+      },
       "toggleStar": {
         "label": "Star",
         "description": "Toggle star on the current message"

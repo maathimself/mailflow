@@ -31,6 +31,7 @@ import { useHeaderControlsFit } from '../hooks/useHeaderControlsFit.js';
 import GtdTabList from './GtdTabList.jsx';
 import { useUiScale, descale } from '../hooks/useUiScale.js';
 import { loadAccountFolders } from '../hooks/useAccountFolders.js';
+import { pickerKeyDown } from '../utils/pickerKeys.js';
 import { descaleCss } from '../utils/uiScaleCss.js';
 import {
   gtdActiveForContext, buildGtdDisplaySections, GTD_COLORS, GTD_CHIP_BG, sectionBadge, isSelectedRow,
@@ -2288,6 +2289,13 @@ function MailboxList() {
       else shortcutBus.emit('markSpamOpen');
     };
 
+    // #849: the selection bar's Move picker with rows selected; otherwise the open message's or
+    // conversation's own, which the pane showing it opens (moveToFolderOpen).
+    const onMoveToFolder = () => {
+      if (scRef.current.selectedIds.size > 0) scRef.current.moveSelection?.();
+      else shortcutBus.emit('moveToFolderOpen');
+    };
+
     const onToggleRead = () => {
       const { messages, selectedMessageId, updateMessage, decrementUnread, incrementUnread, adjustCategoryCount } = getState();
       if (!selectedMessageId) return;
@@ -2383,6 +2391,7 @@ function MailboxList() {
     shortcutBus.on('archive',       onArchive);
     shortcutBus.on('delete',        onDelete);
     shortcutBus.on('markSpam',      onMarkSpam);
+    shortcutBus.on('moveToFolder',  onMoveToFolder);
     shortcutBus.on('toggleRead',    onToggleRead);
     shortcutBus.on('markUnread',    onMarkUnread);
     shortcutBus.on('forward',       onForward);
@@ -2398,6 +2407,7 @@ function MailboxList() {
       shortcutBus.off('archive',       onArchive);
       shortcutBus.off('delete',        onDelete);
       shortcutBus.off('markSpam',      onMarkSpam);
+      shortcutBus.off('moveToFolder',  onMoveToFolder);
       shortcutBus.off('toggleRead',    onToggleRead);
       shortcutBus.off('markUnread',    onMarkUnread);
       shortcutBus.off('forward',       onForward);
@@ -3008,6 +3018,11 @@ function MailboxList() {
     setShowBulkMore(false);
     performSpamLabel(selectedMsgs, bulkSpam.action);
     clearSelection();
+  };
+  // The move shortcut on a selection (#849): the Move button's picker, when the button can move
+  // them (one account); never a second press that would close it.
+  scRef.current.moveSelection = () => {
+    if (canMove && !showFolderPicker) handleOpenFolderPicker(selectedMsgs);
   };
   // The spam shortcut on a selection (#793): Mark as spam where the selection bar offers it, never
   // Not spam. Accounts whose folders have not loaded are loaded first, and asked about once more.
@@ -4138,7 +4153,7 @@ function MailboxList() {
 
               {showFolderPicker && !isMobile && (<>
                 <div onClick={() => setShowFolderPicker(false)} aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 999 }} />
-                <div ref={pickerMenuRef} style={{
+                <div ref={pickerMenuRef} onKeyDown={e => pickerKeyDown(e, pickerMenuRef.current, { onType: ch => setPickerSearch(q => q + ch) })} style={{
                   position: 'fixed',
                   left: descale(pickerPos?.x ?? 0, uiScale), top: descale(pickerPos?.y ?? 0, uiScale),
                   visibility: pickerPos ? 'visible' : 'hidden',
@@ -4189,6 +4204,8 @@ function MailboxList() {
                           return (
                             <button
                               key={isAction ? `action-${row.item.key}` : f.path}
+                              data-picker-row={isAction ? 'action' : 'folder'}
+                              tabIndex={-1}
                               onClick={isAction
                                 ? () => runMovePickerAction(row.item, closeBulkPickerAfterAction)
                                 : () => handleBulkMove([...selectedIds], selectedMsgs, f.path)}

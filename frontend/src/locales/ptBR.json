@@ -981,6 +981,10 @@
         "label": "Marcar como spam",
         "description": "Marcar a mensagem / seleção como spam"
       },
+      "moveToFolder": {
+        "label": "Mover",
+        "description": "Mover a mensagem / seleção para uma pasta"
+      },
       "toggleStar": {
         "label": "Estrela",
         "description": "Alternar a estrela da mensagem atual"

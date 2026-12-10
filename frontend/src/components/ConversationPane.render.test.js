@@ -776,6 +776,23 @@ describe('conversation actions', () => {
     assert.equal(useStore.getState().selectedMessageId, 'n1');
   });
 
+  // #849: the move shortcut with nothing selected in the list opens this bar's Move picker, its
+  // filter ready for typing; pressed again it stays open.
+  test('the move shortcut opens the conversation\'s Move picker', async () => {
+    await React.act(async () => {
+      root.render(React.createElement(ConversationPane, { key: 'move', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm1' }));
+    });
+    await React.act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    const filter = () => document.querySelector('input[placeholder="contextMenu.folders.search"]');
+    assert.equal(filter(), null);
+    await React.act(async () => { shortcutBus.emit('moveToFolderOpen'); await new Promise(r => setTimeout(r, 30)); });
+    assert.ok(filter(), 'the Move picker is open');
+    await React.act(async () => { shortcutBus.emit('moveToFolderOpen'); await new Promise(r => setTimeout(r, 10)); });
+    assert.ok(filter(), 'and stays open');
+    await React.act(async () => { document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    assert.equal(filter(), null, 'Escape closes it');
+  });
+
   // #793: the spam shortcut with nothing selected in the list runs this bar's Spam, for the
   // correspondent's messages, as the button does; a message window on top takes the key instead.
   test('the spam shortcut reports the open conversation, unless a message window is on top', async (t) => {

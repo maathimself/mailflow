@@ -980,6 +980,10 @@
         "label": "스팸으로 표시",
         "description": "선택한 항목 또는 메시지를 스팸으로 표시"
       },
+      "moveToFolder": {
+        "label": "이동",
+        "description": "선택한 항목 또는 메시지를 폴더로 이동"
+      },
       "toggleStar": {
         "label": "별표",
         "description": "현재 메시지에 별표 표시를 전환합니다."

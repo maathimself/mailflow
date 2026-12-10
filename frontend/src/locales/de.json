@@ -981,6 +981,10 @@
         "label": "Als Spam markieren",
         "description": "Nachricht / Auswahl als Spam markieren"
       },
+      "moveToFolder": {
+        "label": "Verschieben",
+        "description": "Nachricht / Auswahl in einen Ordner verschieben"
+      },
       "toggleStar": {
         "label": "Markieren",
         "description": "Stern für die aktuelle Nachricht umschalten"

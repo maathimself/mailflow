@@ -997,6 +997,10 @@
         "label": "Oznacz jako spam",
         "description": "Oznacz wiadomość / zaznaczenie jako spam"
       },
+      "moveToFolder": {
+        "label": "Przenieś",
+        "description": "Przenieś wiadomość / zaznaczenie do folderu"
+      },
       "toggleStar": {
         "label": "Oznacz gwiazdką",
         "description": "Przełącz gwiazdkę bieżącej wiadomości"
