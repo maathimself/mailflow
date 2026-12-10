@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 // Creating an API token needs a sign-in just made through single sign-on when the account cannot
 // sign in with a password (#617). action=reauth has the provider ask the signed-in user for their
-// credentials again (prompt=login, max_age=0) and vouch for them, without changing the MailFlow
+// credentials again (prompt=login, max_age within the callback's minute of skew) and vouch for them, without changing the MailFlow
 // session; the id_token's auth_time proves the provider did ask. An ordinary sign-in counts for
 // nothing here: the provider may have kept its own session.
 vi.mock('../services/db.js', () => ({ query: vi.fn(), pool: { connect: vi.fn() } }));
@@ -92,6 +92,8 @@ const get = (path, cookie) => realFetch(`${base}${path}`, { headers: { cookie },
 const sessionOf = async (cookie) => (await get('/session', cookie)).json();
 const errorIn = (location) => decodeURIComponent(location.split('oidc_error=')[1] ?? '');
 // authTime: seconds, as the claim is; null leaves the claim out.
+// What the user is told when the provider vouched without asking again (#835): what to do next.
+const STALE = 'Your provider did not ask you to sign in again. Sign out at your provider, then confirm again.';
 const verifiedIdToken = (nonce, authTime = Math.floor(Date.now() / 1000)) => ({ payload: {
   iss: issuer, sub: 'idp-user', nonce, email: 'owner@example.com', email_verified: true,
   ...(authTime === null ? {} : { auth_time: authTime }),
@@ -105,7 +107,8 @@ async function confirmThroughProvider(cookie, { authTime } = {}) {
   expect(`${authorize.origin}${authorize.pathname}`).toBe(`${issuer}/authorize`);
   // The provider is told to ask for credentials again, and that auth_time is wanted.
   expect(authorize.searchParams.get('prompt')).toBe('login');
-  expect(authorize.searchParams.get('max_age')).toBe('0');
+  // The callback's own tolerance (#835): Authentik ignores 0, and a sign-in this recent is accepted anyway.
+  expect(authorize.searchParams.get('max_age')).toBe('60');
   const { oidcPending } = await sessionOf(cookie);
   jwtVerify.mockResolvedValue(verifiedIdToken(oidcPending.nonce, authTime));
   return get(`/auth/oidc/idp/callback?code=c1&state=${oidcPending.state}`, cookie);
@@ -167,7 +170,7 @@ describe('confirming the signed-in user through single sign-on', () => {
 
     const done = await confirmThroughProvider(cookie, { authTime: typeof authTime === 'function' ? authTime() : authTime });
 
-    expect(errorIn(done.headers.get('location'))).toBe('Sign in again at your provider to confirm');
+    expect(errorIn(done.headers.get('location'))).toBe(STALE);
     expect(await sessionOf(cookie)).toMatchObject({ userId: 'u1', oidcConfirmation: null, oidcPending: null });
     expect(clientQueries.some(q => q.sql.startsWith('UPDATE user_identities'))).toBe(false);
   });
@@ -187,7 +190,7 @@ describe('confirming the signed-in user through single sign-on', () => {
 
     const done = await get('/auth/oidc/idp/callback?code=c1&state=s1', cookie);
 
-    expect(errorIn(done.headers.get('location'))).toBe('Sign in again at your provider to confirm');
+    expect(errorIn(done.headers.get('location'))).toBe(STALE);
     expect((await sessionOf(cookie)).oidcConfirmation).toBe(null);
   });
 

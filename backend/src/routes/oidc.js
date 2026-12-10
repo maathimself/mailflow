@@ -23,6 +23,9 @@ const discoveryCache = new Map();
 const DISCOVERY_TTL_MS = 5 * 60 * 1000;
 // How far before a reauth flow began its id_token's auth_time may lie: clock skew, nothing more.
 const REAUTH_CLOCK_SKEW_MS = 60 * 1000;
+// Said when the provider vouched without asking for credentials again: what to do about it. An
+// identity provider that keeps its own session (Authentik, #835) can answer from it every time.
+const REAUTH_STALE_ERROR = 'Your provider did not ask you to sign in again. Sign out at your provider, then confirm again.';
 
 // Linking an identity takes the confirmation creating an API token does (#714): the password, the
 // two-factor code or a fresh sign-in through a provider already linked, checked by
@@ -416,11 +419,14 @@ oidcBrowserRouter.get('/:slug/start', async (req, res) => {
       code_challenge_method: 'S256',
     });
     // A reauth has to be a sign-in just made, not a session the provider still holds: prompt=login
-    // and max_age=0 make it ask for credentials again, and max_age also makes auth_time required
-    // in the id_token, which the callback checks, since not every provider honours either.
+    // asks for credentials again, and max_age makes auth_time required in the id_token, which the
+    // callback checks, since not every provider honours either. max_age is the callback's own
+    // tolerance, not 0: a sign-in that recent is one the callback accepts anyway, so nothing is
+    // loosened, and Authentik ignores 0 and honours prompt=login only once per session (#835),
+    // while it does ask again for a sign-in older than a positive max_age.
     if (action === 'reauth') {
       params.set('prompt', 'login');
-      params.set('max_age', '0');
+      params.set('max_age', String(REAUTH_CLOCK_SKEW_MS / 1000));
     }
 
     // Save session before redirecting so the PKCE verifier and state nonce are
@@ -588,7 +594,7 @@ oidcBrowserRouter.get('/:slug/callback', async (req, res) => {
       // older one, or none.
       const authTime = Number.isFinite(payload.auth_time) ? payload.auth_time * 1000 : null;
       if (!Number.isFinite(pending.startedAt) || authTime === null || authTime < pending.startedAt - REAUTH_CLOCK_SKEW_MS) {
-        return oidcError(res, 'reauth', 'Sign in again at your provider to confirm');
+        return oidcError(res, 'reauth', REAUTH_STALE_ERROR);
       }
       await client.query(
         'UPDATE user_identities SET last_used_at = NOW() WHERE issuer = $1 AND subject = $2',
