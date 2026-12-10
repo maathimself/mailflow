@@ -2411,7 +2411,7 @@ export async function withFreshClient(account, fn, { stallTimeout = true, backgr
   // Work that already holds this account's pooled session and asks for another while the pool
   // is full would wait for itself: the session is released only when that work finishes. With
   // a pool of one (Yahoo, Zoho) this is certain. The folder integrity pass holds the pooled
-  // session (secondaryOverPool), and new INBOX mail it takes in runs the inbox rules, whose
+  // session, and new INBOX mail it takes in runs the inbox rules, whose
   // move then waited out ACQUIRE_TIMEOUT_MS and failed as busy, leaving the mail unfiled.
   // Such a nested request gets a one-off login instead, closed when it is done.
   if (pooledHolds.getStore()?.has(account.id) && poolIsFull(account)) {
@@ -4494,15 +4494,16 @@ export class ImapManager {
 
   async _withCountClient(account, fn) {
     const host = (account.imap_host || '').toLowerCase();
-    // Session-limited provider (#474 round 5): run the folder-status pass over the shared
-    // body pool (one session on Yahoo) instead of a fresh login per cycle — the fresh path
-    // below was refused, re-armed its ladder, and retried at the ~16-minute cap forever
-    // (measured at 6 refusals/hr, around the clock, with the tab closed). The pooled
-    // client may have a mailbox selected, and Yahoo answers STATUS of that mailbox from the
-    // session's frozen view, so acquirePooledClient refreshes it first. The ladder is owned by acquirePooledClient's gate:
-    // a reused session proves nothing about whether LOGINS are welcome, so this path
-    // neither clears nor arms it, and gate errors propagate to the monitor's own backoff.
-    if (providerProfile(account).secondaryOverPool === true) {
+    // The folder-status pass runs over the shared body pool instead of a fresh login per
+    // cycle. On Yahoo the fresh path was refused, re-armed its ladder, and retried at the
+    // ~16-minute cap forever (#474 round 5); everywhere else it was a new login per account
+    // every minute, ~22,000 a day on nine accounts, while each account already held live
+    // sessions (#787). The pooled client may have a mailbox selected, and Yahoo answers
+    // STATUS of that mailbox from the session's frozen view, so acquirePooledClient
+    // refreshes it first. The ladder is owned by acquirePooledClient's gate: a reused
+    // session proves nothing about whether LOGINS are welcome, so this path neither clears
+    // nor arms it, and gate errors propagate to the monitor's own backoff.
+    if (providerProfile(account).freshStatusLogin !== true) {
       await this._bgConnSem.acquire(host, { timeoutMs: 30000 });
       try {
         if (this._secondaryConnectBlocked(account.id) && !hasIdlePooledClient(connectionPools, account.id)) {
@@ -4693,8 +4694,8 @@ export class ImapManager {
           // reach here, which is the case this whole change is for.
           //
           // And the transport must end WITH the pass (review of round 5): on the fresh
-          // path the caller's finally destroyed it anyway, but on the secondaryOverPool
-          // path this client is the account's ONLY pooled session, and returning normally
+          // path the caller's finally destroyed it anyway, but on the pooled path this
+          // client may be the account's ONLY pooled session, and returning normally
           // here would put it back idle with the abandoned FETCH still in flight — the
           // next acquirer (a body click, the staleness probe) queues behind a command
           // nobody is waiting on and times out. Closing it lets the pool's close handler

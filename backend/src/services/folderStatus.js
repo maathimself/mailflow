@@ -48,8 +48,8 @@ export async function observeFolder(client, accountId, path) {
     const status = await Promise.race([
       client.status(path, STATUS_QUERY),
       new Promise((_, reject) => { timer = setTimeout(() => {
-        // The close() stays even now that a secondaryOverPool provider hands us its ONE
-        // pooled session (#474 round 5): a session with an abandoned STATUS in flight
+        // The close() stays even now that the pass runs over a pooled session, the ONE
+        // session on Yahoo (#474 round 5, #787): a session with an abandoned STATUS in flight
         // must never be reused, and the pool's close handler evicts it, so accounting
         // self-heals. The cost is bounded to one close per cycle — the caller breaks its
         // folder loop on an unusable client — and the monitor's failure backoff spaces
@@ -153,9 +153,10 @@ export class FolderStatusMonitor {
         LIMIT $2`, [account.id, STATUS_FOLDER_BATCH + first.length, first]);
       if (!rows.length) return;
       const changed = [];
-      // On the fresh-login path this connection stays AUTHENTICATED (no selected mailbox, no
-      // interference with IDLE). A secondaryOverPool provider hands us a POOLED client
-      // instead, which may have a mailbox selected — STATUS tolerates that (#474 round 5).
+      // On the fresh-login path (freshStatusLogin) this connection stays AUTHENTICATED (no
+      // selected mailbox, no interference with IDLE). Every other provider hands us a POOLED
+      // client instead, which may have a mailbox selected — STATUS tolerates that (#474 round
+      // 5, #787).
       await this.withClient(account, async client => {
         for (const row of rows) {
           try {
