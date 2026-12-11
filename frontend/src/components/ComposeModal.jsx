@@ -533,7 +533,10 @@ export default function ComposeModal() {
 
   const editor = useEditor({
     extensions: createComposeExtensions(t('compose.bodyPh')),
-    content: composeData?.body || '',
+    // A plain-text draft has to become HTML first, or the editor collapses its line breaks.
+    content: composeData?.bodyIsHtml === false
+      ? aiTextToHtml(composeData.body)
+      : composeData?.body || '',
     // TipTap rewrites the HTML it loads, so a draft saved by another client never equals its
     // own source. Baseline on what the editor holds, or merely opening a draft counts as an
     // edit and autosave replaces it, expunging the original along with its attachments.
