@@ -769,9 +769,12 @@ export async function patchPreferences(req, res) {
           autoLockMinutes, showMobileAvatars, gravatarAvatars, folderSyncInterval,
           folderOrder, senderFavicons, showMessagePreviews, defaultSender,
           conversationMode, hoverActionSet, autoOpenReplyDrafts, afterRemove, darkEmailBodies, listSort,
-          timeFormat, sessionDays, autosaveDrafts, undoSendSeconds } = req.body;
+          timeFormat, sessionDays, autosaveDrafts, undoSendSeconds, composerContextMenuEnabled } = req.body;
   if (autosaveDrafts !== undefined && typeof autosaveDrafts !== 'boolean') {
     return res.status(400).json({ error: 'autosaveDrafts must be a boolean' });
+  }
+  if (composerContextMenuEnabled !== undefined && typeof composerContextMenuEnabled !== 'boolean') {
+    return res.status(400).json({ error: 'composerContextMenuEnabled must be a boolean' });
   }
   if (autoOpenReplyDrafts !== undefined && typeof autoOpenReplyDrafts !== 'boolean') {
     return res.status(400).json({ error: 'autoOpenReplyDrafts must be a boolean' });
@@ -913,6 +916,7 @@ export async function patchPreferences(req, res) {
       || CASE WHEN $50::int IS NOT NULL THEN jsonb_build_object('sessionDays', $50::int) ELSE '{}'::jsonb END
       || CASE WHEN $51::boolean IS NOT NULL THEN jsonb_build_object('autosaveDrafts', $51::boolean) ELSE '{}'::jsonb END
       || CASE WHEN $52::text IS NOT NULL THEN jsonb_build_object('undoSendSeconds', $52::text) ELSE '{}'::jsonb END
+      || CASE WHEN $53::boolean IS NOT NULL THEN jsonb_build_object('composerContextMenuEnabled', $53::boolean) ELSE '{}'::jsonb END
     WHERE id = $1
   `, [req.session.userId, theme ?? null, font ?? null, layout ?? null, notificationSound ?? null,
       pageSize ?? null, scrollMode ?? null, syncInterval ?? null,
@@ -925,7 +929,7 @@ export async function patchPreferences(req, res) {
       showMobileAvatars ?? null, gravatarAvatars ?? null, folderSyncIntervalVal, folderOrderJson, senderFaviconsVal,
       showMessagePreviews ?? null, defaultSenderVal, conversationModeVal, hoverActionSetJson, autoOpenReplyDrafts ?? null,
       afterRemoveVal, darkEmailBodies ?? null, listSortJson, timeFormatVal, sessionDaysVal, autosaveDrafts ?? null,
-      undoSendSecondsVal]);
+      undoSendSecondsVal, composerContextMenuEnabled ?? null]);
 
   if (sessionDaysVal != null) {
     rememberSessionDays(req.session.userId, sessionDaysVal);
