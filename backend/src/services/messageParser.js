@@ -84,6 +84,9 @@ export function snippetFromBody(text, html) {
     const stripped = buildSnippetFromHtml(html);
     if (stripped) return stripped;
   }
+  // A text/plain part converted from the HTML carries the hidden preheader as its
+  // first line, which the body then repeats; the HTML snippet already skips it.
+  if (html && text) text = stripLeadingPreheader(text, scanHtmlSnippet(html, true).preheader);
   if (text) {
     let cleaned = text
       // Strip [image: alt text] placeholders produced by Google's HTML-to-text converter
@@ -168,25 +171,69 @@ export function snippetFromBody(text, html) {
 const SNIPPET_SKIP_TAGS = new Set(['script', 'style', 'head', 'title', 'noscript']);
 const SNIPPET_VISIBLE_CAP = 260; // stop after this many visible chars — comfortably over the 200-char snippet
 
-function extractHtmlSnippetText(html) {
+// Inline-style or attribute markers for text that is never shown: the preheader that
+// ESPs tuck in at the top of the body (display:none, max-height:0, mso-hide:all ...).
+const ZERO_LENGTH_RE = /^(?:0+(?:\.\d*)?|\.0+)(?:[a-z]+|%)?$/;
+const ZERO_NUMBER_RE = /^(?:0+(?:\.0*)?|\.0+)$/;
+function isHiddenElement(attribs) {
+  if (attribs.hidden !== undefined) return true;
+  const style = attribs.style;
+  if (!style) return false;
+  for (const decl of style.split(';')) {
+    const colon = decl.indexOf(':');
+    if (colon < 0) continue;
+    const prop = decl.slice(0, colon).trim().toLowerCase();
+    const value = decl.slice(colon + 1).replace(/!important/i, '').trim().toLowerCase();
+    if (prop === 'display' && value === 'none') return true;
+    if (prop === 'visibility' && value === 'hidden') return true;
+    if (prop === 'mso-hide' && value === 'all') return true;
+    if (prop === 'max-height' && ZERO_LENGTH_RE.test(value)) return true;
+    if (prop === 'opacity' && ZERO_NUMBER_RE.test(value)) return true;
+  }
+  return false;
+}
+const SNIPPET_VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+const PREHEADER_CAP = 600;
+
+// preheaderOnly stops at the first visible text: all that is wanted then is the hidden
+// text ahead of it.
+function scanHtmlSnippet(html, preheaderOnly = false) {
   let out = '';
+  let pre = '';
   let skipDepth = 0;
+  let hiddenDepth = 0;
   let visible = 0;
   let done = false;
   const invisible = new RegExp(INVISIBLE_CHARS_RE.source, 'g');
   const addSeparator = () => { if (out && !/\s$/.test(out)) out += ' '; };
 
   const parser = new Parser({
-    onopentag(name) { if (SNIPPET_SKIP_TAGS.has(name)) { skipDepth++; return; } if (!skipDepth) addSeparator(); },
-    onclosetag(name) { if (SNIPPET_SKIP_TAGS.has(name)) { if (skipDepth) skipDepth--; return; } if (!skipDepth) addSeparator(); },
+    onopentag(name, attribs) {
+      if (SNIPPET_SKIP_TAGS.has(name)) { skipDepth++; return; }
+      // A void element has no content to hide, and its close event is not a real close.
+      if (SNIPPET_VOID_TAGS.has(name)) { if (!skipDepth && !hiddenDepth) addSeparator(); return; }
+      if (hiddenDepth) hiddenDepth++;
+      else if (isHiddenElement(attribs)) hiddenDepth = 1;
+      if (!skipDepth && !hiddenDepth) addSeparator();
+    },
+    onclosetag(name) {
+      if (SNIPPET_SKIP_TAGS.has(name)) { if (skipDepth) skipDepth--; return; }
+      if (SNIPPET_VOID_TAGS.has(name)) return;
+      if (hiddenDepth) hiddenDepth--;
+      if (!skipDepth && !hiddenDepth) addSeparator();
+    },
     ontext(text) {
       if (skipDepth || done) return;
       const clean = text.replace(invisible, '');
       if (!clean) return;
+      if (hiddenDepth) {
+        if (!visible && pre.length < PREHEADER_CAP) pre += clean;
+        return;
+      }
       if (/^\s*$/.test(clean)) { addSeparator(); return; } // collapse whitespace-only runs (incl. de-filler'd text)
       out += clean;
       visible += clean.replace(/\s+/g, '').length;
-      if (visible >= SNIPPET_VISIBLE_CAP) done = true;
+      if (visible >= SNIPPET_VISIBLE_CAP || preheaderOnly) done = true;
     },
   }, { decodeEntities: true, lowerCaseTags: true });
 
@@ -195,7 +242,32 @@ function extractHtmlSnippetText(html) {
     for (let i = 0; i < html.length && !done; i += CHUNK) parser.write(html.slice(i, i + CHUNK));
     parser.end();
   } catch { /* be robust: return whatever was extracted before any parser error */ }
-  return out;
+  return { text: out, preheader: pre.trim() };
+}
+
+function extractHtmlSnippetText(html) {
+  return scanHtmlSnippet(html).text;
+}
+
+// Drop a leading run of `text` that is the hidden preheader word for word, when what
+// follows says it again. Only whitespace and invisible filler may differ, and a plain part
+// that opens with the same sentence but never repeats it keeps that opening line.
+function stripLeadingPreheader(text, preheader) {
+  const tokens = preheader.split(/\s+/).filter(Boolean);
+  if (!tokens.length) return text;
+  const HEAD = 2000;
+  const head = text.slice(0, HEAD).replace(INVISIBLE_CHARS_RE, '');
+  let pos = 0;
+  for (const token of tokens) {
+    while (pos < head.length && /\s/.test(head[pos])) pos++;
+    if (!head.startsWith(token, pos)) return text;
+    pos += token.length;
+  }
+  const rest = head.slice(pos) + text.slice(HEAD);
+  const probe = tokens.slice(0, 3).join(' ');
+  // A body link is printed as "label URL", which would break the match.
+  const again = rest.slice(0, 20000).replace(/https?:\/\/\S+/gi, ' ').replace(/\s+/g, ' ');
+  return again.includes(probe) ? rest : text;
 }
 
 // Build a plain-text snippet from an HTML body. Extraction is done by the parser above;
