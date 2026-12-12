@@ -1480,7 +1480,26 @@
       "badgeDescription": "읽지 않은 개수가 표시되는 위치를 제어합니다.",
       "badgeOff": "비활성",
       "appBadgeDesc": "PWA로 설치된 경우 작업 표시줄 또는 Dock 아이콘에 읽지 않은 메일 수를 표시합니다.",
-      "faviconBadgeDesc": "브라우저 탭 아이콘의 읽지 않은 개수입니다."
+      "faviconBadgeDesc": "브라우저 탭 아이콘의 읽지 않은 개수입니다.",
+      "actions": {
+        "title": "Android 알림 작업",
+        "description": "최대 세 가지 작업을 선택하고 순서를 정하세요. 이 설정은 계정과 동기화되어 Android 알림에 적용됩니다.",
+        "reply": "답장",
+        "delete": "삭제",
+        "star": "별표",
+        "markRead": "읽음으로 표시",
+        "archive": "보관",
+        "testButton": "알림 테스트",
+        "testSending": "전송 중…",
+        "testSent": "테스트 알림을 요청했습니다. 표시되지 않으면 Android 설정에서 MailFlow 알림 권한을 확인하세요.",
+        "testUnsupported": "이 기능을 사용하려면 MailFlow Android 앱이 필요합니다.",
+        "testPermissionRequired": "Android 설정에서 MailFlow 알림을 허용하세요.",
+        "testError": "테스트 알림을 보내지 못했습니다.",
+        "testTitle": "MailFlow — 테스트 이메일",
+        "testBody": "이 알림은 예시이며 실제 메시지가 아닙니다.",
+        "moveUp": "위로 이동",
+        "moveDown": "아래로 이동"
+      }
     },
     "push": {
       "disable": "비활성화",

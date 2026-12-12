@@ -34,6 +34,7 @@ import { createPrefSaveQueue } from '../utils/prefSaveQueue.js';
 import { compareListOrder, isDefaultListOrder, listOrderFor, listSortKey } from '../utils/listSort.js';
 import { isThreadedList, listRowKey, uniqueListRows } from '../utils/listRows.js';
 import { isRoleView } from '../utils/roleViews.js';
+import { DEFAULT_NOTIFICATION_ACTIONS, sanitizeNotificationActions } from '../utils/notificationActions.js';
 
 // Accumulate rapid preference changes and flush at most once per second. The queue itself
 // lives in prefSaveQueue.js so its behaviour is testable without a network or a DOM.
@@ -716,6 +717,12 @@ export const useStore = create((set, get) => ({
     localStorage.setItem('mailflow_notification_sound', sound);
     set({ notificationSound: sound });
     schedulePrefSave({ notificationSound: sound });
+  },
+  notificationActions: DEFAULT_NOTIFICATION_ACTIONS,
+  setNotificationActions: (actions) => {
+    const clean = sanitizeNotificationActions(actions);
+    set({ notificationActions: clean });
+    schedulePrefSave({ notificationActions: clean });
   },
   customSoundDataUrl: localStorage.getItem('mailflow_custom_sound') || null,
   setCustomSoundDataUrl: (dataUrl) => {
@@ -1555,6 +1562,9 @@ export const useStore = create((set, get) => ({
       if (prefs.notificationSound) {
         localStorage.setItem('mailflow_notification_sound', prefs.notificationSound);
         set({ notificationSound: prefs.notificationSound });
+      }
+      if (Array.isArray(prefs.notificationActions)) {
+        set({ notificationActions: sanitizeNotificationActions(prefs.notificationActions) });
       }
       if (prefs.pageSize) {
         const n = parseInt(prefs.pageSize) || 50;

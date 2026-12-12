@@ -1480,7 +1480,26 @@
       "faviconBadge": "Selo na aba do navegador",
       "faviconBadgeDesc": "Contagem de não lidas no ícone da aba do navegador.",
       "badgeOn": "Ativado",
-      "badgeOff": "Desativado"
+      "badgeOff": "Desativado",
+      "actions": {
+        "title": "Ações das notificações do Android",
+        "description": "Escolha e ordene até três ações. Esta preferência é sincronizada com sua conta e aplicada às notificações do Android.",
+        "reply": "Responder",
+        "delete": "Excluir",
+        "star": "Favoritar",
+        "markRead": "Marcar como lido",
+        "archive": "Arquivar",
+        "testButton": "Testar notificação",
+        "testSending": "Enviando…",
+        "testSent": "Notificação de teste solicitada. Se ela não aparecer, verifique a permissão de notificações do MailFlow no Android.",
+        "testUnsupported": "Este recurso requer o app MailFlow para Android.",
+        "testPermissionRequired": "Permita notificações do MailFlow nas configurações do Android.",
+        "testError": "Não foi possível enviar a notificação de teste.",
+        "testTitle": "MailFlow — e-mail de teste",
+        "testBody": "Esta é uma notificação de exemplo. Não é uma mensagem real.",
+        "moveUp": "Mover para cima",
+        "moveDown": "Mover para baixo"
+      }
     },
     "push": {
       "title": "Notificações push",

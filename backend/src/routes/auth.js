@@ -769,7 +769,7 @@ export async function patchPreferences(req, res) {
           autoLockMinutes, showMobileAvatars, gravatarAvatars, folderSyncInterval,
           folderOrder, senderFavicons, showMessagePreviews, defaultSender,
           conversationMode, hoverActionSet, autoOpenReplyDrafts, afterRemove, darkEmailBodies, listSort,
-          timeFormat, sessionDays, autosaveDrafts, undoSendSeconds } = req.body;
+          timeFormat, sessionDays, autosaveDrafts, undoSendSeconds, notificationActions } = req.body;
   if (autosaveDrafts !== undefined && typeof autosaveDrafts !== 'boolean') {
     return res.status(400).json({ error: 'autosaveDrafts must be a boolean' });
   }
@@ -848,6 +848,10 @@ export async function patchPreferences(req, res) {
   // 0 is meaningful, so the check is an includes() on the number, not a truthiness test.
   const undoSendSecondsVal = undoSendSeconds != null && [0, 5, 10, 20, 30].includes(Number(undoSendSeconds))
     ? String(Number(undoSendSeconds)) : null;
+  const notificationActionKeys = ['reply', 'delete', 'star', 'markRead', 'archive'];
+  const notificationActionsJson = Array.isArray(notificationActions)
+    ? JSON.stringify([...new Set(notificationActions.filter(k => notificationActionKeys.includes(k)))].slice(0, 3))
+    : null;
   // #440: which hover quick actions the message list shows. Same vocabulary and canonical
   // order as frontend/src/utils/hoverActions.js; unknown keys are dropped rather than stored.
   const HOVER_ACTION_KEYS = ['markRead', 'star', 'archive', 'snooze', 'delete', 'move'];
@@ -913,6 +917,7 @@ export async function patchPreferences(req, res) {
       || CASE WHEN $50::int IS NOT NULL THEN jsonb_build_object('sessionDays', $50::int) ELSE '{}'::jsonb END
       || CASE WHEN $51::boolean IS NOT NULL THEN jsonb_build_object('autosaveDrafts', $51::boolean) ELSE '{}'::jsonb END
       || CASE WHEN $52::text IS NOT NULL THEN jsonb_build_object('undoSendSeconds', $52::text) ELSE '{}'::jsonb END
+      || CASE WHEN $53::jsonb IS NOT NULL THEN jsonb_build_object('notificationActions', $53::jsonb) ELSE '{}'::jsonb END
     WHERE id = $1
   `, [req.session.userId, theme ?? null, font ?? null, layout ?? null, notificationSound ?? null,
       pageSize ?? null, scrollMode ?? null, syncInterval ?? null,
@@ -925,7 +930,7 @@ export async function patchPreferences(req, res) {
       showMobileAvatars ?? null, gravatarAvatars ?? null, folderSyncIntervalVal, folderOrderJson, senderFaviconsVal,
       showMessagePreviews ?? null, defaultSenderVal, conversationModeVal, hoverActionSetJson, autoOpenReplyDrafts ?? null,
       afterRemoveVal, darkEmailBodies ?? null, listSortJson, timeFormatVal, sessionDaysVal, autosaveDrafts ?? null,
-      undoSendSecondsVal]);
+      undoSendSecondsVal, notificationActionsJson]);
 
   if (sessionDaysVal != null) {
     rememberSessionDays(req.session.userId, sessionDaysVal);

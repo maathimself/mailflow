@@ -1480,7 +1480,26 @@
       "faviconBadge": "Browser tab badge",
       "faviconBadgeDesc": "Unread count on the browser tab icon.",
       "badgeOn": "Enabled",
-      "badgeOff": "Disabled"
+      "badgeOff": "Disabled",
+      "actions": {
+        "title": "Android notification actions",
+        "description": "Choose and order up to three actions. This preference syncs with your account and applies to Android notifications.",
+        "reply": "Reply",
+        "delete": "Delete",
+        "star": "Star",
+        "markRead": "Mark as read",
+        "archive": "Archive",
+        "testButton": "Test notification",
+        "testSending": "Sending…",
+        "testSent": "Test notification requested. If it does not appear, check MailFlow’s notification permission in Android.",
+        "testUnsupported": "This feature requires the MailFlow Android app.",
+        "testPermissionRequired": "Allow MailFlow notifications in Android settings.",
+        "testError": "Could not send the test notification.",
+        "testTitle": "MailFlow — test email",
+        "testBody": "This is a sample email notification. It is not a real message.",
+        "moveUp": "Move up",
+        "moveDown": "Move down"
+      }
     },
     "push": {
       "title": "Push Notifications",

@@ -34,6 +34,7 @@ import { FONT_SETS, loadFontSet, isRetroFont } from '../fonts.js';
 import { LAYOUTS, applyLayout } from '../layouts.js';
 import { NOTIFICATION_SOUNDS, playNotificationSound, playCustomSound, warmUpAudioContext } from '../utils/notificationSounds.js';
 import { usePushNotifications } from '../hooks/usePushNotifications.js';
+import { installCapacitorNativeBridge } from '../utils/capacitorNativeBridge.js';
 import SignatureEditor from './SignatureEditor.jsx';
 import DiagnosticsReportModal from './DiagnosticsReportModal.jsx';
 import { getEffectiveShortcuts, getGroupedActions, getShortcutConflicts, shortcutActionText, shortcutBindingFromEvent, SPECIAL_KEY_LABELS, parseModKey, modLabel } from '../utils/defaultShortcuts.js';
@@ -5637,12 +5638,44 @@ function PushNotificationsSection() {
 function NotificationsTab() {
   const { t } = useTranslation();
   const { notificationSound, setNotificationSound, customSoundDataUrl, setCustomSoundDataUrl,
+          notificationActions, setNotificationActions,
           showAppBadge, setShowAppBadge, showFaviconBadge, setShowFaviconBadge } = useStore();
+  const isAndroid = /Android/i.test(navigator.userAgent);
   const fileInputRef = useRef(null);
   const [customFileName, setCustomFileName] = useState(
     () => localStorage.getItem('mailflow_custom_sound_name') || ''
   );
   const [uploadError, setUploadError] = useState('');
+  const [testNotificationState, setTestNotificationState] = useState('');
+
+  const sendTestNotification = async () => {
+    setTestNotificationState('testSending');
+    try {
+      const isNative = await installCapacitorNativeBridge();
+      // Android's remote WebView injects this bridge directly instead of exposing
+      // Capacitor.isNativePlatform(), so accept either native integration path.
+      const injectedAndroidBridge = window.mailflowNative?.platform === 'android';
+      if ((!isNative && !injectedAndroidBridge) || !window.mailflowNative?.notifications?.showNewMail) {
+        setTestNotificationState('testUnsupported');
+        return;
+      }
+      await window.mailflowNative.notifications.showNewMail({
+        title: t('admin.notifications.actions.testTitle'),
+        body: t('admin.notifications.actions.testBody'),
+        actions: notificationActions,
+        actionLabels: {
+          reply: t('admin.notifications.actions.reply'),
+          delete: t('admin.notifications.actions.delete'),
+          star: t('admin.notifications.actions.star'),
+          markRead: t('admin.notifications.actions.markRead'),
+          archive: t('admin.notifications.actions.archive'),
+        },
+      });
+      setTestNotificationState('testSent');
+    } catch {
+      setTestNotificationState('testError');
+    }
+  };
 
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
@@ -5812,6 +5845,63 @@ function NotificationsTab() {
           );
         })()}
       </div>
+
+      {isAndroid && <div style={{ marginTop: 28 }}>
+        <div style={{ height: 1, background: 'var(--border-subtle)', marginBottom: 24 }} />
+        <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>
+          {t('admin.notifications.actions.title')}
+        </div>
+        <div style={{ fontSize: 13, color: 'var(--text-tertiary)', marginBottom: 14 }}>
+          {t('admin.notifications.actions.description')}
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {['reply', 'delete', 'star', 'markRead', 'archive'].map((action) => {
+            const index = notificationActions.indexOf(action);
+            const checked = index !== -1;
+            const toggle = () => {
+              if (checked) {
+                if (notificationActions.length === 1) return;
+                setNotificationActions(notificationActions.filter(item => item !== action));
+              } else if (notificationActions.length < 3) {
+                setNotificationActions([...notificationActions, action]);
+              }
+            };
+            const move = (delta) => {
+              const next = [...notificationActions];
+              const target = index + delta;
+              [next[index], next[target]] = [next[target], next[index]];
+              setNotificationActions(next);
+            };
+            return <div key={action} style={{
+              display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px',
+              borderRadius: 9, background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)',
+            }}>
+              <input type="checkbox" checked={checked} onChange={toggle}
+                disabled={!checked && notificationActions.length >= 3}
+                aria-label={t(`admin.notifications.actions.${action}`)} />
+              <span style={{ flex: 1, fontSize: 13, color: 'var(--text-primary)' }}>
+                {t(`admin.notifications.actions.${action}`)}
+                {checked && <span style={{ color: 'var(--text-tertiary)' }}> · {index + 1}</span>}
+              </span>
+              {checked && <>
+                <button type="button" onClick={() => move(-1)} disabled={index === 0}
+                  aria-label={t('admin.notifications.actions.moveUp')} title={t('admin.notifications.actions.moveUp')}>↑</button>
+                <button type="button" onClick={() => move(1)} disabled={index === notificationActions.length - 1}
+                  aria-label={t('admin.notifications.actions.moveDown')} title={t('admin.notifications.actions.moveDown')}>↓</button>
+              </>}
+            </div>;
+          })}
+        </div>
+        <button type="button" onClick={sendTestNotification} disabled={testNotificationState === 'testSending'}
+          style={{ marginTop: 14, padding: '9px 14px', borderRadius: 7, border: '1px solid var(--border)',
+            background: 'var(--bg-secondary)', color: 'var(--text-primary)', cursor: 'pointer', fontSize: 13 }}>
+          {t(testNotificationState === 'testSending' ? 'admin.notifications.actions.testSending' : 'admin.notifications.actions.testButton')}
+        </button>
+        {testNotificationState && testNotificationState !== 'testSending' && <div role="status" aria-live="polite"
+          style={{ marginTop: 8, fontSize: 12, color: testNotificationState === 'testSent' ? 'var(--green, #22c55e)' : 'var(--text-secondary)' }}>
+          {t(`admin.notifications.actions.${testNotificationState}`)}
+        </div>}
+      </div>}
 
       {/* Unread Badges */}
       <div style={{ marginTop: 32 }}>
