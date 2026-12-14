@@ -750,6 +750,29 @@ describe('conversation actions', () => {
     assert.equal(starred('m1'), !wasStarred);
   });
 
+  // A message window on top answers these itself; the card behind it must not act as well, or r
+  // would open a reply to the wrong message and s would star both.
+  test('with a message window on top, the selected card leaves reply, star and print to it', async (t) => {
+    t.after(() => React.act(async () => { useStore.setState({ messageWindows: [] }); useStore.getState().closeCompose(); }));
+    await React.act(async () => { useStore.setState({ messageWindows: [{ messageId: 'w1', z: 1, minimized: false }] }); });
+    const wasStarred = starred('m1');
+    requests.length = 0;
+    printWin = null;
+    await React.act(async () => {
+      shortcutBus.emit('reply'); shortcutBus.emit('replyAll'); shortcutBus.emit('toggleStar'); shortcutBus.emit('printMessage');
+      await new Promise(r => setTimeout(r, 50));
+    });
+    assert.equal(useStore.getState().composeData, null, 'no reply to the conversation behind the window');
+    assert.equal(requests.filter(r => r.url.endsWith('/star')).length, 0, 'no star sent for the card');
+    assert.equal(starred('m1'), wasStarred);
+    assert.equal(printWin, null, 'nothing printed');
+
+    // A minimized window is not on top: the card answers again.
+    await React.act(async () => { useStore.setState({ messageWindows: [{ messageId: 'w1', z: 1, minimized: true }] }); });
+    await React.act(async () => { shortcutBus.emit('reply'); });
+    assert.equal(useStore.getState().composeData?.inReplyTo, '<1@x>');
+  });
+
   // Archive takes the conversation out of the folder it is shown from, as the list's archive does:
   // the reply in Sent stays put.
   test('archive moves the Inbox copies and leaves the Sent reply', async () => {
