@@ -130,9 +130,14 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// Take down or rewrite the new-mail card once its messages were dealt with (#865): read, archived,
-// moved or deleted, here or on another device. The app asks whenever it opens, comes back to the
-// foreground, or its unread count moves. A card from before messages were sent is left alone.
+// Take down a new-mail card once all its messages were dealt with (#865): read, archived, moved or
+// deleted, here or on another device. The app asks whenever it opens, comes back to the foreground,
+// or its unread count moves. A card from before messages were sent is left alone.
+//
+// A card with only some of its messages dealt with stays as it is. Rewriting it would mean showing
+// it again, and iOS cannot do that quietly: WebKit gives every showNotification its own id, ignores
+// the tag, and silent only drops the sound, so each rewrite was a new banner beside the old card,
+// and the next recheck rewrote both. Only a push may show a card.
 function reconcileNewMailCards() {
   return currentNewMailCards().then((cards) => Promise.all(cards.map((card) => {
     const pending = (card.data?.messages || []).filter(isPendingMessage);
@@ -142,31 +147,9 @@ function reconcileNewMailCards() {
       .then((result) => {
         // Signed out, locked or offline: leave the card as it is.
         if (!result || !Array.isArray(result.messages)) return undefined;
-        const badge = setBadge(result.unreadCount);
         const left = result.messages.filter((m) => m && typeof m.id === 'string');
-        if (!left.length) {
-          card.close();
-          return badge;
-        }
-        if (left.length === pending.length) return badge;
-        const folders = new Map(pending.map((m) => [m.id, m.folder]));
-        const latest = left[left.length - 1];
-        const one = left.length === 1;
-        return Promise.all([badge, self.registration.showNotification(latest.fromName || latest.fromEmail || 'New mail', {
-          body: one ? (latest.subject || '(no subject)') : `${left.length} new messages`,
-          icon: NOTIFICATION_ICON,
-          badge: NOTIFICATION_BADGE,
-          data: {
-            url: `/?m=${latest.id}`,
-            ...(one ? { messageId: latest.id } : {}),
-            messages: left.map((m) => ({ id: m.id, folder: folders.get(m.id) })).filter(isPendingMessage),
-          },
-          ...(one ? { actions: MESSAGE_ACTIONS } : {}),
-          tag: NEW_MAIL_TAG,
-          // Fewer than before is not news: no sound or vibration again.
-          renotify: false,
-          silent: true,
-        })]);
+        if (!left.length) card.close();
+        return setBadge(result.unreadCount);
       })
       .catch(() => undefined);
   })));

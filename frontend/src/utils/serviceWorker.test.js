@@ -10,7 +10,9 @@ const SOURCE = readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf
 const ID = '11111111-1111-4111-8111-111111111111';
 
 // Load sw.js against a fake service worker scope. `respond(path, init)` answers fetch.
-function loadWorker(respond = () => ({ ok: true, json: async () => ({}) }), windows = []) {
+// `replaceByTag: false` behaves like iOS (WebKit): every showNotification adds a card under its own
+// id, the tag never replaces one, and silent only drops the sound, so each show is a banner.
+function loadWorker(respond = () => ({ ok: true, json: async () => ({}) }), windows = [], { replaceByTag = true } = {}) {
   const listeners = {};
   const shown = [];
   const opened = [];
@@ -24,7 +26,7 @@ function loadWorker(respond = () => ({ ok: true, json: async () => ({}) }), wind
       showNotification: async (title, options) => {
         const copy = JSON.parse(JSON.stringify({ title, options }));
         shown.push(copy);
-        const at = cards.findIndex(c => c.tag === options.tag);
+        const at = replaceByTag ? cards.findIndex(c => c.tag === options.tag) : -1;
         if (at >= 0) cards.splice(at, 1);
         const card = { title, tag: options.tag, data: copy.options.data, body: options.body, close() { cards.splice(cards.indexOf(card), 1); } };
         cards.push(card);
@@ -132,8 +134,8 @@ test('a push tells every open tab, so one whose socket died still hears of the n
   ], 'a tab that cannot be reached does not stop the others');
 });
 
-// #865: a new-mail card comes down once its messages were read, archived, moved or deleted, and is
-// rewritten to the ones left when only some were.
+// #865: a new-mail card comes down once its messages were read, archived, moved or deleted. One with
+// only some dealt with is left as it is: a recheck never shows a card.
 const A = '22222222-2222-4222-8222-222222222222';
 const B = '33333333-3333-4333-8333-333333333333';
 const C = '44444444-4444-4444-8444-444444444444';
@@ -169,28 +171,16 @@ test('when every message was dealt with the card comes down and the badge clears
   assert.equal(sw.badges.at(-1), 0);
 });
 
-test('when some are left the card is rewritten to them, quietly', async () => {
-  const sw = loadWorker(stillNew([B, C], 7));
-  await sw.run('push', push({ title: 'Ann', body: '3 new messages', messages: [{ id: A, folder: 'INBOX' }, { id: B, folder: 'INBOX' }, { id: C, folder: 'INBOX' }] }));
-  await sw.run('message', reconcile);
-  const card = sw.shown.at(-1);
-  assert.equal(card.title, 'From 4');
-  assert.equal(card.options.body, '2 new messages');
-  assert.equal(card.options.silent, true);
-  assert.equal(card.options.renotify, false);
-  assert.equal(card.options.actions, undefined);
-  assert.deepEqual(card.options.data, { url: `/?m=${C}`, messages: [{ id: B, folder: 'INBOX' }, { id: C, folder: 'INBOX' }] });
-  assert.equal(sw.badges.at(-1), 7);
-});
-
-test('one left gets its own card back, with its subject and buttons', async () => {
-  const sw = loadWorker(stillNew([A]));
-  await sw.run('push', push({ title: 'Bob', body: '2 new messages', messages: [{ id: A, folder: 'INBOX' }, { id: B, folder: 'INBOX' }] }));
-  await sw.run('message', reconcile);
-  const card = sw.shown.at(-1);
-  assert.equal(card.options.body, 'Subject 2');
-  assert.equal(card.options.data.messageId, A);
-  assert.deepEqual(card.options.actions.map(a => a.action), ['read', 'archive']);
+test('when some are left the card stays as it was and only the badge moves', async () => {
+  for (const replaceByTag of [true, false]) {
+    const sw = loadWorker(stillNew([B, C], 7), [], { replaceByTag });
+    await sw.run('push', push({ title: 'Ann', body: '3 new messages', messages: [{ id: A, folder: 'INBOX' }, { id: B, folder: 'INBOX' }, { id: C, folder: 'INBOX' }] }));
+    await sw.run('message', reconcile);
+    assert.equal(sw.shown.length, 1, 'not shown again');
+    assert.equal(sw.cards.length, 1);
+    assert.equal(sw.cards[0].body, '3 new messages');
+    assert.equal(sw.badges.at(-1), 7);
+  }
 });
 
 test('nothing changes when all are still new, or the server cannot say', async () => {
@@ -210,4 +200,30 @@ test('a card from before messages were listed is left alone, and a foreign messa
   await sw.run('message', { ...reconcile, origin: 'https://evil.example' });
   assert.equal(sw.fetches.length, 0);
   assert.equal(sw.cards.length, 1);
+});
+
+// On iOS a card cannot be rewritten in place: showing it again adds a banner beside the old card, and
+// the next recheck finds both and shows each again. A recheck only ever takes cards down.
+test('iOS: a recheck with some messages left shows nothing, however often it runs', async () => {
+  const sw = loadWorker(stillNew([B, C], 2), [], { replaceByTag: false });
+  await sw.run('push', push({ title: 'Ann', body: '3 new messages', messages: [{ id: A, folder: 'INBOX' }, { id: B, folder: 'INBOX' }, { id: C, folder: 'INBOX' }] }));
+  for (let i = 0; i < 4; i++) await sw.run('message', reconcile);
+  assert.equal(sw.shown.length, 1, 'only the push itself was shown');
+  assert.equal(sw.cards.length, 1);
+  assert.equal(sw.badges.at(-1), 2, 'the badge still follows the count');
+});
+
+test('iOS: stacked cards each come down once their messages were dealt with', async () => {
+  let left = [B];
+  const sw = loadWorker((path, init) => stillNew(left, left.length)(path, init), [], { replaceByTag: false });
+  await sw.run('push', push({ title: 'Ann', body: 'Hi', messageId: A, messages: [{ id: A, folder: 'INBOX' }] }));
+  await sw.run('push', push({ title: 'Bob', body: 'Hello', messageId: B, messages: [{ id: B, folder: 'INBOX' }] }));
+  assert.equal(sw.cards.length, 2, 'iOS stacks them');
+  await sw.run('message', reconcile);
+  assert.equal(sw.cards.length, 1, "Ann's card is down; Bob's carries B and stays");
+  assert.equal(sw.shown.length, 2, 'nothing shown by the recheck');
+  left = [];
+  await sw.run('message', reconcile);
+  assert.equal(sw.cards.length, 0);
+  assert.equal(sw.shown.length, 2);
 });
