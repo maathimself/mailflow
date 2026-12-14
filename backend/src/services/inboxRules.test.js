@@ -1084,4 +1084,24 @@ describe('newMailPushPayload', () => {
     expect(payload.messages.at(-1).id).toBe(many.at(-1).id);
     expect(payload.body).toBe('200 new messages');
   });
+
+  it('stays under the push limit in bytes with a long sender and non-ASCII folder names', () => {
+    const many = Array.from({ length: 200 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, folder: '受信トレイ/請求書と領収書',
+      fromName: '山'.repeat(1500), subject: 'Hi',
+    }));
+    const payload = newMailPushPayload(many, many.length);
+    expect(Buffer.byteLength(JSON.stringify({ ...payload, unreadCount: 99999 }), 'utf8')).toBeLessThanOrEqual(3100);
+    expect(Array.from(payload.title)).toHaveLength(200);
+    expect(payload.title.endsWith('…')).toBe(true);
+    expect(payload.messages.length).toBeGreaterThan(0);
+    expect(payload.messages.at(-1).id).toBe(many.at(-1).id);
+  });
+
+  it('clips a very long subject without splitting a character', () => {
+    const payload = newMailPushPayload([{ ...a, subject: '😀'.repeat(1000) }], 1);
+    expect(Array.from(payload.body)).toHaveLength(300);
+    expect(payload.body).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    expect(newMailPushPayload([a], 1).title).toBe('Ann');
+  });
 });
