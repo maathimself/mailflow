@@ -31,7 +31,7 @@ import {
 } from '../utils/aiConfig.js';
 import { THEMES, applyTheme, applyCustomCss } from '../themes.js';
 import { FONT_SETS, loadFontSet, isRetroFont } from '../fonts.js';
-import { LAYOUTS, applyLayout } from '../layouts.js';
+import { LAYOUTS } from '../layouts.js';
 import { NOTIFICATION_SOUNDS, playNotificationSound, playCustomSound, warmUpAudioContext } from '../utils/notificationSounds.js';
 import { usePushNotifications } from '../hooks/usePushNotifications.js';
 import SignatureEditor from './SignatureEditor.jsx';
@@ -2114,11 +2114,6 @@ function LayoutsTab() {
   const { layout, setLayout, pageSize, setPageSize, scrollMode, setScrollMode, conversationMode, setConversationMode, hoverQuickActions, setHoverQuickActions, hoverActionSet, setHoverActionSet, showMobileAvatars, setShowMobileAvatars, gravatarAvatars, setGravatarAvatars, senderFavicons, senderFaviconsSaving, setSenderFavicons, showMessagePreviews, setShowMessagePreviews } = useStore();
   const [senderFaviconsError, setSenderFaviconsError] = useState('');
 
-  const handleSelect = (key) => {
-    setLayout(key);
-    applyLayout(key);
-  };
-
   return (
     <div>
       <SettingGroup first title={t('admin.appearance.layout')} desc={t('admin.appearance.layoutDescription')}>
@@ -2130,7 +2125,7 @@ function LayoutsTab() {
                 key={key}
                 type="button"
                 aria-pressed={isActive}
-                onClick={() => handleSelect(key)}
+                onClick={() => setLayout(key)}
                 style={{
                   ...choiceStyle(isActive), borderRadius: 10, padding: '14px',
                   textAlign: 'left', display: 'flex', alignItems: 'center', gap: 14,
