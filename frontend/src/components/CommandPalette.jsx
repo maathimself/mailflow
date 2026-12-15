@@ -6,6 +6,7 @@ import { THEMES } from '../themes.js';
 import { api } from '../utils/api.js';
 import { getLayout } from '../layouts.js';
 import { shortcutBus } from '../utils/shortcutBus.js';
+import { sendReaderCommand } from '../utils/shortcutApplicability.js';
 import { selectedMessage } from '../utils/messageHotkeys.js';
 import { labelPickerOptions, pickerNavigationDirection, executeLabelChoice } from '../utils/labelPicker.js';
 import { matchesPaletteQuery, paletteFolders } from '../utils/paletteFolders.js';
@@ -75,8 +76,9 @@ function buildActions({ t, openCompose, setSelectedAccount, setShowAdmin, setAdm
 export default function CommandPalette({ open, onClose, labelPickerMessage = null }) {
   const { t } = useTranslation();
   const isMobile = useMobile();
+  const store = useStore();
   const { openCompose, setSelectedAccount, setShowAdmin, setAdminTab, theme, setTheme,
-    accounts, folders, setFolders, addNotification, layout, notifications } = useStore();
+    accounts, folders, setFolders, addNotification, layout, notifications } = store;
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const [listScrolled, setListScrolled] = useState(false);
@@ -112,12 +114,12 @@ export default function CommandPalette({ open, onClose, labelPickerMessage = nul
     : [];
 
   if (!labelPickerMessage && !isMobile && getLayout(layout).rail) {
-    const commands = selectedMessage(useStore.getState()) ? [
+    const commands = selectedMessage(store) ? [
       ['readerArchive', 'message.archive', ArchiveIcon], ['readerSnooze', 'contextMenu.snooze.label', SnoozeIcon],
       ['readerReply', 'message.reply', ReplyIcon], ['readerReplyAll', 'message.replyAll', ReplyAllIcon],
     ] : [];
     if (notifications.some(n => typeof n.onUndo === 'function')) commands.push(['undoAction', 'common.undo']);
-    actions.unshift(...commands.map(([id, key, Icon]) => ({ id, label: t(key), icon: Icon ? <Icon /> : <span style={{ width: 15 }} />, run: () => shortcutBus.emit(id) })));
+    actions.unshift(...commands.map(([id, key, Icon]) => ({ id, label: t(key), icon: Icon ? <Icon /> : <span style={{ width: 15 }} />, run: () => sendReaderCommand(() => shortcutBus.emit(id), useStore.getState()) })));
   }
 
   const filtered = query.trim()

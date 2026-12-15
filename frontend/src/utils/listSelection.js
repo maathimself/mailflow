@@ -30,8 +30,8 @@ const isPhone = () => typeof window !== 'undefined' && window.innerWidth < 768;
 // The row that takes removedId's place: a row, null for "back to the list", or undefined when
 // removedId is not a row of the list on screen (nothing to decide; the caller leaves selection be).
 export function rowAfterRemoval(removedId) {
-  const { messages, searchResults, searchQuery, afterRemove } = useStore.getState();
-  const displayMsgs = displayedCollection?.()?.rows ?? (searchQuery.trim() ? searchResults : messages);
+  const { afterRemove } = useStore.getState();
+  const displayMsgs = displayedRows();
   const idx = displayMsgs.findIndex(m => m.id === removedId);
   if (idx === -1) return undefined;
   if (afterRemove === 'list' || isPhone()) return null;

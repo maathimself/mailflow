@@ -478,20 +478,21 @@ describe('conversation pane', () => {
     assert.deepEqual(useStore.getState().messages.map(m => m.id), THREAD.map(m => m.id));
   });
 
-  test('a reply that lands during the first load is read once it ends', async (t) => {
+  test('contextual reply waits for the selected conversation to load', async (t) => {
+    const original = useStore.getState();
     const oldGetThread = api.getThread;
     const pending = [];
-    const row = { id: 'm3', thread_id: '<1@x>', account_id: 'acct', folder: 'INBOX', message_count: 3, date: THREAD[2].date, is_read: false };
-    const reply = { ...THREAD[2], id: 'm4', message_id: '<4@x>', date: '2026-01-04T10:00:00Z', is_read: false };
-    t.after(async () => { api.getThread = oldGetThread; await React.act(async () => useStore.setState({ messages: [] })); });
+    const replies = [];
+    t.after(async () => { api.getThread = oldGetThread; pending.forEach(resolve => resolve({ messages: THREAD })); await React.act(async () => useStore.setState({ messages: original.messages, selectedMessageId: original.selectedMessageId, openCompose: original.openCompose })); });
+    await React.act(async () => {
+      useStore.setState({ messages: THREAD, selectedMessageId: 'm3', openCompose: data => replies.push(data) });
+      root.render(React.createElement(ConversationPane, { key: 'palette-reply-load', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm3' }));
+      await new Promise(r => setTimeout(r, 50));
+    });
     api.getThread = () => new Promise(resolve => pending.push(resolve));
-    useStore.setState({ messages: [row], searchQuery: '' });
-    await React.act(async () => root.render(React.createElement(ConversationPane, { key: 'load-reply', threadId: '<1@x>', folder: 'INBOX', accountId: 'acct', selectedMessageId: 'm3' })));
-    await React.act(async () => useStore.setState({ messages: [{ ...row, id: 'm4', message_count: 4, date: reply.date }] }));
-    await React.act(async () => { pending[0]({ messages: THREAD }); await new Promise(r => setTimeout(r, 20)); });
-    assert.equal(pending.length, 2, 'the row that changed during the load is read again');
-    await React.act(async () => { pending[1]({ messages: [...THREAD, reply] }); await new Promise(r => setTimeout(r, 20)); });
-    assert.equal(cards().length, 4);
+    await React.act(async () => root.render(React.createElement(ConversationPane, { key: 'palette-reply-load', threadId: '<2@x>', folder: 'INBOX', selectedMessageId: 'm3' })));
+    await React.act(async () => { shortcutBus.emit('readerReply'); shortcutBus.emit('readerReplyAll'); });
+    assert.deepEqual(replies, []);
   });
 
   test('selected conversation card handles image and unsubscribe shortcuts', async (t) => {

@@ -141,7 +141,6 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
   const listedVersionRef = useRef({ threadId, version: listedVersion });
   useEffect(() => {
     const seen = listedVersionRef.current;
-    if (seen.threadId === threadId && loading) return;
     listedVersionRef.current = { threadId, version: listedVersion };
     if (!threadId || seen.threadId !== threadId || !listedVersion || !seen.version || seen.version === listedVersion) return;
     let cancelled = false;
@@ -155,7 +154,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [threadId, folder, unified, accountId, listedVersion, loading]);
+  }, [threadId, folder, unified, accountId, listedVersion]);
 
   // The pane stays mounted from one conversation to the next, so an open picker would
   // otherwise apply its pick to a conversation it was not opened on. The previous
@@ -309,8 +308,9 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
   };
 
   // The command palette's Archive and Snooze, for the conversation on screen once it has loaded.
+  const loaded = loadedConversation === `${accountId || ''}\n${threadId}` && !error;
   readerActionsRef.current = {
-    loaded: loadedConversation === `${accountId || ''}\n${threadId}` && !error,
+    loaded,
     archive: () => runAction('archive', archiveThread),
     snooze: () => { if (snoozeButtonRef.current) openPicker({ currentTarget: snoozeButtonRef.current }, 'snooze'); },
   };
@@ -488,6 +488,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
             message={message}
             expanded={expanded.has(message.id)}
             selected={message.id === focusedId}
+            commandsReady={loaded}
             onToggle={toggle}
             onUpdate={updateConversationMessage}
             aiEnabled={aiEnabled}

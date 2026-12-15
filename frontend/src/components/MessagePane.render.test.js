@@ -78,6 +78,7 @@ const { useStore } = await import('../store/index.js');
 const { aiRuns } = await import('../utils/aiRunRegistry.js');
 const { api } = await import('../utils/api.js');
 const { shortcutBus } = await import('../utils/shortcutBus.js');
+const { sendReaderCommand } = await import('../utils/shortcutApplicability.js');
 const { flushUndoables } = await import('../utils/undoableAction.js');
 const MessagePane = (await import('./MessagePane.jsx')).default;
 
@@ -121,6 +122,35 @@ test('contextual reader commands act once, on the detached reader on top', async
   } finally {
     const undo = useStore.getState().notifications.find(n => n.title === 'message.archived.title')?.onUndo;
     if (undo) await React.act(async () => undo());
+    api.bulkArchive = originalArchive;
+    await React.act(async () => { detached.unmount(); useStore.setState({ layout: original.layout, notifications: original.notifications,
+      pendingCounts: original.pendingCounts, serverUnreadCounts: original.serverUnreadCounts, unreadCounts: original.unreadCounts,
+      messages: original.messages, selectedMessageId: original.selectedMessageId,
+      messageWindows: original.messageWindows, openCompose: original.openCompose }); });
+    detachedContainer.remove();
+  }
+});
+
+test('a palette command is not repeated on the main reader when the window closes first', async () => {
+  const original = useStore.getState();
+  const detachedContainer = document.body.appendChild(document.createElement('div'));
+  const detached = createRoot(detachedContainer);
+  const originalArchive = api.bulkArchive;
+  api.bulkArchive = async () => ({ archived: [] });
+  try {
+    await React.act(async () => {
+      root.render(null);
+      useStore.setState({ layout: 'superhuman', notifications: [], messages: [MSG_A, MSG_B], selectedMessageId: MSG_A.id,
+        messageWindows: [{ winId: 'fixture', messageId: MSG_B.id, z: 1 }] });
+    });
+    await React.act(async () => detached.render(React.createElement(MessagePane, { windowMessageId: MSG_B.id, onWindowClose: () => useStore.getState().closeMessageWindow('fixture') })));
+    await React.act(async () => root.render(React.createElement(MessagePane)));
+    await React.act(async () => sendReaderCommand(() => shortcutBus.emit('readerArchive'), useStore.getState()));
+    assert.deepEqual(useStore.getState().messageWindows, []);
+    assert.deepEqual(useStore.getState().messages.map(m => m.id), [MSG_A.id], 'only the window on top was archived');
+  } finally {
+    const undo = useStore.getState().notifications.filter(n => n.title === 'message.archived.title').map(n => n.onUndo);
+    for (const fn of undo) await React.act(async () => fn());
     api.bulkArchive = originalArchive;
     await React.act(async () => { detached.unmount(); useStore.setState({ layout: original.layout, notifications: original.notifications,
       pendingCounts: original.pendingCounts, serverUnreadCounts: original.serverUnreadCounts, unreadCounts: original.unreadCounts,

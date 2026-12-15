@@ -34,7 +34,23 @@ export function canHandlePaneShortcut(windowMessageId, state) {
 }
 
 // The palette's reader commands act on the reader on top: a message window covering the main one
-// takes them, as it does Mark spam and Move.
+// takes them, as it does Mark spam and Move. The reader is fixed when the command is sent, since a
+// window that closes itself would otherwise leave the next handler believing it is on top.
+let sentTarget = null;
+const readerTarget = state => {
+  const top = topOpenMessageWindow(state);
+  return top ? { id: top.messageId } : state?.selectedMessageId ? { id: null } : null;
+};
+
+export function sendReaderCommand(send, state) {
+  sentTarget = readerTarget(state);
+  try { send(); } finally { sentTarget = null; }
+}
+
+export function isReaderCommandTarget(windowMessageId, state) {
+  return (sentTarget ?? readerTarget(state))?.id === windowMessageId;
+}
+
 export function canHandleMainReaderCommand(state) {
-  return canHandlePaneShortcut(null, state) && !topOpenMessageWindow(state);
+  return isReaderCommandTarget(null, state);
 }

@@ -39,6 +39,7 @@ const { useStore } = await import('../store/index.js');
 const { api } = await import('../utils/api.js');
 const CommandPalette = (await import('./CommandPalette.jsx')).default;
 const { shortcutBus } = await import('../utils/shortcutBus.js');
+const { canHandleMainReaderCommand } = await import('../utils/shortcutApplicability.js');
 
 test('Superhuman reader commands follow the open reader or the window on top', async () => {
   const root = createRoot(document.getElementById('root'));
@@ -60,6 +61,28 @@ test('Superhuman reader commands follow the open reader or the window on top', a
     assert.deepEqual(calls, ['archive']);
   } finally {
     shortcutBus.off('readerArchive', archive);
+    await React.act(async () => root.unmount());
+    useStore.setState({ layout: 'comfortable', messages: [], selectedMessageId: null, messageWindows: [] });
+  }
+});
+
+test('a palette command reaches only the reader that was on top when it was chosen', async () => {
+  const root = createRoot(document.getElementById('root'));
+  const seen = [];
+  const floating = () => { seen.push('window'); useStore.getState().closeMessageWindow('w'); };
+  const main = () => seen.push(canHandleMainReaderCommand(useStore.getState()) ? 'main' : 'skipped');
+  shortcutBus.on('readerArchive', floating);
+  shortcutBus.on('readerArchive', main);
+  const row = { id: 'fictional-message', account_id: 'acct', folder: 'INBOX', subject: 'Fixture' };
+  try {
+    useStore.setState({ layout: 'superhuman', messages: [row], selectedMessageId: row.id, messageWindows: [{ winId: 'w', messageId: row.id, z: 1 }], notifications: [] });
+    await React.act(async () => root.render(React.createElement(CommandPalette, { open: true, onClose() {} })));
+    const action = [...document.querySelectorAll('div')].find(el => el.style.cursor === 'pointer' && el.textContent === 'message.archive');
+    await React.act(async () => action.click());
+    assert.deepEqual(seen, ['window', 'skipped']);
+  } finally {
+    shortcutBus.off('readerArchive', floating);
+    shortcutBus.off('readerArchive', main);
     await React.act(async () => root.unmount());
     useStore.setState({ layout: 'comfortable', messages: [], selectedMessageId: null, messageWindows: [] });
   }

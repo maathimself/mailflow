@@ -8,7 +8,7 @@ import { inboxShare, inboxMoveDelta } from '../utils/inboxBadge.js';
 import { formatMessageDateTime } from '../utils/formatDate.js';
 import { shortcutBus } from '../utils/shortcutBus.js';
 import { pickerKeyDown } from '../utils/pickerKeys.js';
-import { canHandlePaneShortcut, canHandleMainReaderCommand } from '../utils/shortcutApplicability.js';
+import { canHandlePaneShortcut, isReaderCommandTarget } from '../utils/shortcutApplicability.js';
 import { useMobile } from '../hooks/useMobile.js';
 import { useListFirst } from '../hooks/useListFirst.js';
 import { closeOpenMessage } from '../utils/closeMessage.js';
@@ -673,7 +673,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   // Registered once ([] deps); live state is accessed through paneActionsRef.
   useEffect(() => {
     const active = () => canHandlePaneShortcut(windowMessageId, useStore.getState());
-    const readerTarget = () => windowMessageId == null ? canHandleMainReaderCommand(useStore.getState()) : active();
+    const readerTarget = () => isReaderCommandTarget(windowMessageId, useStore.getState());
     const onReaderArchive = () => { if (readerTarget()) paneActionsRef.current.archive(); };
     const onReaderSnooze = () => { if (readerTarget()) paneActionsRef.current.snooze(); };
     const onReaderReply = () => { if (readerTarget()) paneActionsRef.current.explicitReply(); };

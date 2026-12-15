@@ -40,7 +40,7 @@ import {
 // Design from #317 by YunQue0912.
 // `onUpdate(id, patch)` applies a flag change to the conversation's own copy of the message and to
 // the list's, since the pane holds the thread apart from the list.
-export default function ConversationMessageCard({ message, expanded, onToggle, onUpdate, aiEnabled = false, aiReplyEnabled = false, selected = false }) {
+export default function ConversationMessageCard({ message, expanded, onToggle, onUpdate, aiEnabled = false, aiReplyEnabled = false, selected = false, commandsReady = true }) {
   const { t } = useTranslation();
   const accounts = useStore(s => s.accounts);
   const openCompose = useStore(s => s.openCompose);
@@ -277,7 +277,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
 
   const openReply = (replyAll) => openReplyFromMessage(message, { accounts, folders: useStore.getState().folders, openCompose, getMessageBody: loadedBody, replyAll });
   const shortcutRef = useRef(null);
-  shortcutRef.current = { loadRemoteImages, handleUnsubscribe, print: handlePrint, openReply, star: handleStar, replyDefault };
+  shortcutRef.current = { loadRemoteImages, handleUnsubscribe, print: handlePrint, openReply, star: handleStar, replyDefault, commandsReady };
   useEffect(() => {
     if (!selected) return;
     // A message window on top takes these keys itself (MessagePane); the card behind it must not
@@ -293,8 +293,9 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
     const onReplyAll = () => { if (!onTop()) shortcutRef.current.openReply(true); };
     const onToggleStar = () => { if (!onTop()) shortcutRef.current.star(); };
     // The command palette's Reply and Reply all: always as named, whatever the default reply is.
-    const onReaderReply = () => { if (canHandleMainReaderCommand(useStore.getState())) shortcutRef.current.openReply(false); };
-    const onReaderReplyAll = () => { if (canHandleMainReaderCommand(useStore.getState())) shortcutRef.current.openReply(true); };
+    // Not while the conversation this card was on is being replaced: the pane has moved on.
+    const onReaderReply = () => { if (shortcutRef.current.commandsReady && canHandleMainReaderCommand(useStore.getState())) shortcutRef.current.openReply(false); };
+    const onReaderReplyAll = () => { if (shortcutRef.current.commandsReady && canHandleMainReaderCommand(useStore.getState())) shortcutRef.current.openReply(true); };
     shortcutBus.on('readerReply', onReaderReply);
     shortcutBus.on('readerReplyAll', onReaderReplyAll);
     shortcutBus.on('loadRemoteImages', onLoadImages);

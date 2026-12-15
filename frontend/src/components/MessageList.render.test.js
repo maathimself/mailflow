@@ -168,6 +168,31 @@ test('Superhuman cursor follows a pointer-selected reader after returning to the
   useStore.setState({ layout: 'comfortable', selectedMessageId: null });
 });
 
+test('Superhuman shows the category tabs when categorization is on, and the cursor walks the chosen category', async (t) => {
+  const original = useStore.getState();
+  t.after(async () => {
+    if (root) await React.act(async () => root.unmount());
+    root = null; ROUTES = {};
+    useStore.setState({ layout: original.layout, categorizationEnabled: original.categorizationEnabled, activeCategory: original.activeCategory, selectedMessageId: null });
+  });
+  const primary = [{ ...MESSAGE, id: 'cat-p1', message_id: '<cat-p1@example.com>' }];
+  const social = [1, 2, 3].map(n => ({ ...MESSAGE, id: `cat-s${n}`, uid: n, message_id: `<cat-s${n}@example.com>`, category: 'social' }));
+  const tab = cat => [...container.querySelectorAll('button')].find(b => b.textContent.startsWith(`messageList.categories.${cat}`));
+  useStore.setState({ layout: 'superhuman', categorizationEnabled: true, activeGtdTab: null, selectedMessageId: null, lastViewedMessageId: null });
+  await mount({ rows: primary, threadedView: false });
+  assert.ok(tab('primary') && tab('social'), 'the native category tabs sit above the rows');
+  assert.ok(container.querySelector('.mail-inline-rows'));
+  SERVED = social;
+  CALLS = [];
+  await React.act(async () => { tab('social').click(); await new Promise(r => setTimeout(r, 10)); });
+  assert.ok(CALLS.some(c => c.path.includes('/mail/messages?') && c.path.includes('category=social')), JSON.stringify(CALLS.map(c => c.path)));
+  assert.ok(container.querySelector('[data-msgid="cat-s3"]'));
+  await React.act(async () => { shortcutBus.emit('nextMessage'); shortcutBus.emit('nextMessage'); });
+  assert.equal(useStore.getState().selectedMessageId, null, 'the cursor only highlights');
+  await React.act(async () => { shortcutBus.emit('openMessage'); await new Promise(r => setTimeout(r, 10)); });
+  assert.equal(useStore.getState().selectedMessageId, 'cat-s2');
+});
+
 test('Superhuman reader follows the displayed GTD section and returns its visible origin', async (t) => {
   const original = useStore.getState();
   const inbox = [MESSAGE, { ...MESSAGE, id: 'inbox-2', uid: 2, message_id: '<inbox-2@example.com>' }];
@@ -2648,6 +2673,31 @@ test('a pending GTD Enter does not open after the tab changes', async (t) => {
   assert.equal(useStore.getState().selectedMessageId, null);
 });
 
+
+test('Escape cancels a pending GTD Enter, and a later Enter still opens', async (t) => {
+  const { api } = await import('../utils/api.js');
+  const original = useStore.getState();
+  const oldGet = api.getMessage;
+  const todo = [{ ...MESSAGE, id: 'enter-esc-1', message_id: '<enter-esc-1@example.com>', is_read: true }];
+  const gates = [];
+  t.after(async () => {
+    gates.forEach(release => release()); api.getMessage = oldGet;
+    if (root) await React.act(async () => root.unmount());
+    root = null; ROUTES = {};
+    useStore.setState({ layout: original.layout, selectedMessageId: null, activeGtdTab: null, gtdSections: null, enabledPlugins: original.enabledPlugins });
+  });
+  useStore.setState({ layout: 'superhuman', selectedMessageId: null });
+  await mount({ rows: [MESSAGE], threadedView: false, accounts: [{ ...ACCOUNT, gtd_enabled: true }] });
+  api.getMessage = async id => { await new Promise(resolve => gates.push(resolve)); return todo.find(row => row.id === id); };
+  await React.act(async () => useStore.setState({ enabledPlugins: ['gtd'], activeGtdTab: 'todo', gtdSections: { todo: { threads: todo } } }));
+  await React.act(async () => shortcutBus.emit('openMessage'));
+  await React.act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  await React.act(async () => { gates[0](); await new Promise(r => setTimeout(r, 10)); });
+  assert.equal(useStore.getState().selectedMessageId, null);
+  await React.act(async () => shortcutBus.emit('openMessage'));
+  await React.act(async () => { gates[1](); await new Promise(r => setTimeout(r, 10)); });
+  assert.equal(useStore.getState().selectedMessageId, todo[0].id);
+});
 
 test('reader navigation opens the adjacent inbox row', async (t) => {
   const original = useStore.getState();
