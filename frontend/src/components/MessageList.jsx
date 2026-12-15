@@ -5201,7 +5201,7 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
         onContextMenu={!isMobile ? (e => { if (touchRows && isTouchContextMenu(e)) { e.preventDefault(); return; } onContextMenu(e, message); }) : undefined}
         style={{
           display: 'flex', alignItems: 'var(--layout-row-align, flex-start)', gap: 10,
-          padding: '11px 14px', cursor: 'pointer',
+          padding: 'var(--layout-thread-row-py, 11px) 14px', cursor: 'pointer',
           background: rowBg, transition: 'background 0.1s',
           position: 'relative',
           willChange: touchRows ? 'transform' : undefined,

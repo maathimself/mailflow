@@ -2563,6 +2563,13 @@ test('Superhuman rows are inline only on desktop and retain native row interacti
         assert.ok(draggable.querySelector(`.mail-row-${part}`), part);
       }
       assert.ok(container.querySelector('.mail-inline-rows [style*="--layout-row-align"]'), 'the avatar and text share a centre line');
+      if (row === THREAD) {
+        assert.match(draggable.getAttribute('style'), /padding: var\(--layout-thread-row-py, 11px\) 14px/);
+        assert.match(
+          readFileSync(new URL('../index.css', import.meta.url), 'utf8'),
+          /\[data-mailflow-layout="superhuman"\] \.mail-inline-rows \{[^}]*--layout-thread-row-py: 6px/,
+        );
+      }
       assert.equal(draggable.draggable, true);
       await React.act(async () => {
         draggable.dispatchEvent(new window.MouseEvent('click', { bubbles: true, ctrlKey: true }));
