@@ -2537,6 +2537,7 @@ test('Superhuman rows are inline only on desktop and retain native row interacti
       for (const part of ['sender', 'subject', 'snippet', 'date']) {
         assert.ok(draggable.querySelector(`.mail-row-${part}`), part);
       }
+      assert.ok(container.querySelector('.mail-inline-rows .mail-row-body'), 'the avatar and text share a centre line');
       assert.equal(draggable.draggable, true);
       await React.act(async () => {
         draggable.dispatchEvent(new window.MouseEvent('click', { bubbles: true, ctrlKey: true }));

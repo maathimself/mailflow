@@ -5170,7 +5170,7 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
       {/* Thread header row */}
       <div
         ref={touchRows ? contentRef : undefined}
-        className={touchRows ? (isMobile ? 'no-callout' : 'no-callout mail-list-row') : 'mail-list-row'}
+        className={touchRows ? (isMobile ? 'mail-row-body no-callout' : 'mail-row-body no-callout mail-list-row') : 'mail-row-body mail-list-row'}
         data-unread={unreadCount > 0 || undefined}
         data-checked={isChecked || undefined}
         // Drag-to-folder (#130). Threading renders every row through ThreadRow, which never
@@ -5611,7 +5611,7 @@ function MessageRow({ message, selected, lastViewed, isChecked, selectionMode, s
         }} />
       )}
 
-      <div className="mail-row-wrap" style={{ paddingLeft: (!hasInteractiveAvatar && selectionMode) ? 22 : 0, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+      <div className="mail-row-wrap mail-row-body" style={{ paddingLeft: (!hasInteractiveAvatar && selectionMode) ? 22 : 0, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
         {/* Sender avatar — desktop always, or opted-in on mobile (#213). Interactive (click-to-select,
             hover-to-checkbox) on desktop only; a plain display avatar on mobile. */}
         {!gmailRow && showAvatar && (
