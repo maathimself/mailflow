@@ -70,7 +70,7 @@
   background: transparent !important;
 }
 [data-mailflow-layout="gmail"] .gmail-shell > .mail-sidebar .mail-sidebar-brand { display: none !important; }
-[data-mailflow-layout="gmail"] .mail-compose-launcher {
+[data-mailflow-layout="gmail"] .gmail-shell .mail-compose-launcher {
   min-height: 56px;
   width: auto !important;
   min-width: 140px;
@@ -83,11 +83,11 @@
   font-size: 14px !important;
 }
 [data-mailflow-layout="gmail"] .gmail-shell[data-sidebar-collapsed] .mail-compose-launcher { min-width: 44px; padding: 0 12px !important; }
-[data-mailflow-layout="gmail"] .mail-sidebar [data-mailbox-sidebar] { padding: 4px 12px 4px 0 !important; }
-[data-mailflow-layout="gmail"] .mail-sidebar [data-mailbox-row],
-[data-mailflow-layout="gmail"] .mail-sidebar .nav-item { border-radius: 0 20px 20px 0 !important; min-height: 32px; box-sizing: border-box; }
-[data-mailflow-layout="gmail"] .mail-sidebar .nav-item-active { background: var(--accent-dim) !important; }
-[data-mailflow-layout="gmail"] .mail-sidebar .nav-item { padding-left: 26px !important; gap: 18px !important; }
+[data-mailflow-layout="gmail"] .gmail-shell .mail-sidebar [data-mailbox-sidebar] { padding: 4px 12px 4px 0 !important; }
+[data-mailflow-layout="gmail"] .gmail-shell .mail-sidebar [data-mailbox-row],
+[data-mailflow-layout="gmail"] .gmail-shell .mail-sidebar .nav-item { border-radius: 0 20px 20px 0 !important; min-height: 32px; box-sizing: border-box; }
+[data-mailflow-layout="gmail"] .gmail-shell .mail-sidebar .nav-item-active { background: var(--accent-dim) !important; }
+[data-mailflow-layout="gmail"] .gmail-shell .mail-sidebar .nav-item { padding-left: 26px !important; gap: 18px !important; }
 [data-mailflow-layout="gmail"] .gmail-shell[data-sidebar-collapsed] .mail-sidebar .nav-item { padding-left: 12px !important; }
 [data-mailflow-layout="gmail"] .gmail-shell > .mail-workspace {
   grid-column: 2;

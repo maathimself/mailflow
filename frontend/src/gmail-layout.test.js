@@ -68,3 +68,15 @@ test('the bulk toolbar wraps its actions instead of pushing them off the pane', 
   assert.equal(values['flex-wrap'], 'wrap');
   assert.equal(values.overflow, undefined, 'actions must not be clipped');
 });
+
+test('the sidebar and Compose skin applies only inside the desktop shell, never to the phone drawer', () => {
+  let seen = 0;
+  css.walkRules(rule => {
+    for (const selector of rule.selectors) {
+      if (!/\.mail-sidebar|\.mail-compose-launcher/.test(selector)) continue;
+      seen += 1;
+      assert.match(selector, /\.gmail-shell/, selector);
+    }
+  });
+  assert.ok(seen > 0);
+});
