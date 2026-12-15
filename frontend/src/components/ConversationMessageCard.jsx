@@ -11,6 +11,7 @@ import { downloadEml } from '../utils/downloadEml.js';
 import { buildPrintDocument, openPrintWindow, printInWindow } from '../utils/printMessage.js';
 import { openReplyFromMessage, openForwardFromMessage } from '../utils/composeFromMessage.js';
 import { shortcutBus } from '../utils/shortcutBus.js';
+import { canHandlePaneShortcut } from '../utils/shortcutApplicability.js';
 import MessageBodyView from './MessageBodyView.jsx';
 import AttachmentStrip from './AttachmentStrip.jsx';
 import { isDarkTheme, canShowDark, showDark } from '../utils/darkScheme.js';
@@ -291,6 +292,11 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
     const onReply = () => { if (!onTop()) shortcutRef.current.openReply(shortcutRef.current.replyDefault === 'replyAll'); };
     const onReplyAll = () => { if (!onTop()) shortcutRef.current.openReply(true); };
     const onToggleStar = () => { if (!onTop()) shortcutRef.current.star(); };
+    // The command palette's Reply and Reply all: always as named, whatever the default reply is.
+    const onReaderReply = () => { if (canHandlePaneShortcut(null, useStore.getState())) shortcutRef.current.openReply(false); };
+    const onReaderReplyAll = () => { if (canHandlePaneShortcut(null, useStore.getState())) shortcutRef.current.openReply(true); };
+    shortcutBus.on('readerReply', onReaderReply);
+    shortcutBus.on('readerReplyAll', onReaderReplyAll);
     shortcutBus.on('loadRemoteImages', onLoadImages);
     shortcutBus.on('unsubscribe', onUnsubscribe);
     shortcutBus.on('printMessage', onPrint);
@@ -298,6 +304,8 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
     shortcutBus.on('replyAll', onReplyAll);
     shortcutBus.on('toggleStar', onToggleStar);
     return () => {
+      shortcutBus.off('readerReply', onReaderReply);
+      shortcutBus.off('readerReplyAll', onReaderReplyAll);
       shortcutBus.off('loadRemoteImages', onLoadImages);
       shortcutBus.off('unsubscribe', onUnsubscribe);
       shortcutBus.off('printMessage', onPrint);

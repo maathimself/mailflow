@@ -287,14 +287,14 @@ function badgeStyle(badge) {
     : { fontSize: 10, color: 'var(--text-tertiary)', background: 'var(--bg-elevated)', padding: '1px 5px', borderRadius: 8 };
 }
 
-export default function Sidebar() {
+export default function Sidebar({ drawer = false }) {
   const { t } = useTranslation();
   const uiScale = useUiScale();
   const {
     accounts, unreadCounts, selectedAccountId, selectedFolder,
     setSelectedAccount, setShowAdmin, setAdminTab, setAccountsIntent, openCompose,
     folders, setFolders, setAccounts, user, signOut, lockScreen, sidebarCollapsed: sidebarCollapsedPref, toggleSidebar,
-    blockRemoteImages, setBlockRemoteImages, setMobileSidebarOpen, addNotification,
+    blockRemoteImages, setBlockRemoteImages, mobileSidebarOpen, setMobileSidebarOpen, addNotification,
     searchAllFolders, setSearchAllFolders,
     hiddenFolders, setHiddenFolders,
     folderOrder, setFolderOrder,
@@ -309,11 +309,11 @@ export default function Sidebar() {
 
   const isMobile = useMobile();
   // On mobile the sidebar is always expanded (shown as an overlay drawer)
-  const sidebarCollapsed = isMobile ? false : sidebarCollapsedPref;
+  const sidebarCollapsed = isMobile ? false : drawer ? !mobileSidebarOpen : sidebarCollapsedPref;
 
   // Close the mobile drawer whenever the user navigates to a different folder/account
   useEffect(() => {
-    if (isMobile) setMobileSidebarOpen(false);
+    if (isMobile || drawer) setMobileSidebarOpen(false);
   }, [selectedAccountId, selectedFolder]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [msgDragTarget, setMsgDragTarget] = useState(null);
@@ -950,7 +950,7 @@ export default function Sidebar() {
           </div>
         )}
         <button
-          onClick={isMobile ? () => setMobileSidebarOpen(false) : toggleSidebar}
+          onClick={drawer ? () => setMobileSidebarOpen(!mobileSidebarOpen) : isMobile ? () => setMobileSidebarOpen(false) : toggleSidebar}
           title={t('sidebar.toggleSidebar')}
           className="btn-press"
           style={{
@@ -1946,7 +1946,7 @@ export default function Sidebar() {
         <>
           <div style={{ padding: '4px 8px', display: 'flex', justifyContent: sidebarCollapsed ? 'center' : 'flex-start' }}>
             <button
-              onClick={() => { setShowContacts(!showContacts); if (isMobile) setMobileSidebarOpen(false); }}
+              onClick={() => { setShowContacts(!showContacts); if (isMobile || drawer) setMobileSidebarOpen(false); }}
               title={t('contacts.title')}
               style={{
                 width: 28, height: 28, borderRadius: 7,

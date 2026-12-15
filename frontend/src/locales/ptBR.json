@@ -590,6 +590,7 @@
         "label": "Divisão vertical",
         "description": "Lista de mensagens acima do painel de leitura"
       },
+      "superhuman": { "label": "Superhuman", "description": "Lista para teclado com barra de navegação compacta" },
       "list": {
         "label": "Lista primeiro",
         "description": "Lista em largura total; a mensagem abre sozinha"

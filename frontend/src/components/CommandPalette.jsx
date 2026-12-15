@@ -4,8 +4,11 @@ import { useStore } from '../store/index.js';
 import { useMobile } from '../hooks/useMobile.js';
 import { THEMES } from '../themes.js';
 import { api } from '../utils/api.js';
+import { getLayout } from '../layouts.js';
+import { shortcutBus } from '../utils/shortcutBus.js';
 import { labelPickerOptions, pickerNavigationDirection, executeLabelChoice } from '../utils/labelPicker.js';
 import { matchesPaletteQuery, paletteFolders } from '../utils/paletteFolders.js';
+import { ArchiveIcon, SnoozeIcon, ReplyIcon, ReplyAllIcon } from './MessageActions.jsx';
 
 // At most this many folders are listed for a query, after the actions it matches.
 const MAX_FOLDER_RESULTS = 50;
@@ -72,7 +75,7 @@ export default function CommandPalette({ open, onClose, labelPickerMessage = nul
   const { t } = useTranslation();
   const isMobile = useMobile();
   const { openCompose, setSelectedAccount, setShowAdmin, setAdminTab, theme, setTheme,
-    accounts, folders, setFolders, addNotification } = useStore();
+    accounts, folders, setFolders, addNotification, layout, selectedMessageId, notifications } = useStore();
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const [listScrolled, setListScrolled] = useState(false);
@@ -106,6 +109,15 @@ export default function CommandPalette({ open, onClose, labelPickerMessage = nul
         run: () => setSelectedAccount(f.accountId, f.path),
       }))
     : [];
+
+  if (!labelPickerMessage && !isMobile && getLayout(layout).rail) {
+    const commands = selectedMessageId ? [
+      ['readerArchive', 'message.archive', ArchiveIcon], ['readerSnooze', 'contextMenu.snooze.label', SnoozeIcon],
+      ['readerReply', 'message.reply', ReplyIcon], ['readerReplyAll', 'message.replyAll', ReplyAllIcon],
+    ] : [];
+    if (notifications.some(n => typeof n.onUndo === 'function')) commands.push(['undoAction', 'common.undo']);
+    actions.unshift(...commands.map(([id, key, Icon]) => ({ id, label: t(key), icon: Icon ? <Icon /> : <span style={{ width: 15 }} />, run: () => shortcutBus.emit(id) })));
+  }
 
   const filtered = query.trim()
     ? [...actions.filter(a => a.label.toLowerCase().includes(query.toLowerCase())), ...folderActions]

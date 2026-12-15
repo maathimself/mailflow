@@ -283,3 +283,27 @@ test('hovered row classification uses real triage Undo and preserves unrelated U
     api.gtdUndoClassify = savedUndo;
   }
 });
+
+
+test('GTD browse rows expose inline parts while sidebar rows stay outside the list hook', async () => {
+  const container = document.getElementById('root');
+  const root = createRoot(container);
+  let clicked = false;
+  try {
+    await React.act(async () => root.render(React.createElement(GtdEntryRow, {
+      thread: ROW, sectionKey: 'todo', variant: 'list', selected: false,
+      t: key => key, onClick: () => { clicked = true; },
+    })));
+    const row = container.querySelector('.mail-gtd-row');
+    assert.ok(row);
+    for (const part of ['sender', 'subject', 'snippet', 'date']) assert.ok(row.querySelector(`.mail-row-${part}`));
+    await React.act(async () => row.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })));
+    assert.equal(clicked, true);
+    await React.act(async () => root.render(React.createElement(GtdEntryRow, {
+      thread: ROW, sectionKey: 'todo', variant: 'sidebar', selected: false, t: key => key,
+    })));
+    assert.equal(container.querySelector('.mail-gtd-row'), null);
+  } finally {
+    await React.act(async () => root.unmount());
+  }
+});

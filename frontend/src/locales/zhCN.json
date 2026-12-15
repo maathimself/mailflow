@@ -590,6 +590,7 @@
         "label": "上下分栏",
         "description": "邮件列表位于阅读窗格上方"
       },
+      "superhuman": { "label": "Superhuman", "description": "带紧凑导航栏的键盘优先列表" },
       "list": {
         "label": "列表优先",
         "description": "全宽列表；邮件单独打开"

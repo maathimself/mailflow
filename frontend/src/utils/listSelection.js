@@ -18,9 +18,11 @@ import { selectListedMessage } from './conversation.js';
 // read by the reader's setting, the body warmed, the Drafts folder's rules applied. Without one
 // (no list mounted) the row is only selected.
 let openRow = null;
-export function registerRowOpener(fn) {
+let displayedCollection = null;
+export function registerRowOpener(fn, collection = null) {
   openRow = fn;
-  return () => { if (openRow === fn) openRow = null; };
+  displayedCollection = collection;
+  return () => { if (openRow === fn) { openRow = null; displayedCollection = null; } };
 }
 
 const isPhone = () => typeof window !== 'undefined' && window.innerWidth < 768;
@@ -29,7 +31,7 @@ const isPhone = () => typeof window !== 'undefined' && window.innerWidth < 768;
 // removedId is not a row of the list on screen (nothing to decide; the caller leaves selection be).
 export function rowAfterRemoval(removedId) {
   const { messages, searchResults, searchQuery, afterRemove } = useStore.getState();
-  const displayMsgs = searchQuery.trim() ? searchResults : messages;
+  const displayMsgs = displayedCollection?.()?.rows ?? (searchQuery.trim() ? searchResults : messages);
   const idx = displayMsgs.findIndex(m => m.id === removedId);
   if (idx === -1) return undefined;
   if (afterRemove === 'list' || isPhone()) return null;
@@ -42,7 +44,9 @@ export function advanceSelectionAfterRemoval(removedId, selectedWithinRemovedRow
   if (!selectedWithinRemovedRow && selectedMessageId !== removedId) return;
   const next = rowAfterRemoval(removedId);
   if (next === undefined) return;
-  if (next && openRow) openRow(next);
+  const collection = displayedCollection?.();
+  if (next && collection?.open) collection.open(next);
+  else if (next && openRow) openRow(next);
   else if (next) selectListedMessage(useStore, next.id);
   else setSelectedMessage(null);
 }
@@ -72,4 +76,10 @@ export function openAdjacentRow(direction, threadId = null) {
   if (openRow) openRow(row);
   else selectListedMessage(useStore, row.id);
   return true;
+}
+
+// The collection actually on screen, for a conversation row lookup.
+export function displayedRows() {
+  const state = useStore.getState();
+  return displayedCollection?.()?.rows ?? (state.searchQuery.trim() ? state.searchResults : state.messages);
 }

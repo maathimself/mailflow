@@ -475,6 +475,7 @@
         "label": "Svislé rozdělení",
         "description": "Seznam zpráv nad čtecím podoknem"
       },
+      "superhuman": { "label": "Superhuman", "description": "Seznam ovládaný klávesnicí s úzkým navigačním panelem" },
       "list": {
         "label": "Nejdřív seznam",
         "description": "Seznam přes celou šířku; zpráva se otevře samostatně"

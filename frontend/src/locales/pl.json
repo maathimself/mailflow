@@ -604,6 +604,7 @@
         "label": "Podział pionowy",
         "description": "Lista wiadomości nad panelem czytania"
       },
+      "superhuman": { "label": "Superhuman", "description": "Lista obsługiwana klawiaturą z wąskim paskiem nawigacji" },
       "list": {
         "label": "Najpierw lista",
         "description": "Lista na całą szerokość; wiadomość otwiera się osobno"

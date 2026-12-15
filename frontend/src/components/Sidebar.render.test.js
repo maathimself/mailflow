@@ -103,6 +103,19 @@ function badgeOf(name) {
   return badge && badge.tagName === 'SPAN' ? badge.textContent : null;
 }
 
+test('drawer toggles without changing the saved sidebar preference', async () => {
+  await mount({ state: { sidebarCollapsed: false, mobileSidebarOpen: false } });
+  await React.act(async () => root.render(React.createElement(Sidebar, { drawer: true })));
+  const before = localStorage.getItem('mailflow_sidebar_collapsed');
+  const toggle = document.querySelector('button[title="sidebar.toggleSidebar"]');
+  await React.act(async () => toggle.click());
+  assert.equal(useStore.getState().mobileSidebarOpen, true);
+  assert.equal(useStore.getState().sidebarCollapsed, false);
+  assert.equal(localStorage.getItem('mailflow_sidebar_collapsed'), before);
+  await React.act(async () => toggle.click());
+  assert.equal(useStore.getState().mobileSidebarOpen, false);
+});
+
 describe('Sidebar — collapsed folders show their subfolders\' unread mail (#536)', () => {
   test('a collapsed container folder shows the total of its subfolders', async () => {
     await mount({ collapsed: ['Investments'] });

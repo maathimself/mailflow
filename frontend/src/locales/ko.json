@@ -587,6 +587,7 @@
         "description": "본문 읽기 창 상단에 메시지 목록을 배치합니다",
         "label": "수직 분할"
       },
+      "superhuman": { "label": "Superhuman", "description": "간결한 탐색 막대가 있는 키보드 중심 목록" },
       "list": {
         "label": "목록 우선",
         "description": "전체 너비 목록, 메시지는 따로 열림"

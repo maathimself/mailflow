@@ -38,6 +38,28 @@ const { createRoot } = await import('react-dom/client');
 const { useStore } = await import('../store/index.js');
 const { api } = await import('../utils/api.js');
 const CommandPalette = (await import('./CommandPalette.jsx')).default;
+const { shortcutBus } = await import('../utils/shortcutBus.js');
+
+test('Superhuman reader commands dispatch only for an open reader', async () => {
+  const root = createRoot(document.getElementById('root'));
+  const calls = [];
+  const archive = () => calls.push('archive');
+  shortcutBus.on('readerArchive', archive);
+  try {
+    useStore.setState({ layout: 'superhuman', selectedMessageId: null, notifications: [] });
+    await React.act(async () => root.render(React.createElement(CommandPalette, { open: true, onClose() {} })));
+    assert.equal(document.body.textContent.includes('message.archive'), false);
+    await React.act(async () => useStore.setState({ selectedMessageId: 'fictional-message' }));
+    const action = [...document.querySelectorAll('div')].find(el => el.style.cursor === 'pointer' && el.textContent === 'message.archive');
+    assert.ok(action);
+    await React.act(async () => action.click());
+    assert.deepEqual(calls, ['archive']);
+  } finally {
+    shortcutBus.off('readerArchive', archive);
+    await React.act(async () => root.unmount());
+    useStore.setState({ layout: 'comfortable', selectedMessageId: null });
+  }
+});
 
 test('repeated label choice activation copies only once while the request is pending', async () => {
   const originalCopy = api.copyMessage;

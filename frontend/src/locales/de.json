@@ -590,6 +590,7 @@
         "label": "Vertikale Teilung",
         "description": "Nachrichtenliste über dem Lesebereich"
       },
+      "superhuman": { "label": "Superhuman", "description": "Tastaturgesteuerte Liste mit schmaler Navigationsleiste" },
       "list": {
         "label": "Liste zuerst",
         "description": "Liste in voller Breite; eine Nachricht öffnet sich für sich"

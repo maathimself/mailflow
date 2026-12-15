@@ -5,6 +5,7 @@
 // direction: 'row' = list beside reading pane; 'column' = list above reading pane
 // listWidth: px width of the message list in row mode (null for column mode)
 // rowPy / rowPx: vertical / horizontal padding inside each message row
+// rail: on a desktop, a narrow navigation rail with a folder drawer and single-line message rows
 
 export const LAYOUTS = {
   focused: {
@@ -77,6 +78,16 @@ export const LAYOUTS = {
     listFirst: true,
     rowPy: 10,
     rowPx: 16,
+  },
+
+  superhuman: {
+    labelKey: 'messageList.layouts.superhuman.label',
+    label: 'Superhuman',
+    descriptionKey: 'messageList.layouts.superhuman.description',
+    description: 'Keyboard-first list with a compact navigation rail',
+    direction: 'row', listWidth: null, listFirst: true, rail: true,
+    // Mobile uses the comfortable metrics; the compact desktop row is set in CSS.
+    rowPy: 16, rowPx: 16,
   },
 
   vertical: {
