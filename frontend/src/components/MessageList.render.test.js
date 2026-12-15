@@ -154,6 +154,60 @@ describe('MessageList — drag source (#130)', () => {
   });
 });
 
+// iPads report a coarse primary pointer at every width but are 810 px and wider, so the list took
+// the desktop path: no swipe actions, and press-and-hold lifted the row for drag-and-drop (#873).
+describe('MessageList — touch rows on a tablet at desktop width (#873)', () => {
+  const desktopMatchMedia = dom.window.matchMedia;
+  beforeEach(() => {
+    dom.window.matchMedia = (q) => ({ matches: q === '(pointer: coarse)', addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    globalThis.matchMedia = dom.window.matchMedia;
+  });
+  afterEach(() => {
+    dom.window.matchMedia = desktopMatchMedia;
+    globalThis.matchMedia = desktopMatchMedia;
+  });
+
+  const touch = (el, type, x, y) => {
+    const ev = new dom.window.Event(type, { bubbles: true, cancelable: true });
+    const touches = type === 'touchend' ? [] : [{ clientX: x, clientY: y }];
+    Object.defineProperty(ev, 'touches', { value: touches });
+    el.dispatchEvent(ev);
+  };
+
+  for (const [label, rows, threadedView, id] of [
+    // Own ids: the swipe marks the row read, and that optimistic state would follow msg-1 into
+    // later tests.
+    ['a message row', [{ ...MESSAGE, id: 'touch-1', uid: 71 }], false, 'touch-1'],
+    ['a conversation row', [{ ...THREAD, id: 'touch-2', uid: 72, thread_id: 'thr-touch' }], true, 'touch-2'],
+  ]) {
+    test(`${label} is not draggable and swipes right to mark read`, async () => {
+      await mount({ rows, threadedView });
+      const el = draggableIn(id);
+      assert.equal(el.getAttribute('draggable'), 'false');
+      assert.equal(el.style.touchAction, 'pan-y', 'expected the swipe handlers to be attached');
+      CALLS = [];
+      await React.act(async () => {
+        touch(el, 'touchstart', 100, 20);
+        touch(el, 'touchmove', 140, 22);
+        touch(el, 'touchmove', 200, 24);
+        touch(el, 'touchend', 0, 0);
+      });
+      await React.act(async () => { await new Promise(r => setTimeout(r, 0)); });
+      assert.ok(CALLS.some(c => c.method !== 'GET' && /read/i.test(c.path + JSON.stringify(c.body))),
+        `expected a mark-read request, got ${JSON.stringify(CALLS.map(c => [c.method, c.path]))}`);
+    });
+  }
+
+  test('a desktop with a mouse keeps drag-and-drop and no swipe handlers', async () => {
+    dom.window.matchMedia = desktopMatchMedia;
+    globalThis.matchMedia = desktopMatchMedia;
+    await mount({ rows: [MESSAGE], threadedView: false });
+    const el = draggableIn('msg-1');
+    assert.equal(el.getAttribute('draggable'), 'true');
+    assert.equal(el.style.touchAction, '');
+  });
+});
+
 // The server never groups the Snoozed view (#269): each snoozed message is its own row with when it
 // comes back. Drawn as conversation rows, with conversations on, unread mail showed as read and the
 // rows of one snoozed conversation shared a key.
