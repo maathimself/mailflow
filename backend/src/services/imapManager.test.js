@@ -4562,6 +4562,28 @@ describe('maybeClassifyNewMessage — antispam ingest hook', () => {
   });
 });
 
+// #892: a thread id taken from an oversized References or In-Reply-To entry overflowed the
+// thread_key btree indexes, so the message never imported. Each candidate is cut like the
+// Message-ID column (500 characters), which also keeps it equal to its parent's stored Message-ID.
+describe('computeThreadId caps oversized reference ids (#892)', () => {
+  beforeEach(() => { query.mockReset(); });
+
+  it('a provisional thread id from a huge first reference is cut to 500 characters', async () => {
+    const huge = `<${'r'.repeat(9000)}@example.com>`;
+    query.mockResolvedValueOnce({ rows: [] });
+    const id = await computeThreadId('acct-1', '<m@example.com>', null, `${huge} <p@example.com>`, 'Hi');
+    expect(id).toBe(huge.slice(0, 500));
+    expect(query.mock.calls[0][1][1]).toEqual([huge.slice(0, 500), '<p@example.com>']);
+  });
+
+  it('a huge In-Reply-To is looked up as its capped form, so it finds the stored parent', async () => {
+    const huge = `<${'q'.repeat(9000)}@example.com>`;
+    query.mockResolvedValueOnce({ rows: [{ message_id: huge.slice(0, 500), thread_id: 'root-thread' }] });
+    const id = await computeThreadId('acct-1', '<m@example.com>', huge, null, 'Re: Hi');
+    expect(id).toBe('root-thread');
+  });
+});
+
 describe('computeThreadId subject fallback requires a shared correspondent (#468)', () => {
   const ACCOUNT = 'acct-1';
   const OWNER = 'me@example.com';

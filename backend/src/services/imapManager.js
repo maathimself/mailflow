@@ -6,6 +6,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { ImapFlow } from 'imapflow';
 import { query } from './db.js';
 import { parseMessage, parseMailboxList, snippetFromBody, detectBulkFromParsedHeaders, ALIAS_FORWARDER_HEADERS, parseHeadersInput, headersToRawString, decodeMimeWords, enrichParsedMetadata, renderCalendarInvite, MAX_HEADER_FIELD } from './messageParser.js';
+import { capHeaderField, capSubject } from './headerField.js';
 import { headerIds, searchReplyDraftUids, draftFolderPaths } from './replyDraftLookup.js';
 import { classifyMessage, loadSocialDomains, getGlobalCategorizationEnabled } from './categorizer.js';
 import { pluginRegistry } from '../plugins/registry.js';
@@ -1866,9 +1867,11 @@ function isNoReplySender(address) {
 export async function computeThreadId(accountId, messageId, inReplyTo, references, subject, participants = null) {
   if (!messageId) return null;
 
-  const refIds = parseReferences(references);
-  const candidates = [...refIds];
-  if (inReplyTo && !candidates.includes(inReplyTo)) candidates.push(inReplyTo);
+  // Each id is cut like the Message-ID column, so an oversized one can neither overflow the
+  // thread_key btree indexes as a thread id (#892) nor miss its parent's stored, capped Message-ID.
+  const candidates = parseReferences(references).map(capHeaderField);
+  const parentId = capHeaderField(inReplyTo);
+  if (parentId && !candidates.includes(parentId)) candidates.push(parentId);
 
   if (candidates.length > 0) {
     // Fetch all candidates in one query instead of N sequential lookups.
@@ -6592,7 +6595,7 @@ export class ImapManager {
         END
     `, [
       account.id, uid, folder, msgId,
-      sanitizeStr(subject || '(no subject)'),
+      capSubject(sanitizeStr(subject || '(no subject)')),
       sanitizeStr(fromName || ''), sanitizeStr(fromEmail || ''),
       JSON.stringify(to), JSON.stringify(cc),
       safeDate(date), sanitizeStr(snippet || ''), threadId,
@@ -6665,7 +6668,7 @@ export class ImapManager {
         bcc_addresses = EXCLUDED.bcc_addresses
     `, [
       account.id, uid, folder, msgId,
-      sanitizeStr(subject || '(no subject)'),
+      capSubject(sanitizeStr(subject || '(no subject)')),
       sanitizeStr(fromName || ''), sanitizeStr(fromEmail || ''),
       JSON.stringify(Array.isArray(to) ? to : []), JSON.stringify(Array.isArray(cc) ? cc : []),
       inReplyTo || null, safeDate(date), sanitizeStr(snippet || ''),
