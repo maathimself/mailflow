@@ -49,6 +49,36 @@ import {
 import { ComposeQuestion, ScheduledStrip, SendLaterIcon, SendLaterMenu, SendLaterSheet } from './SendLater.jsx';
 import { PluginSlot } from '../plugins/PluginSlot.jsx';
 
+// An image file as the composer inserts it: { src, width }. Most images are redrawn at most maxW
+// pixels wide (resizeImageToDataUrl). A GIF keeps its own bytes, since redrawing keeps only its
+// first frame (#885); one wider than maxW gets a width instead, which the sent mail keeps too.
+// A GIF is kept as it is up to maxGifBytes: its data URL goes out with every autosave and send, and
+// the template editor's body is capped at 1 MB. A larger one is redrawn like any other image,
+// which keeps its first frame only.
+export const MAX_EDITOR_GIF_BYTES = 3 * 1024 * 1024;
+
+export async function prepareEditorImage(file, maxW = 800, { maxGifBytes = MAX_EDITOR_GIF_BYTES } = {}) {
+  if (file?.type !== 'image/gif' || !(file.size <= maxGifBytes)) return { src: await resizeImageToDataUrl(file, maxW), width: null };
+  const src = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+  const naturalWidth = await new Promise((resolve, reject) => {
+    const img = new window.Image();
+    img.onload = () => resolve(img.naturalWidth || img.width);
+    img.onerror = reject;
+    img.src = src;
+  });
+  return { src, width: naturalWidth > maxW ? maxW : null };
+}
+
+// The image node to insert for { src, width } from prepareEditorImage.
+export function editorImageAttrs({ src, width }) {
+  return width ? { src, width } : { src };
+}
+
 // Resize an image blob/file to max maxW pixels wide, preserving aspect ratio.
 // Returns a Promise<string> of a base64 data URL.
 export function resizeImageToDataUrl(file, maxW = 800) {
@@ -187,9 +217,9 @@ export function createComposeEditorProps() {
       event.preventDefault();
       const file = imageItem.getAsFile();
       if (file) {
-        resizeImageToDataUrl(file).then(dataUrl => {
+        prepareEditorImage(file).then(image => {
           view.dispatch(view.state.tr.replaceSelectionWith(
-            view.state.schema.nodes.image.create({ src: dataUrl })
+            view.state.schema.nodes.image.create(editorImageAttrs(image))
           ));
         }).catch(() => {});
       }
@@ -563,8 +593,8 @@ export default function ComposeModal() {
   const insertImageIntoEditor = useCallback(async (file) => {
     if (!file || !file.type.startsWith('image/')) return;
     try {
-      const dataUrl = await resizeImageToDataUrl(file);
-      editor?.chain().focus().setImage({ src: dataUrl }).run();
+      const image = await prepareEditorImage(file);
+      editor?.chain().focus().setImage(editorImageAttrs(image)).run();
     } catch { /* intentional */ }
   }, [editor]);
 
