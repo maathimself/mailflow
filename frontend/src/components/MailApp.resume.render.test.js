@@ -165,6 +165,15 @@ test('Superhuman Enter respects custom shortcuts and interactive targets', async
   assert.deepEqual(dispatched, ['focusSearch', 'openMessage']);
 });
 
+test('an open rail drawer does not outlive the Superhuman layout', async (t) => {
+  const { layout } = useStore.getState();
+  t.after(async () => { await React.act(async () => useStore.setState({ layout, mobileSidebarOpen: false })); });
+  await React.act(async () => useStore.setState({ layout: 'superhuman' }));
+  await React.act(async () => useStore.getState().setMobileSidebarOpen(true));
+  await React.act(async () => useStore.setState({ layout: 'comfortable' }));
+  assert.equal(useStore.getState().mobileSidebarOpen, false);
+});
+
 describe('MailApp: returning to the tab', () => {
   test('a glance at the app switcher does not reload the list', async (t) => {
     await hideFor(t, 1000);

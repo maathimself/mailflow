@@ -6,6 +6,7 @@ import { THEMES } from '../themes.js';
 import { api } from '../utils/api.js';
 import { getLayout } from '../layouts.js';
 import { shortcutBus } from '../utils/shortcutBus.js';
+import { selectedMessage } from '../utils/messageHotkeys.js';
 import { labelPickerOptions, pickerNavigationDirection, executeLabelChoice } from '../utils/labelPicker.js';
 import { matchesPaletteQuery, paletteFolders } from '../utils/paletteFolders.js';
 import { ArchiveIcon, SnoozeIcon, ReplyIcon, ReplyAllIcon } from './MessageActions.jsx';
@@ -75,7 +76,7 @@ export default function CommandPalette({ open, onClose, labelPickerMessage = nul
   const { t } = useTranslation();
   const isMobile = useMobile();
   const { openCompose, setSelectedAccount, setShowAdmin, setAdminTab, theme, setTheme,
-    accounts, folders, setFolders, addNotification, layout, selectedMessageId, notifications } = useStore();
+    accounts, folders, setFolders, addNotification, layout, notifications } = useStore();
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const [listScrolled, setListScrolled] = useState(false);
@@ -111,7 +112,7 @@ export default function CommandPalette({ open, onClose, labelPickerMessage = nul
     : [];
 
   if (!labelPickerMessage && !isMobile && getLayout(layout).rail) {
-    const commands = selectedMessageId ? [
+    const commands = selectedMessage(useStore.getState()) ? [
       ['readerArchive', 'message.archive', ArchiveIcon], ['readerSnooze', 'contextMenu.snooze.label', SnoozeIcon],
       ['readerReply', 'message.reply', ReplyIcon], ['readerReplyAll', 'message.replyAll', ReplyAllIcon],
     ] : [];

@@ -40,16 +40,20 @@ const { api } = await import('../utils/api.js');
 const CommandPalette = (await import('./CommandPalette.jsx')).default;
 const { shortcutBus } = await import('../utils/shortcutBus.js');
 
-test('Superhuman reader commands dispatch only for an open reader', async () => {
+test('Superhuman reader commands follow the open reader or the window on top', async () => {
   const root = createRoot(document.getElementById('root'));
   const calls = [];
   const archive = () => calls.push('archive');
   shortcutBus.on('readerArchive', archive);
+  const row = { id: 'fictional-message', account_id: 'acct', folder: 'INBOX', subject: 'Fixture' };
+  const shown = () => document.body.textContent.includes('message.archive');
   try {
-    useStore.setState({ layout: 'superhuman', selectedMessageId: null, notifications: [] });
+    useStore.setState({ layout: 'superhuman', messages: [row], selectedMessageId: null, messageWindows: [], notifications: [] });
     await React.act(async () => root.render(React.createElement(CommandPalette, { open: true, onClose() {} })));
-    assert.equal(document.body.textContent.includes('message.archive'), false);
-    await React.act(async () => useStore.setState({ selectedMessageId: 'fictional-message' }));
+    assert.equal(shown(), false);
+    await React.act(async () => useStore.setState({ messageWindows: [{ winId: 'w', messageId: row.id, z: 1 }] }));
+    assert.equal(shown(), true, 'a reader in a window on top is a target');
+    await React.act(async () => useStore.setState({ messageWindows: [], selectedMessageId: row.id }));
     const action = [...document.querySelectorAll('div')].find(el => el.style.cursor === 'pointer' && el.textContent === 'message.archive');
     assert.ok(action);
     await React.act(async () => action.click());
@@ -57,7 +61,7 @@ test('Superhuman reader commands dispatch only for an open reader', async () => 
   } finally {
     shortcutBus.off('readerArchive', archive);
     await React.act(async () => root.unmount());
-    useStore.setState({ layout: 'comfortable', selectedMessageId: null });
+    useStore.setState({ layout: 'comfortable', messages: [], selectedMessageId: null, messageWindows: [] });
   }
 });
 

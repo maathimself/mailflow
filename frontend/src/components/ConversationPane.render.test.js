@@ -439,6 +439,61 @@ describe('conversation pane', () => {
     }
   });
 
+  test('a detached reader on top takes the contextual commands', async () => {
+    const original = useStore.getState();
+    const replies = [];
+    try {
+      await React.act(async () => {
+        useStore.setState({ messages: THREAD, selectedMessageId: 'm3', openCompose: data => replies.push(data),
+          messageWindows: [{ winId: 'fixture', messageId: 'elsewhere', z: 1 }] });
+        root.render(React.createElement(ConversationPane, { key: 'palette-window', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm3' }));
+        await new Promise(r => setTimeout(r, 50));
+      });
+      await React.act(async () => ['readerReply', 'readerReplyAll', 'readerArchive', 'readerSnooze'].forEach(name => shortcutBus.emit(name)));
+      assert.deepEqual(replies, []);
+      assert.deepEqual(useStore.getState().messages.map(m => m.id), THREAD.map(m => m.id));
+      assert.equal(document.body.textContent.includes('contextMenu.snooze.tomorrowMorning'), false);
+      await React.act(async () => useStore.setState({ messageWindows: [] }));
+      await React.act(async () => shortcutBus.emit('readerSnooze'));
+      assert.ok(document.body.textContent.includes('contextMenu.snooze.tomorrowMorning'));
+    } finally {
+      await React.act(async () => useStore.setState({ messages: original.messages, selectedMessageId: original.selectedMessageId, openCompose: original.openCompose, messageWindows: original.messageWindows }));
+    }
+  });
+
+  test('contextual archive and snooze wait for the selected conversation to load', async (t) => {
+    const original = useStore.getState();
+    const oldGetThread = api.getThread;
+    const pending = [];
+    t.after(async () => { api.getThread = oldGetThread; pending.forEach(resolve => resolve({ messages: THREAD })); await React.act(async () => useStore.setState({ messages: original.messages, selectedMessageId: original.selectedMessageId })); });
+    await React.act(async () => {
+      useStore.setState({ messages: THREAD, selectedMessageId: 'm3' });
+      root.render(React.createElement(ConversationPane, { key: 'palette-load', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm3' }));
+      await new Promise(r => setTimeout(r, 50));
+    });
+    api.getThread = () => new Promise(resolve => pending.push(resolve));
+    await React.act(async () => root.render(React.createElement(ConversationPane, { key: 'palette-load', threadId: '<2@x>', folder: 'INBOX', selectedMessageId: 'm3' })));
+    await React.act(async () => { shortcutBus.emit('readerSnooze'); shortcutBus.emit('readerArchive'); });
+    assert.equal(document.body.textContent.includes('contextMenu.snooze.tomorrowMorning'), false);
+    assert.deepEqual(useStore.getState().messages.map(m => m.id), THREAD.map(m => m.id));
+  });
+
+  test('a reply that lands during the first load is read once it ends', async (t) => {
+    const oldGetThread = api.getThread;
+    const pending = [];
+    const row = { id: 'm3', thread_id: '<1@x>', account_id: 'acct', folder: 'INBOX', message_count: 3, date: THREAD[2].date, is_read: false };
+    const reply = { ...THREAD[2], id: 'm4', message_id: '<4@x>', date: '2026-01-04T10:00:00Z', is_read: false };
+    t.after(async () => { api.getThread = oldGetThread; await React.act(async () => useStore.setState({ messages: [] })); });
+    api.getThread = () => new Promise(resolve => pending.push(resolve));
+    useStore.setState({ messages: [row], searchQuery: '' });
+    await React.act(async () => root.render(React.createElement(ConversationPane, { key: 'load-reply', threadId: '<1@x>', folder: 'INBOX', accountId: 'acct', selectedMessageId: 'm3' })));
+    await React.act(async () => useStore.setState({ messages: [{ ...row, id: 'm4', message_count: 4, date: reply.date }] }));
+    await React.act(async () => { pending[0]({ messages: THREAD }); await new Promise(r => setTimeout(r, 20)); });
+    assert.equal(pending.length, 2, 'the row that changed during the load is read again');
+    await React.act(async () => { pending[1]({ messages: [...THREAD, reply] }); await new Promise(r => setTimeout(r, 20)); });
+    assert.equal(cards().length, 4);
+  });
+
   test('selected conversation card handles image and unsubscribe shortcuts', async (t) => {
     blockImages = true;
     THREAD[2].list_unsubscribe = '<https://example.invalid/unsubscribe>';
@@ -1342,7 +1397,10 @@ describe('a conversation another account also received', () => {
     }
   });
 
-  test('a picker only opens once the selected conversation has loaded', async () => {
+  test('a picker opened while the next conversation loads closes when that one lands', async () => {
+    // The previous conversation's cards and buttons stay on screen until the next one arrives. A
+    // picker opened on them kept that conversation's copy for its menu (the folders listed, GTD
+    // classify) while its pick went to the conversation that had landed.
     const NEXT = [
       { ...THREAD[0], id: 'x1', message_id: '<20@x>', thread_id: '<20@x>', subject: 'Other' },
       { ...THREAD[2], id: 'x2', message_id: '<21@x>', thread_id: '<20@x>', subject: 'Re: Other' },
@@ -1352,19 +1410,15 @@ describe('a conversation another account also received', () => {
     await open({ rows: [ROW, OTHER] });
     let land;
     held['<20@x>'] = new Promise(resolve => { land = resolve; });
-    try {
-      await React.act(async () => { useStore.setState({ selectedMessageId: OTHER.id }); });
-      await wait(20);
-      assert.deepEqual(cardIds(), ['b3', 'm1', 'm2', 'm3'], 'the previous conversation is still on screen');
-      await click(button('contextMenu.snooze.label'));
-      assert.equal(textShown('contextMenu.snooze.threeHours'), false);
-    } finally {
-      await React.act(async () => { land(); delete held['<20@x>']; });
-      await wait(50);
-    }
-    assert.deepEqual(cardIds(), ['x1', 'x2'], 'the next conversation landed');
+    await React.act(async () => { useStore.setState({ selectedMessageId: OTHER.id }); });
+    await wait(20);
+    assert.deepEqual(cardIds(), ['b3', 'm1', 'm2', 'm3'], 'the previous conversation is still on screen');
     await click(button('contextMenu.snooze.label'));
-    assert.ok(textShown('contextMenu.snooze.threeHours'));
+    assert.ok(textShown('contextMenu.snooze.threeHours'), 'a picker opens on it');
+    await React.act(async () => { land(); delete held['<20@x>']; });
+    await wait(50);
+    assert.deepEqual(cardIds(), ['x1', 'x2'], 'the next conversation landed');
+    assert.equal(textShown('contextMenu.snooze.threeHours'), false, 'and the picker opened on the previous one is gone');
   });
 
   test('a message opened from a notification in another account\'s view acts on its own account\'s copies', async () => {
@@ -1622,27 +1676,4 @@ test('GTD conversation header uses the displayed account on desktop and mobile',
       searchQuery: original.searchQuery, selectedMessageId: original.selectedMessageId, selectedAccountId: original.selectedAccountId });
     root = createRoot(document.getElementById('root'));
   }); }
-});
-
-test('conversation commands are guarded across folder, unified and account changes', async (t) => {
-  const original = useStore.getState();
-  const oldGetThread = api.getThread;
-  const replies = [];
-  let releases = [];
-  api.getThread = () => new Promise(resolve => releases.push(resolve));
-  t.after(async () => { api.getThread = oldGetThread; releases.forEach(resolve => resolve({ messages: THREAD })); await React.act(async () => useStore.setState({ messages: original.messages, selectedMessageId: original.selectedMessageId, openCompose: original.openCompose })); });
-  const initial = { threadId: 'scope-thread', folder: 'INBOX', accountId: 'acct', unified: false, selectedMessageId: 'm3' };
-  for (const [index, change] of [{ folder: 'Archive' }, { unified: true }, { accountId: 'other' }, { threadId: 'other-thread' }].entries()) {
-    await React.act(async () => {
-      useStore.setState({ messages: THREAD, selectedMessageId: 'm3', openCompose: data => replies.push(data) });
-      root.render(React.createElement(ConversationPane, { ...initial, key: `scope-${index}` }));
-    });
-    await React.act(async () => { releases.at(-1)({ messages: THREAD }); });
-    await React.act(async () => shortcutBus.emit('readerSnooze'));
-    assert.ok(document.body.textContent.includes('contextMenu.snooze.tomorrowMorning'));
-    await React.act(async () => root.render(React.createElement(ConversationPane, { ...initial, ...change, key: `scope-${index}` })));
-    await React.act(async () => { shortcutBus.emit('readerArchive'); shortcutBus.emit('readerReply'); shortcutBus.emit('readerReplyAll'); });
-    assert.deepEqual(useStore.getState().messages.map(m => m.id), THREAD.map(m => m.id));
-    assert.deepEqual(replies, []);
-  }
 });

@@ -2537,7 +2537,7 @@ test('Superhuman rows are inline only on desktop and retain native row interacti
       for (const part of ['sender', 'subject', 'snippet', 'date']) {
         assert.ok(draggable.querySelector(`.mail-row-${part}`), part);
       }
-      assert.ok(container.querySelector('.mail-inline-rows .mail-row-body'), 'the avatar and text share a centre line');
+      assert.ok(container.querySelector('.mail-inline-rows [style*="--layout-row-align"]'), 'the avatar and text share a centre line');
       assert.equal(draggable.draggable, true);
       await React.act(async () => {
         draggable.dispatchEvent(new window.MouseEvent('click', { bubbles: true, ctrlKey: true }));
@@ -2620,6 +2620,30 @@ test('pending GTD navigation cannot select into a changed folder', async (t) => 
   await React.act(async () => useStore.setState({ enabledPlugins: ['gtd'], activeGtdTab: 'todo', gtdSections: { todo: { threads: todo } }, selectedMessageId: todo[0].id }));
   await React.act(async () => shortcutBus.emit('nextMessage'));
   await React.act(async () => useStore.setState({ selectedFolder: 'Archive', selectedMessageId: null }));
+  await React.act(async () => { release(); await new Promise(r => setTimeout(r, 10)); });
+  assert.equal(useStore.getState().selectedMessageId, null);
+});
+
+
+test('a pending GTD Enter does not open after the tab changes', async (t) => {
+  const { api } = await import('../utils/api.js');
+  const original = useStore.getState();
+  const oldGet = api.getMessage;
+  const todo = [{ ...MESSAGE, id: 'enter-race-1', message_id: '<enter-race-1@example.com>', is_read: true }];
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  t.after(async () => {
+    release(); api.getMessage = oldGet;
+    if (root) await React.act(async () => root.unmount());
+    root = null; ROUTES = {};
+    useStore.setState({ layout: original.layout, selectedMessageId: null, activeGtdTab: null, gtdSections: null, enabledPlugins: original.enabledPlugins });
+  });
+  useStore.setState({ layout: 'superhuman', selectedMessageId: null });
+  await mount({ rows: [MESSAGE], threadedView: false, accounts: [{ ...ACCOUNT, gtd_enabled: true }] });
+  api.getMessage = async id => { await gate; return todo.find(row => row.id === id); };
+  await React.act(async () => useStore.setState({ enabledPlugins: ['gtd'], activeGtdTab: 'todo', gtdSections: { todo: { threads: todo } } }));
+  await React.act(async () => shortcutBus.emit('openMessage'));
+  await React.act(async () => useStore.setState({ activeGtdTab: null }));
   await React.act(async () => { release(); await new Promise(r => setTimeout(r, 10)); });
   assert.equal(useStore.getState().selectedMessageId, null);
 });

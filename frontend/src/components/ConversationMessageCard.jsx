@@ -11,7 +11,7 @@ import { downloadEml } from '../utils/downloadEml.js';
 import { buildPrintDocument, openPrintWindow, printInWindow } from '../utils/printMessage.js';
 import { openReplyFromMessage, openForwardFromMessage } from '../utils/composeFromMessage.js';
 import { shortcutBus } from '../utils/shortcutBus.js';
-import { canHandlePaneShortcut } from '../utils/shortcutApplicability.js';
+import { canHandleMainReaderCommand } from '../utils/shortcutApplicability.js';
 import MessageBodyView from './MessageBodyView.jsx';
 import AttachmentStrip from './AttachmentStrip.jsx';
 import { isDarkTheme, canShowDark, showDark } from '../utils/darkScheme.js';
@@ -293,8 +293,8 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
     const onReplyAll = () => { if (!onTop()) shortcutRef.current.openReply(true); };
     const onToggleStar = () => { if (!onTop()) shortcutRef.current.star(); };
     // The command palette's Reply and Reply all: always as named, whatever the default reply is.
-    const onReaderReply = () => { if (canHandlePaneShortcut(null, useStore.getState())) shortcutRef.current.openReply(false); };
-    const onReaderReplyAll = () => { if (canHandlePaneShortcut(null, useStore.getState())) shortcutRef.current.openReply(true); };
+    const onReaderReply = () => { if (canHandleMainReaderCommand(useStore.getState())) shortcutRef.current.openReply(false); };
+    const onReaderReplyAll = () => { if (canHandleMainReaderCommand(useStore.getState())) shortcutRef.current.openReply(true); };
     shortcutBus.on('readerReply', onReaderReply);
     shortcutBus.on('readerReplyAll', onReaderReplyAll);
     shortcutBus.on('loadRemoteImages', onLoadImages);

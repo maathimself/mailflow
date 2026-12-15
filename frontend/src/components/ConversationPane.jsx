@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../utils/api.js';
 import { useMobile } from '../hooks/useMobile.js';
-import { canHandlePaneShortcut } from '../utils/shortcutApplicability.js';
+import { canHandleMainReaderCommand } from '../utils/shortcutApplicability.js';
 import { useListFirst } from '../hooks/useListFirst.js';
 import { closeOpenMessage } from '../utils/closeMessage.js';
 import { useStore } from '../store/index.js';
@@ -86,8 +86,6 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
   const [openedOnNewest, setOpenedOnNewest] = useState(null);
   // The conversation the cards on screen belong to, set when its fetch lands (the stack's key).
   const [loadedConversation, setLoadedConversation] = useState(null);
-  const conversationIdentity = JSON.stringify([threadId, folder, unified, accountId]);
-  const conversationIsCurrent = loadedConversation === conversationIdentity;
   const [aiStatus, setAiStatus] = useState(null);
 
   useEffect(() => {
@@ -110,8 +108,10 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
         if (cancelled) return;
         const ordered = normalizeConversation(data?.messages || []);
         setMessages(ordered);
-        setLoadedConversation(conversationIdentity);
+        setLoadedConversation(`${accountId || ''}\n${threadId}`);
         setOpenedOnNewest(newestConversationMessage(inAccount(ordered, accountId))?.id ?? null);
+        // A picker opened on the previous conversation's cards while this one loaded (below).
+        setPicker(null);
         // Opens on the newest message, the way every threaded client does: the reader
         // almost always wants the latest reply, and expanding everything would render a
         // document per message. The newest of accountId's copies, since opening a card marks it
@@ -126,7 +126,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
       .catch(err => { if (!cancelled) setError(err.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [threadId, folder, unified, accountId, conversationIdentity]);
+  }, [threadId, folder, unified, accountId]);
 
   // A reply that lands while the conversation is open shows up in its list row (the count and
   // date change) but the pane fetched once, so it stayed out until the conversation was opened
@@ -141,8 +141,9 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
   const listedVersionRef = useRef({ threadId, version: listedVersion });
   useEffect(() => {
     const seen = listedVersionRef.current;
+    if (seen.threadId === threadId && loading) return;
     listedVersionRef.current = { threadId, version: listedVersion };
-    if (!conversationIsCurrent || !threadId || seen.threadId !== threadId || !listedVersion || !seen.version || seen.version === listedVersion) return;
+    if (!threadId || seen.threadId !== threadId || !listedVersion || !seen.version || seen.version === listedVersion) return;
     let cancelled = false;
     api.getThread(threadId, folder, unified)
       .then(data => {
@@ -154,10 +155,13 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [threadId, folder, unified, accountId, listedVersion, conversationIsCurrent]);
+  }, [threadId, folder, unified, accountId, listedVersion, loading]);
 
-  // A picker belongs to the conversation scope where it opened.
-  useEffect(() => { setPicker(null); }, [conversationIdentity]);
+  // The pane stays mounted from one conversation to the next, so an open picker would
+  // otherwise apply its pick to a conversation it was not opened on. The previous
+  // conversation's cards and buttons stay on screen until the next one lands, so a picker can
+  // still be opened on them after this runs; the fetch above closes that one when it lands.
+  useEffect(() => { setPicker(null); }, [threadId, accountId]);
 
   // Opening a message from the list opens it here too. Picking a different message in the
   // same thread leaves threadId untouched, so the pane used to re-render with identical
@@ -209,7 +213,6 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
   });
 
   const runAction = (name, action) => {
-    if (!conversationIsCurrent || error) return;
     const taken = action(messages, {
       t,
       addNotification,
@@ -296,7 +299,6 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
   // accountId on screen there is nothing to open either on. With the other account's draft picked
   // under the row Move takes nothing (moveThread), and the reader is told before picking a folder.
   const openPicker = (event, view) => {
-    if (!conversationIsCurrent || error) return;
     const pickerMessage = newestConversationMessage(inAccount(messages, accountId));
     if (!pickerMessage || (view === 'move' && otherAccountsDraft(messages, selectedMessageId, accountId))) {
       sayNothingTaken(view);
@@ -306,13 +308,18 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
     setPicker({ x: rect.left, y: rect.bottom + 4, view, message: pickerMessage });
   };
 
+  // The command palette's Archive and Snooze, for the conversation on screen once it has loaded.
   readerActionsRef.current = {
+    loaded: loadedConversation === `${accountId || ''}\n${threadId}` && !error,
     archive: () => runAction('archive', archiveThread),
     snooze: () => { if (snoozeButtonRef.current) openPicker({ currentTarget: snoozeButtonRef.current }, 'snooze'); },
   };
   useEffect(() => {
-    const archive = () => { if (canHandlePaneShortcut(null, useStore.getState())) readerActionsRef.current.archive(); };
-    const snooze = () => { if (canHandlePaneShortcut(null, useStore.getState())) readerActionsRef.current.snooze(); };
+    const run = name => () => {
+      if (canHandleMainReaderCommand(useStore.getState()) && readerActionsRef.current.loaded) readerActionsRef.current[name]();
+    };
+    const archive = run('archive');
+    const snooze = run('snooze');
     shortcutBus.on('readerArchive', archive);
     shortcutBus.on('readerSnooze', snooze);
     return () => { shortcutBus.off('readerArchive', archive); shortcutBus.off('readerSnooze', snooze); };
@@ -359,7 +366,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
       }}>
         {threadSubject || ''}
       </div>
-      {conversationIsCurrent && headerMessage && <PluginSlot name="message-header-meta" ctx={headerContext} />}
+      {headerMessage && <PluginSlot name="message-header-meta" ctx={headerContext} />}
     </div>
   );
 
@@ -403,7 +410,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
         <ActionBtn btnRef={snoozeButtonRef} onClick={e => openPicker(e, 'snooze')} label={t('contextMenu.snooze.label')} touch={isMobile} popup expanded={picker?.view === 'snooze'}>
           <SnoozeIcon />
         </ActionBtn>
-        {!hasBackBar && conversationIsCurrent && headerMessage && <PluginSlot name="message-header-meta" ctx={headerContext} />}
+        {!hasBackBar && headerMessage && <PluginSlot name="message-header-meta" ctx={headerContext} />}
         <div style={{ flex: 1 }} />
         <ActionBtn onClick={() => runAction('spam', spamThread)} label={t('contextMenu.markAsSpam')} title={withShortcut(t('contextMenu.markAsSpam'), 'markSpam')} touch={isMobile}>
           <SpamIcon />
@@ -480,7 +487,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
             key={message.id}
             message={message}
             expanded={expanded.has(message.id)}
-            selected={conversationIsCurrent && !error && message.id === focusedId}
+            selected={message.id === focusedId}
             onToggle={toggle}
             onUpdate={updateConversationMessage}
             aiEnabled={aiEnabled}

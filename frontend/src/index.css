@@ -771,8 +771,7 @@ body, #root {
 }
 
 /* Superhuman: dense single-line rows on a desktop. The native controls and row handlers stay in place. */
-[data-mailflow-layout="superhuman"] .mail-inline-rows { --layout-row-py: 6px; }
-[data-mailflow-layout="superhuman"] .mail-inline-rows .mail-row-body { align-items: center !important; }
+[data-mailflow-layout="superhuman"] .mail-inline-rows { --layout-row-py: 6px; --layout-row-align: center; }
 [data-mailflow-layout="superhuman"] .mail-inline-rows .mail-row-content,
 [data-mailflow-layout="superhuman"] .mail-inline-rows .mail-gtd-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 [data-mailflow-layout="superhuman"] .mail-inline-rows .mail-row-heading,

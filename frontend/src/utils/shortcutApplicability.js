@@ -32,3 +32,9 @@ export function canHandlePaneShortcut(windowMessageId, state) {
   if (windowMessageId == null) return Boolean(state?.selectedMessageId);
   return topOpenMessageWindow(state)?.messageId === windowMessageId;
 }
+
+// The palette's reader commands act on the reader on top: a message window covering the main one
+// takes them, as it does Mark spam and Move.
+export function canHandleMainReaderCommand(state) {
+  return canHandlePaneShortcut(null, state) && !topOpenMessageWindow(state);
+}

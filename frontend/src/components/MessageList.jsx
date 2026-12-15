@@ -1677,7 +1677,7 @@ function MailboxList({ searchTarget }) {
   const lastViewedRowId = useMemo(() => {
     if (!rail || !lastViewedMessageId) return null;
     if (cursorRows.some(row => row.id === lastViewedMessageId)) return lastViewedMessageId;
-    const lastViewedMessage = Object.values(threadMessages).flat().find(message => message.id === lastViewedMessageId);
+    const { selectedMessage: lastViewedMessage } = resolveConversationSelection({ selectedMessageId: lastViewedMessageId, pool: cursorRows, threadMessages });
     return cursorRows.find(row => isSelectedRow(row, lastViewedMessageId, lastViewedMessage?.message_id, lastViewedMessage?.account_id)
       || threadMessages[row.thread_id]?.some(message => message.id === lastViewedMessageId))?.id;
   }, [rail, lastViewedMessageId, cursorRows, threadMessages]);
@@ -2347,7 +2347,7 @@ function MailboxList({ searchTarget }) {
         if (context.searchFocused) return;
         const row = cursorRowsRef.current.find(item => item.id === (cursorRef.current ?? context.lastViewedMessageId)) || cursorRowsRef.current[0];
         if (row) {
-          if (context.showGtdTab) gtdOpenerRef.current?.(row);
+          if (context.showGtdTab) openGtdNavigation(row, { allowCleared: true, origin: null });
           else pointerOpenerRef.current?.(row);
         }
         return;
@@ -5170,7 +5170,7 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
       {/* Thread header row */}
       <div
         ref={touchRows ? contentRef : undefined}
-        className={touchRows ? (isMobile ? 'mail-row-body no-callout' : 'mail-row-body no-callout mail-list-row') : 'mail-row-body mail-list-row'}
+        className={touchRows ? (isMobile ? 'no-callout' : 'no-callout mail-list-row') : 'mail-list-row'}
         data-unread={unreadCount > 0 || undefined}
         data-checked={isChecked || undefined}
         // Drag-to-folder (#130). Threading renders every row through ThreadRow, which never
@@ -5199,7 +5199,7 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
         }}
         onContextMenu={!isMobile ? (e => { if (touchRows && isTouchContextMenu(e)) { e.preventDefault(); return; } onContextMenu(e, message); }) : undefined}
         style={{
-          display: 'flex', alignItems: 'flex-start', gap: 10,
+          display: 'flex', alignItems: 'var(--layout-row-align, flex-start)', gap: 10,
           padding: '11px 14px', cursor: 'pointer',
           background: rowBg, transition: 'background 0.1s',
           position: 'relative',
@@ -5611,7 +5611,7 @@ function MessageRow({ message, selected, lastViewed, isChecked, selectionMode, s
         }} />
       )}
 
-      <div className="mail-row-wrap mail-row-body" style={{ paddingLeft: (!hasInteractiveAvatar && selectionMode) ? 22 : 0, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+      <div className="mail-row-wrap" style={{ paddingLeft: (!hasInteractiveAvatar && selectionMode) ? 22 : 0, display: 'flex', gap: 10, alignItems: 'var(--layout-row-align, flex-start)' }}>
         {/* Sender avatar — desktop always, or opted-in on mobile (#213). Interactive (click-to-select,
             hover-to-checkbox) on desktop only; a plain display avatar on mobile. */}
         {!gmailRow && showAvatar && (

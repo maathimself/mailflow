@@ -332,6 +332,9 @@ export default function MailApp() {
     return () => document.removeEventListener('keydown', onKey);
   }, [listFirst, rail, setMobileSidebarOpen]);
 
+  // The rail drawer and the phone drawer share one flag; neither outlives the surface it opened on.
+  useEffect(() => { setMobileSidebarOpen(false); }, [rail, setMobileSidebarOpen]);
+
   const wsRef = useWebSocket();
 
   // Scheduled messages (#543, design 5.3): the list and counts follow scheduled_changed, and a

@@ -8,7 +8,7 @@ import { inboxShare, inboxMoveDelta } from '../utils/inboxBadge.js';
 import { formatMessageDateTime } from '../utils/formatDate.js';
 import { shortcutBus } from '../utils/shortcutBus.js';
 import { pickerKeyDown } from '../utils/pickerKeys.js';
-import { canHandlePaneShortcut } from '../utils/shortcutApplicability.js';
+import { canHandlePaneShortcut, canHandleMainReaderCommand } from '../utils/shortcutApplicability.js';
 import { useMobile } from '../hooks/useMobile.js';
 import { useListFirst } from '../hooks/useListFirst.js';
 import { closeOpenMessage } from '../utils/closeMessage.js';
@@ -673,11 +673,11 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   // Registered once ([] deps); live state is accessed through paneActionsRef.
   useEffect(() => {
     const active = () => canHandlePaneShortcut(windowMessageId, useStore.getState());
-    const mainReader = () => windowMessageId == null && active();
-    const onReaderArchive = () => { if (mainReader()) paneActionsRef.current.archive(); };
-    const onReaderSnooze = () => { if (mainReader()) paneActionsRef.current.snooze(); };
-    const onReaderReply = () => { if (mainReader()) paneActionsRef.current.explicitReply(); };
-    const onReaderReplyAll = () => { if (mainReader()) paneActionsRef.current.replyAll(); };
+    const readerTarget = () => windowMessageId == null ? canHandleMainReaderCommand(useStore.getState()) : active();
+    const onReaderArchive = () => { if (readerTarget()) paneActionsRef.current.archive(); };
+    const onReaderSnooze = () => { if (readerTarget()) paneActionsRef.current.snooze(); };
+    const onReaderReply = () => { if (readerTarget()) paneActionsRef.current.explicitReply(); };
+    const onReaderReplyAll = () => { if (readerTarget()) paneActionsRef.current.replyAll(); };
     const onReply        = () => { if (active()) paneActionsRef.current.reply(); };
     const onReplyAll     = () => { if (active()) paneActionsRef.current.replyAll(); };
     const onToggleStar   = () => { if (active()) paneActionsRef.current.toggleStar(); };
@@ -1063,38 +1063,24 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
 
   const handleArchive = () => {
     const archived = message;
-    const state = useStore.getState();
-    const listed = (state.searchQuery.trim() ? state.searchResults : state.messages).find(row => row.id === archived.id);
     const hold = holdRemoval([archived]);
     advanceSelectionAfterRemoval(archived.id);
     removeMessage(archived.id);
     closeWindowIfWindowed();
     const unreadDelta = inboxShare(archived, archived.is_read ? 0 : 1);
     if (unreadDelta > 0) decrementUnread(archived.account_id, unreadDelta, { undoable: true });
-    const restore = () => {
-      if (listed) useStore.getState().restoreMessages([listed]);
-      if (unreadDelta > 0) incrementUnread(archived.account_id, unreadDelta);
-    };
     let undone = false;
     const timer = holdUndoable(async () => {
       if (undone) return;
       try {
         const result = await api.bulkArchive([archived.id]);
-        const done = Boolean(result?.archived?.includes(archived.id));
-        hold.settle(done ? [archived.id] : []);
-        if (!done) {
-          restore();
-          if (!result?.noArchiveFolder?.length) {
-            addNotification({ title: t('message.archived.failTitle'), body: t('message.archived.failBody') });
-          }
-        }
-        if (result?.noArchiveFolder?.length) {
+        hold.settle(result.archived ?? [archived.id]);
+        if (result.noArchiveFolder?.length) {
           addNotification({ title: t('message.archived.noFolderTitle'), body: t('message.archived.noFolderBody') });
         }
       } catch (err) {
         console.error('Archive failed:', err);
         hold.release();
-        restore();
         addNotification({ title: t('message.archived.failTitle'), body: t('message.archived.failBody') });
       }
     }, UNDO_COMMIT_DELAY_MS);
@@ -1107,7 +1093,8 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
         undone = true;
         hold.release();
         // Back into the list it left, not into one opened since (#630).
-        restore();
+        useStore.getState().restoreMessages([archived]);
+        if (unreadDelta > 0) incrementUnread(archived.account_id, unreadDelta);
       },
     });
   };
