@@ -46,19 +46,22 @@ export function archiveViewKey({
   ]);
 }
 
+// `folder` is a folder path, or a test on a message (utils/roleViews.js listFolderScope): in Sent,
+// Drafts or Archive across accounts the folder is each account's own.
 export function archiveTargetsForFolder(message, resolvedMessages, folder, isThreadRow, accountId = null) {
   if (!message) return [];
   if (!isThreadRow) return [message];
 
+  const inFolder = typeof folder === 'function' ? folder : candidate => candidate.folder === folder;
   const seen = new Set();
   const targets = (Array.isArray(resolvedMessages) ? resolvedMessages : []).filter((candidate) => {
-    if (!candidate?.id || candidate.folder !== folder || seen.has(candidate.id)) return false;
+    if (!candidate?.id || !inFolder(candidate) || seen.has(candidate.id)) return false;
     if (accountId && candidate.account_id !== accountId) return false;
     seen.add(candidate.id);
     return true;
   });
   const visibleRowMatchesScope = message.id
-    && message.folder === folder
+    && inFolder(message)
     && (!accountId || message.account_id === accountId);
   if (visibleRowMatchesScope && !seen.has(message.id)) targets.push(message);
   return targets.length > 0 ? targets : [message];

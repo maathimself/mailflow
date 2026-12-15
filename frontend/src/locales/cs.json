@@ -102,7 +102,10 @@
     "signOut": "Odhlásit se",
     "signingOut": "Odhlašování…",
     "pinPlaceholder": "Zadejte PIN",
-    "wrongPin": "Nesprávný PIN"
+    "wrongPin": "Nesprávný PIN",
+    "composeLostTitle": "Zprávu se nepodařilo obnovit",
+    "composeLostBody": "Zprávu, kterou jste psali, když se MailFlow zamkl, se nepodařilo znovu načíst. Poslední uložená kopie je v Konceptech.",
+    "unlockRetry": "Nepodařilo se spojit s MailFlow. Zkontrolujte připojení a zkuste to znovu."
   },
   "profile": {
     "title": "Upravit profil",
@@ -116,6 +119,10 @@
   },
   "sidebar": {
     "allInboxes": "Všechny doručené",
+    "allSent": "Všechny odeslané",
+    "allDrafts": "Všechny koncepty",
+    "allArchive": "Celý archiv",
+    "unifiedViews": "Zobrazit doručenou, odeslanou poštu, koncepty nebo archiv všech účtů",
     "compose": "Napsat",
     "toggleSidebar": "Zobrazit nebo skrýt postranní panel",
     "newFolder": "Nová složka",
@@ -528,6 +535,8 @@
       "armed": "{{label}} — kliknutím znovu přesto stáhnete"
     },
     "downloadAll": "Stáhnout vše",
+    "attachmentsShowAll": "Zobrazit vše ({{count}})",
+    "attachmentsShowLess": "Zobrazit méně",
     "reply": "Odpovědět",
     "replyAll": "Odpovědět všem",
     "replyOptions": "Možnosti odpovědi",
@@ -596,6 +605,8 @@
       "button": "Odhlásit odběr",
       "done": "Odběr byl úspěšně odhlášen.",
       "error": "Odběr se nepodařilo odhlásit.",
+      "manual": "Stránka odhlášení se otevřela. Potvrďte odhlášení tam.",
+      "manualMailto": "Poštovní aplikace otevřela zprávu k odhlášení. Odešlete ji a odhlášení dokončíte.",
       "moveToTrash": "Přesunout do koše"
     },
     "aiClassify": {
@@ -871,6 +882,7 @@
   },
   "contextMenu": {
     "find": "Najít",
+    "findAllBy": "Najít všechny e-maily podle",
     "open": "Otevřít",
     "openInNewWindow": "Otevřít v novém okně",
     "markRead": "Označit jako přečtené",
@@ -1050,6 +1062,14 @@
         "label": "Smazat",
         "description": "Smazat zprávu nebo výběr"
       },
+      "markSpam": {
+        "label": "Označit jako spam",
+        "description": "Označit zprávu nebo výběr jako spam"
+      },
+      "moveToFolder": {
+        "label": "Přesunout",
+        "description": "Přesunout zprávu nebo výběr do složky"
+      },
       "toggleStar": {
         "label": "Hvězdička",
         "description": "Přidat nebo odebrat hvězdičku u aktuální zprávy"
@@ -1224,7 +1244,7 @@
       "error": "Zprávu se nepodařilo označit štítkem",
       "placeholder": "Zkopírovat nebo označit vybranou zprávu štítkem…"
     },
-    "placeholder": "Hledat akce…",
+    "placeholder": "Hledat akce a složky…",
     "noResults": "Nebyly nalezeny žádné akce",
     "hint": {
       "navigate": "procházet",
@@ -1237,7 +1257,8 @@
       "settings": "Otevřít Nastavení",
       "themes": "Otevřít Motivy",
       "switchTheme": "Přepnout na motiv {{theme}}",
-      "accountInbox": "{{name}} — Doručené"
+      "accountInbox": "{{name}} — Doručené",
+      "goToFolder": "Přejít do {{folder}}"
     }
   },
   "admin": {
@@ -1440,6 +1461,9 @@
       "unifiedInboxSection": "Sjednocená Doručená pošta",
       "unifiedInboxEnabled": "Zahrnout do sjednocené Doručené pošty",
       "unifiedInboxEnabledDesc": "Zobrazovat zprávy z tohoto účtu ve Všech doručených, sjednoceném vyhledávání a počtech kategorií.",
+      "notificationsSection": "Oznámení",
+      "notificationsEnabled": "Upozornění na novou poštu",
+      "notificationsEnabledDesc": "Zobrazovat push, desktopová a vnitřní upozornění na novou poštu v tomto účtu. Pravidlo „Upozornit mě“ upozorní i při vypnutém nastavení.",
       "categorizationSection": "Kategorizace e-mailů",
       "categorizationEnabled": "Zapnout kategorizaci Doručené pošty",
       "categorizationEnabledDesc": "Třídit příchozí e-maily do karet kategorií. Ve výchozím nastavení je vypnuto.",
@@ -1623,7 +1647,15 @@
       "notSupported": "Tento prohlížeč push oznámení nepodporuje.",
       "iosHint": "Chcete-li dostávat push oznámení v iOS, nejprve přidejte MailFlow na plochu: klepněte na Sdílet a potom na „Přidat na plochu“.",
       "notConfigured": "Push oznámení nejsou na tomto serveru nastavená. Zapnete je přidáním klíčů VAPID do souboru .env.",
-      "loading": "Zpracování…"
+      "loading": "Zpracování…",
+      "failed": {
+        "permission": "Oznámení nebyla povolena. Klikněte znovu na Zapnout a zvolte Povolit, nebo oznámení pro tento web povolte v nastavení prohlížeče.",
+        "brave": "Brave má push oznámení ve výchozím stavu vypnutá. Otevřete brave://settings/privacy, zapněte používání služeb Google pro push zprávy, restartujte Brave a klikněte znovu na Zapnout.",
+        "timeout": "Push služba prohlížeče neodpověděla do 30 sekund. Může ji blokovat VPN, firewall nebo rozšíření pro ochranu soukromí.",
+        "service": "Push služba prohlížeče odběr odmítla ({{detail}}). Může ji blokovat VPN, firewall nebo rozšíření pro ochranu soukromí. Pomoci může i restart prohlížeče.",
+        "server": "MailFlow nemohl odběr nastavit ({{detail}}). Zkuste to za chvíli znovu.",
+        "other": "Push oznámení se nepodařilo zapnout ({{detail}})."
+      }
     },
     "shortcuts": {
       "title": "Klávesové zkratky",
@@ -1669,6 +1701,8 @@
     },
     "messageList": {
       "autoOpenReplyDrafts": "Automaticky otevírat uložené odpovědi při výběru zpráv v doručené poště",
+      "autosaveDrafts": "Automaticky ukládat koncepty",
+      "autosaveDraftsDesc": "Při psaní ukládat zprávu do konceptů při každé pauze a při přepnutí jinam. Když je vypnuto, zpráva se uloží jen tlačítkem „Uložit koncept“ nebo při zahájení jiné zprávy. Prohlížeč se před zavřením stránky s neuloženým textem zeptá, ale v telefonu nebo v aplikaci MailFlow se neuložená zpráva může ztratit.",
       "title": "Seznam zpráv",
       "senderFavicons": "Ikony webů odesílatelů",
       "senderFaviconsDesc": "Zobrazovat ikony webů u odesílatelů bez fotografie kontaktu. Službě Twenty Icons se odesílá pouze doména odesílatele, nikdy celá e-mailová adresa.",
@@ -1695,6 +1729,8 @@
       "swipeReplyDesc": "Otevřít okno odpovědi",
       "swipeReplyAll": "Odpovědět všem",
       "swipeReplyAllDesc": "Otevřít okno odpovědi všem",
+      "swipeSnooze": "Odložit",
+      "swipeSnoozeDesc": "Vybrat čas, kdy se zpráva vrátí",
       "swipeDisabled": "Vypnuto",
       "swipeDisabledDesc": "Vypnout tento směr přejetí",
       "syncFrequency": "Frekvence synchronizace e-mailů",
@@ -1744,6 +1780,9 @@
       "markReadDelayLabel": "Prodleva",
       "markReadDelaySeconds": "{{count}} sekunda",
       "markReadDelaySeconds_other": "{{count}} sekund",
+      "undoSend": "Vrácení odeslání",
+      "undoSendDesc": "Jak dlouho lze odeslanou zprávu vzít zpět. Vypnuto ji odešle rovnou.",
+      "undoSendOff": "Vypnuto",
       "hoverQuickActionsMode": "Rychlé akce při najetí",
       "hoverQuickActionsOff": "Vypnuto",
       "hoverQuickActionsOffDesc": "Skrýt Rychlé akce, dokud nepoužijete kontextovou nabídku nebo zkratky.",
@@ -1936,7 +1975,27 @@
       "recoveryConfirmPassword": "Potvrďte změnu svým heslem",
       "recoveryConfirmTotp": "Potvrďte změnu aktuálním dvoufázovým kódem",
       "recoveryConfirmOidc": "Nejprve změnu potvrďte jednotným přihlášením. Tlačítko vás pošle k poskytovateli, kde se znovu přihlásíte, a pak zpět sem změnu uložit.",
-      "recoveryLoadFailed": "Obnovovací e-mail se nepodařilo načíst. Pro jeho změnu načtěte stránku znovu."
+      "recoveryLoadFailed": "Obnovovací e-mail se nepodařilo načíst. Pro jeho změnu načtěte stránku znovu.",
+      "password": {
+        "title": "Heslo",
+        "description": "Změna hesla vás odhlásí na všech ostatních místech. Tokeny API a propojení poskytovatelé jednotného přihlášení dál fungují: odstraňte je, pokud máte podezření, že vaše heslo zná někdo další.",
+        "ssoOnly": "Přihlašujete se jednotným přihlášením (SSO), takže není co měnit.",
+        "current": "Současné heslo",
+        "new": "Nové heslo",
+        "confirm": "Potvrďte nové heslo",
+        "save": "Změnit heslo",
+        "saving": "Mění se…",
+        "changed": "Heslo bylo změněno. Ostatní relace byly odhlášeny.",
+        "tooShort": "Nové heslo musí mít alespoň 8 znaků.",
+        "tooLong": "Nové heslo je příliš dlouhé (nejvýše 72 bajtů).",
+        "mismatch": "Nová hesla se neshodují.",
+        "wrongCurrent": "Současné heslo není správné.",
+        "tooMany": "Příliš mnoho pokusů. Zkuste to znovu za pár minut.",
+        "failed": "Heslo se nepodařilo změnit."
+      },
+      "eventAdminUserCreate": "Uživatel přidán",
+      "eventPasswordChanged": "Heslo změněno",
+      "eventPasswordChangeFail": "Neúspěšná změna hesla"
     },
     "apiTokens": {
       "title": "Tokeny API",
@@ -1956,7 +2015,9 @@
       "scopeOrganizeDesc": "Označení jako přečtené, hvězdičky, archivace, přesun, odložení a nastavení kategorií. Do koše ani do spamu nelze nic přesunout.",
       "scopeDraftLabel": "Koncepty",
       "scopeDraftDesc": "Ukládání nových konceptů, které sami zkontrolujete a odešlete.",
-      "readLocked": "Třídění a Koncepty potřebují k hledání zpráv Čtení, proto Čtení zůstává zapnuté.",
+      "scopeAttachmentsLabel": "Přílohy",
+      "scopeAttachmentsDesc": "Stahovat soubory přiložené k vašim e-mailům, po jednom, každý do 50 MB.",
+      "readLocked": "Třídění, Koncepty a Přílohy potřebují k hledání zpráv Čtení, proto Čtení zůstává zapnuté.",
       "readWarning": "Čtení vidí každou zprávu celou, včetně odkazů pro obnovení hesla a přihlašovacích kódů z jiných služeb. Token dávejte jen nástrojům, kterým důvěřujete.",
       "expiryLabel": "Platnost",
       "totpLabel": "Potvrďte kódem z ověřovací aplikace",
@@ -2074,7 +2135,14 @@
       "usernameTaken": "Toto uživatelské jméno je již obsazené.",
       "invalidEmail": "Tato e-mailová adresa není platná.",
       "saveFailed": "Uložení se nezdařilo: {{message}}",
-      "passwordNotSet": "Ostatní změny byly uloženy, ale heslo nebylo nastaveno: {{message}}"
+      "passwordNotSet": "Ostatní změny byly uloženy, ale heslo nebylo nastaveno: {{message}}",
+      "addUserTitle": "Přidat uživatele",
+      "addUserDescription": "Vytvořte účet s uživatelským jménem a heslem, bez pozvánky. Heslo lze změnit v Nastavení > Zabezpečení.",
+      "addUserUsername": "Uživatelské jméno",
+      "addUserPassword": "Heslo (alespoň 8 znaků)",
+      "addUserButton": "Přidat uživatele",
+      "addUserSaving": "Přidává se…",
+      "addUserDone": "Uživatel {{username}} byl přidán. Může se hned přihlásit."
     },
     "search": {
       "placeholder": "Hledat v nastavení…",
@@ -2312,6 +2380,10 @@
       "remove": "Odebrat",
       "add": "Přidat akci",
       "count": "Počet akcí: {{n}} z {{max}}"
+    },
+    "adminOnly": {
+      "badge": "Admin",
+      "hint": "Vidí jen správci. Platí pro všechny na tomto serveru."
     }
   },
   "diagnostics": {
@@ -2567,6 +2639,8 @@
     "secretKept": "Nastaveno •••••••• — ponechte prázdné pro zachování",
     "sender": "Odesílat odesílatele do cíle",
     "subject": "Odesílat předmět do cíle",
+    "link": "Odeslat odkaz, který otevře MailFlow",
+    "linkDesc": "Klepnutím na oznámení se otevře zpráva. Odešle adresu tohoto MailFlow a ID zprávy.",
     "testHelp": "Před testem uložte změny. Testy používají uloženou konfiguraci a sdílejí limit 10 pokusů za minutu.",
     "test": "Odeslat testovací oznámení",
     "testSent": "Testovací oznámení odesláno.",
@@ -2574,5 +2648,9 @@
     "adminEnable": "Povolit uživatelům webhooky oznámení",
     "origins": "Povolené soukromé zdroje (jeden na řádek)",
     "originsHelp": "Zadejte přesné zdroje včetně protokolu, hostitele a portu, bez cesty. Veřejné cíle vyžadují HTTPS. Povolené soukromé cíle mohou používat HTTP; adresy zpětné smyčky, link-local a vyhrazené adresy zůstávají blokované."
+  },
+  "downloads": {
+    "saved": "Uloženo do složky Stažené soubory",
+    "failed": "Stahování se nezdařilo"
   }
 }

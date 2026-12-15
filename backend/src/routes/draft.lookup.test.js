@@ -199,7 +199,10 @@ describe('cached row reply indicators', () => {
     });
     const response = await indicators({ ids: page.map(row => row.id), threaded: size !== 10000 });
     expect(response.status).toBe(200);
-    expect(Object.values((await response.json()).indicators)).toEqual(page.map(() => ({ exists: true, accountId: ACCOUNT.id })));
+    // The draft replies to row 0. A conversation row shows it; with conversations off (the 10000
+    // case) a row is one message, and only the one the draft replies to shows it (#794).
+    expect(Object.values((await response.json()).indicators)).toEqual(page.map((_, i) => (size !== 10000 || i === 0
+      ? { exists: true, accountId: ACCOUNT.id } : { exists: false })));
     expect(reads).toBeLessThanOrEqual(size * 6);
     expect(graphQueries).toBe(1);
     expect(imapManager.findReplyDrafts).not.toHaveBeenCalled();
@@ -323,4 +326,34 @@ it('returns a negative live lookup without querying a graph when no unified thre
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ draft: null });
   expect(imapManager.findReplyDrafts).not.toHaveBeenCalled();
+});
+
+// #794: the reading pane with conversations off shows a draft only on the message it replies to.
+describe('a single message and a draft to another message of its chain (#794)', () => {
+  const LATER = '44444444-4444-4444-8444-444444444444';
+  const later = { ...selected, id: LATER, message_id: '<later@example.test>', in_reply_to: selected.message_id,
+    thread_references: selected.message_id, date: '2026-09-25T10:00:00Z' };
+  beforeEach(() => {
+    const baseline = query.getMockImplementation();
+    query.mockImplementation(async (sql, params) => {
+      if (sql.includes('row_members')) return { rows: [{ ...selected, lookup_key: selected.thread_key }, { ...later, lookup_key: selected.thread_key }] };
+      if (sql.includes('FROM messages WHERE account_id')) return { rows: [selected, later] };
+      if (sql.includes('m.id = ANY($1::uuid[])')) return { rows: [selected, later].filter(row => params[0].includes(row.id)) };
+      return baseline(sql, params);
+    });
+  });
+
+  it('finds the draft from the message it replies to', async () => {
+    expect((await (await lookup(ID, '?threaded=false')).json()).draft?.id).toBe(candidate.id);
+  });
+
+  it('does not show it on a later reply of the chain, which a conversation row still does', async () => {
+    expect((await (await lookup(LATER, '?threaded=false')).json()).draft).toBeNull();
+    expect((await (await lookup(LATER, '?threaded=true')).json()).draft?.id).toBe(candidate.id);
+  });
+
+  it('marks the rows the same way', async () => {
+    const flat = (await (await indicators({ ids: [ID, LATER], threaded: false })).json()).indicators;
+    expect(flat).toEqual({ [ID]: { exists: true, accountId: ACCOUNT.id }, [LATER]: { exists: false } });
+  });
 });

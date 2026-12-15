@@ -2,7 +2,7 @@
   "name": "mailflow-frontend",
   "productName": "MailFlow",
   "desktopName": "MailFlow",
-  "version": "4.5.1",
+  "version": "4.6.1",
   "description": "A self-hosted, unified webmail client.",
   "homepage": "https://mailflow.sh",
   "author": {
@@ -164,7 +164,7 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-i18next": "^17.0.6",
-    "react-router-dom": "^6.22.0",
+    "react-router-dom": "^7.18.7",
     "zustand": "^4.5.0"
   },
   "devDependencies": {

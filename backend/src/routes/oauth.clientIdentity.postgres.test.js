@@ -37,6 +37,10 @@ import express from 'express';
 import { runMigrations } from '../services/migrations.js';
 import oauthRoutes, { refreshMicrosoftToken } from './oauth.js';
 
+// Runs every migration against PostgreSQL. Well under a second here, but over the 5 s default on a
+// busy CI runner sharing one database service, and every new migration adds to it.
+const MIGRATIONS_TIMEOUT_MS = 30_000;
+
 const ADMIN_URL = process.env.MAILFLOW_TEST_DATABASE_URL;
 
 // Migration 0069 (#674) through the real runner on an empty database, then a device-code
@@ -75,7 +79,7 @@ describe.skipIf(!ADMIN_URL)('Microsoft client identity on PostgreSQL', () => {
     }
   });
 
-  it('applies on a fresh database through the migration runner, and again as a no-op', async () => {
+  it('applies on a fresh database through the migration runner, and again as a no-op', { timeout: MIGRATIONS_TIMEOUT_MS }, async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     await runMigrations();
     await runMigrations();

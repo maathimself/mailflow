@@ -136,6 +136,45 @@ describe('reopening a draft saved by another client', () => {
   });
 });
 
+// #810: autosave can be turned off. The timer and the tab-hidden save share one path, so the tab
+// asks for both. Save draft still saves, and turning it back on applies to the open message.
+describe('with autosave turned off', () => {
+  let close;
+  before(async () => {
+    useStore.setState({ autosaveDrafts: false });
+    close = await openDraft({ plaintextEmail: false, body: GMAIL_DRAFT });
+  });
+  after(async () => { await close(); useStore.setState({ autosaveDrafts: true }); });
+
+  test('an edit is not saved when the tab is hidden', async () => {
+    const editor = document.querySelector('.ProseMirror').editor;
+    await React.act(async () => { editor.commands.insertContent(' Not yet.'); });
+    await hideTab();
+    assert.equal(saved.length, 0);
+  });
+
+  test('Save draft still saves', async () => {
+    const button = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'compose.saveDraft');
+    assert.ok(button, 'the Save draft button is shown');
+    await React.act(async () => { button.click(); });
+    await React.act(async () => {});
+    assert.equal(saved.length, 1);
+    assert.match(saved[0].body, /Not yet\./);
+  });
+
+  test('turned back on, the open message saves its next edit', async () => {
+    saved.length = 0;
+    const editor = document.querySelector('.ProseMirror').editor;
+    await React.act(async () => { editor.commands.insertContent(' Now.'); });
+    await hideTab();
+    assert.equal(saved.length, 0, 'precondition: still off');
+    await React.act(async () => { useStore.setState({ autosaveDrafts: true }); });
+    await hideTab();
+    assert.equal(saved.length, 1);
+    assert.match(saved[0].body, /Now\./);
+  });
+});
+
 describe('reopening a draft in plain-text mode', () => {
   // The editor still mounts in plain-text mode, but the dirty check compares the textarea, so
   // its baseline has to stay the raw body.
@@ -295,6 +334,47 @@ describe('automatic Cc and Bcc (#491)', () => {
     api.post = async (path, body) => { posted.push({ path, body }); return { sentFolder: 'Sent' }; };
   });
   after(() => { api.post = realPost; });
+
+  for (const label of ['compose.to', 'compose.cc', 'compose.bcc']) {
+    for (const method of ['paste', 'enter']) {
+      test(`${label} splits comma-separated recipients on ${method}`, async () => {
+        const existing = 'existing@example.invalid';
+        const close = await mountCompose({ to: [existing], cc: [existing], bcc: [existing] }, { accounts: [account('A')] });
+        try {
+          const input = rowOf(label).querySelector('input');
+          const text = 'Doug Coffin <doug@test.ca>, Megan Coffin <megan@test.ca>';
+          if (method === 'enter') {
+            await addChip(label, text);
+          } else {
+            await React.act(async () => {
+              const event = new window.Event('paste', { bubbles: true, cancelable: true });
+              Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } });
+              input.dispatchEvent(event);
+              assert.equal(event.defaultPrevented, true);
+            });
+          }
+          assert.deepEqual(chips(label), [existing, 'Doug Coffin <doug@test.ca>', 'Megan Coffin <megan@test.ca>']);
+          assert.equal(input.value, '');
+        } finally { await close(); }
+      });
+    }
+  }
+
+  test('pasting a list preserves quoted commas and replaces only the selected input text', async () => {
+    const close = await mountCompose({}, { accounts: [account('A')] });
+    try {
+      const input = rowOf('compose.to').querySelector('input');
+      await typeInto(input, 'First <first@test.ca>, replace, Last <last@test.ca>');
+      input.setSelectionRange(input.value.indexOf('replace'), input.value.indexOf('replace') + 7);
+      await React.act(async () => {
+        const event = new window.Event('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'clipboardData', { value: { getData: () => '"Coffin, Doug" <doug@test.ca>, Megan <megan@test.ca>' } });
+        input.dispatchEvent(event);
+      });
+      assert.deepEqual(chips('compose.to'), ['First <first@test.ca>', '"Coffin, Doug" <doug@test.ca>', 'Megan <megan@test.ca>', 'Last <last@test.ca>']);
+      assert.equal(input.value, '');
+    } finally { await close(); }
+  });
 
   test('a new message shows the account\'s automatic Bcc in a visible Bcc row', async () => {
     const close = await mountCompose({}, { accounts: [account('A', { bcc: [ME] })] });
@@ -993,6 +1073,47 @@ describe('undo send', () => {
   });
 });
 
+describe('undo send off (#769)', () => {
+  // Off (0) sends straight away: the server answers delivered, not pending, so no Undo
+  // toast appears and the sent confirmation is the only notification.
+  const Host = () => (useStore(s => s.composing) ? React.createElement(ComposeModal) : null);
+  const posted = [];
+  const deleted = [];
+  let unmount;
+  before(async () => {
+    useStore.setState({
+      plaintextEmail: false, composing: false, composeData: null, prepareComposeSwitch: null,
+      notifications: [], undoSendSeconds: 0,
+      accounts: [{ id: 'acct', enabled: true, email_address: 'me@example.invalid', name: 'Me', color: '#fff' }],
+    });
+    api.post = async (path, payload) => {
+      posted.push({ path, payload });
+      return { ok: true, messageId: 'm1' };
+    };
+    api.deleteDraft = async (...args) => { deleted.push(args); return { ok: true }; };
+    useStore.getState().openCompose({
+      accountId: 'acct', draftUid: 11, draftFolder: 'Drafts',
+      to: ['Bob <bob@example.invalid>'], cc: [], subject: 'Quick note', body: '<p>Hi.</p>',
+    });
+    const root = createRoot(document.getElementById('root'));
+    await React.act(async () => { root.render(React.createElement(Host)); });
+    await React.act(async () => {});
+    unmount = () => React.act(async () => root.unmount());
+  });
+  after(async () => { await unmount(); useStore.setState({ undoSendSeconds: 10 }); });
+
+  test('Off sends immediately: undoSeconds 0, no Undo toast, sent confirmation only', async () => {
+    const send = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'compose.send');
+    await React.act(async () => { send.click(); });
+    await React.act(async () => {});
+    assert.equal(posted.length, 1);
+    assert.equal(posted[0].payload.undoSeconds, 0);
+    assert.equal(useStore.getState().composing, false);
+    assert.equal(useStore.getState().notifications.find(n => n.onUndo), undefined, 'no Undo toast');
+    assert.equal(useStore.getState().notifications[0].title, 'compose.sent.title');
+  });
+});
+
 describe('undo send, message without attachments', () => {
   // With nothing to set it apart from its draft, only being a reopened message keeps it from
   // looking saved: closing it would then drop whatever was typed after the last autosave.
@@ -1570,6 +1691,21 @@ describe('pasting into the signature and the quoted message', () => {
 // Locking swaps the mail view for the lock screen, which unmounts the composer. It reopens on
 // unlock from the store, so it has to leave its current state there, not what it was opened with.
 describe('locking the screen while composing', () => {
+  // Stands in for the server's lock stash: PUT stores, GET hands it back once.
+  function stubComposeStash() {
+    const stored = new Map();
+    const realPut = api.putComposeStash;
+    const realTake = api.takeComposeStash;
+    api.putComposeStash = async (token, data) => { stored.set(token, data); return { ok: true }; };
+    api.takeComposeStash = async (token) => {
+      if (!stored.has(token)) throw Object.assign(new Error('Not found'), { status: 404 });
+      const data = stored.get(token);
+      stored.delete(token);
+      return { data };
+    };
+    return { stored, restore: () => { api.putComposeStash = realPut; api.takeComposeStash = realTake; } };
+  }
+
   test('reopens with the text and the draft written since it was opened', async () => {
     const accounts = useStore.getState().accounts;
     const close = await openDraft({ plaintextEmail: false, body: GMAIL_DRAFT });
@@ -1579,17 +1715,27 @@ describe('locking the screen while composing', () => {
     assert.equal(saved.at(-1).existingUid, 7, 'precondition: the autosave replaced the opened draft');
     await React.act(async () => { editor.commands.insertContent(' Typed after the autosave.'); });
 
-    await React.act(async () => { useStore.getState().setLocked(true); });
-    await close();
-    const kept = useStore.getState().composeData;
-    assert.equal(useStore.getState().composing, true, 'the composer reopens after unlock');
-    assert.match(kept.body, /Typed after the autosave\./);
-    assert.equal(kept.draftUid, 8, 'it keeps saving into the draft the autosave wrote');
-    assert.equal(kept.restored, true);
+    // The composer's state goes to the server while locked (GHSA-9gm3-4jrr-28mw), not the page.
+    const stash = stubComposeStash();
+    try {
+      await React.act(async () => { useStore.getState().setLocked(true); });
+      await close();
+      await React.act(async () => {});
+      const kept = stash.stored.get(useStore.getState().lockCompose.token);
+      assert.equal(useStore.getState().composeData, null, 'the page holds no copy while locked');
+      assert.equal(useStore.getState().lockCompose.data, undefined, 'nor once the server has it');
+      assert.match(kept.body, /Typed after the autosave\./);
+      assert.equal(kept.draftUid, 8, 'it keeps saving into the draft the autosave wrote');
+      assert.equal(kept.restored, true);
 
-    // As in the browser: unlock remounts the composer at once, and the accounts (cleared by the
-    // lock) load again after it.
-    await React.act(async () => { useStore.getState().setLocked(false); });
+      // As in the browser: unlock fetches it back and remounts the composer at once, and the
+      // accounts (cleared by the lock) load again after it.
+      assert.equal(await useStore.getState().restoreLockedCompose(), 'restored');
+      assert.equal(useStore.getState().composing, true, 'the composer reopens after unlock');
+      await React.act(async () => { useStore.getState().setLocked(false); });
+    } finally {
+      stash.restore();
+    }
     assert.deepEqual(useStore.getState().accounts, [], 'precondition: no accounts when it mounts');
     saved.length = 0;
     const root = createRoot(document.getElementById('root'));
@@ -1614,15 +1760,18 @@ describe('locking the screen while composing', () => {
     let answer;
     const realSave = api.saveDraft;
     api.saveDraft = () => new Promise(resolve => { answer = resolve; });
+    const stash = stubComposeStash();
     try {
       await hideTab(); // the autosave is out
       assert.ok(answer, 'precondition: an autosave in flight');
       await React.act(async () => { useStore.getState().setLocked(true); });
       await close();
       await React.act(async () => { answer({ uid: 9, folder: 'Drafts' }); await new Promise(r => setTimeout(r, 0)); });
+      assert.equal(await useStore.getState().restoreLockedCompose(), 'restored');
       assert.equal(useStore.getState().composeData.draftUid, 9, 'the copy the late save wrote');
     } finally {
       api.saveDraft = realSave;
+      stash.restore();
       useStore.getState().setLocked(false);
       useStore.setState({ composing: false, composeData: null, accounts: [{ id: 'acct', enabled: true, email_address: 'me@example.invalid', name: 'Me', color: '#fff' }] });
     }
@@ -1688,5 +1837,112 @@ describe('AI writing actions and the signature toggle', () => {
     assert.doesNotMatch(system, /signature is added automatically/);
     assert.doesNotMatch(system, /Rink manager/);
     assert.match(system, /No signature is added, so sign the email off as Marty Example\./);
+  });
+});
+
+describe('recipient fields (#806)', () => {
+  async function mountNew() {
+    useStore.setState({ plaintextEmail: false, composing: false, composeData: null, prepareComposeSwitch: null });
+    useStore.getState().openCompose({ accountId: 'acct' });
+    const root = createRoot(document.getElementById('root'));
+    await React.act(async () => { root.render(React.createElement(ComposeModal)); });
+    await React.act(async () => {});
+    return () => React.act(async () => root.unmount());
+  }
+  const toRow = () => [...document.querySelectorAll('span')].find(s => s.textContent === 'compose.to').parentElement;
+  const toChips = () => [...toRow().querySelectorAll('span[title]')].map(s => s.title);
+  const toInput = () => toRow().querySelector('input');
+  async function typeInto(input, text) {
+    const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    await React.act(async () => {
+      setValue.call(input, text);
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+  }
+  const key = (input, k) => React.act(async () => {
+    const event = new window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+    input.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+
+  test('a pasted list committed with Enter becomes one chip per address, quoted commas kept', async () => {
+    const close = await mountNew();
+    try {
+      await typeInto(toInput(), 'Doug Coffin <doug@example.invalid>, "Smith, John" <john@example.invalid>,  ann@example.invalid');
+      await key(toInput(), 'Enter');
+      assert.deepEqual(toChips(), ['Doug Coffin <doug@example.invalid>', '"Smith, John" <john@example.invalid>', 'ann@example.invalid']);
+      assert.equal(toInput().value, '');
+    } finally { await close(); }
+  });
+
+  test('a pasted list committed by leaving the field is split the same way', async () => {
+    const close = await mountNew();
+    try {
+      await typeInto(toInput(), 'a@example.invalid, b@example.invalid');
+      await React.act(async () => { toInput().dispatchEvent(new window.FocusEvent('blur')); toInput().dispatchEvent(new window.FocusEvent('focusout', { bubbles: true })); });
+      assert.deepEqual(toChips(), ['a@example.invalid', 'b@example.invalid']);
+    } finally { await close(); }
+  });
+
+  test('a comma typed inside a quoted name is part of the name; outside it, it commits', async () => {
+    const close = await mountNew();
+    try {
+      await typeInto(toInput(), '"Coffin');
+      assert.equal(await key(toInput(), ','), false, 'the comma is typed, not taken as the end of the address');
+      assert.deepEqual(toChips(), []);
+      await typeInto(toInput(), 'bob@example.invalid');
+      assert.equal(await key(toInput(), ','), true);
+      assert.deepEqual(toChips(), ['bob@example.invalid']);
+    } finally { await close(); }
+  });
+});
+
+// #870: the reminder reads what the sender wrote. A reopened draft brings its quote back into the
+// body, and words in it ask for nothing. The i18n stub hands back keys, so the one keyword is the
+// key itself.
+describe('the forgotten-attachment reminder (#870)', () => {
+  const WORD = 'compose.attachmentKeywords';
+  let realPost;
+  const posted = [];
+  before(() => {
+    realPost = api.post;
+    api.post = async (path, body) => { posted.push({ path, body }); return { sentFolder: 'Sent' }; };
+    globalThis.requestAnimationFrame ??= cb => setTimeout(() => cb(Date.now()), 0);
+  });
+  after(() => { api.post = realPost; });
+
+  async function sendDraft({ body, plaintextEmail = false }) {
+    posted.length = 0;
+    const close = await openDraft({ plaintextEmail, body });
+    try {
+      const send = [...document.querySelectorAll('button')].find(b => b.textContent === 'compose.send');
+      await React.act(async () => { send.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); });
+      await React.act(async () => {});
+      const warned = [...document.querySelectorAll('*')].some(el => el.children.length === 0 && el.textContent === 'compose.forgottenAttachment.title');
+      return { warned, sent: posted.some(p => p.path === '/mail/send') };
+    } finally {
+      await close();
+      useStore.setState({ composing: false, composeData: null, notifications: [] });
+    }
+  }
+
+  test('a word in the quote of a reopened reply does not ask', async () => {
+    const result = await sendDraft({ body: `<p>Thanks, sounds good.</p><p>On 12/8/2026, 9:00 AM, Ann wrote:</p><p>Here is the ${WORD}.</p>` });
+    assert.deepEqual(result, { warned: false, sent: true });
+  });
+
+  test('nor in another client\'s blockquote', async () => {
+    const result = await sendDraft({ body: `<p>Thanks.</p><blockquote><p>See the ${WORD}.</p></blockquote>` });
+    assert.deepEqual(result, { warned: false, sent: true });
+  });
+
+  test('nor in the "> " lines of a reopened plain-text reply', async () => {
+    const result = await sendDraft({ plaintextEmail: true, body: `Thanks.\n\n---\nOn 12/8/2026, Ann wrote:\n> the ${WORD}` });
+    assert.deepEqual(result, { warned: false, sent: true });
+  });
+
+  test('the word in what the sender wrote still asks', async () => {
+    const result = await sendDraft({ body: `<p>The ${WORD} is below.</p><p>On 12/8/2026, Ann wrote:</p><p>ok</p>` });
+    assert.deepEqual(result, { warned: true, sent: false });
   });
 });

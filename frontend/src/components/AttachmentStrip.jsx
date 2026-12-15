@@ -4,9 +4,21 @@ import AttachmentViewer from './AttachmentViewer.jsx';
 import { classifyAttachmentRisk } from '../utils/attachmentRisk.js';
 import { previewKind } from '../utils/attachmentPreview.js';
 import { fileIcon, formatBytes } from '../utils/attachmentUi.jsx';
+import { saveBlob, saveUrl, savesNatively } from '../utils/saveFile.js';
+import { useStore } from '../store/index.js';
 
 // riskArmed value for the "Download all" link. A Symbol, so no attachment part can ever equal it.
 const DOWNLOAD_ALL = Symbol('download-all');
+
+// A long list starts collapsed (#653): more than COLLAPSE_ABOVE files show the first SHOWN_COLLAPSED,
+// plus every risky one wherever it is in the list, so a dangerous file is never behind the toggle.
+// Below that, hiding one or two files would save nothing.
+export const COLLAPSE_ABOVE = 6;
+export const SHOWN_COLLAPSED = 4;
+const isRisky = att => ['block', 'warn'].includes(classifyAttachmentRisk(att.filename, att.type).level);
+export function collapsedAttachments(list) {
+  return list.filter((att, i) => i < SHOWN_COLLAPSED || isRisky(att));
+}
 
 // The attachments strip: `messageId` + `attachments` (the array the GET
 // /api/mail/messages/:id response carries). One component for every view that shows a
@@ -21,28 +33,40 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
   const [riskArmed, setRiskArmed] = useState(null);
   const [downloadingPart, setDownloadingPart] = useState(null);
   const [viewerStart, setViewerStart] = useState(null);
+  const [expanded, setExpanded] = useState(false);
+  const addNotification = useStore(state => state.addNotification);
 
   const list = attachments || [];
   const previewable = list.filter(att => previewKind(att));
   // "Download all" hands over every file at once, so it asks first whenever one of them would. While
   // it does, the link has no href, so a right-click "Save link as", a middle click or a long press has
   // nothing to fetch; the confirming click starts the download itself.
-  const anyRiskyAttachment = list.some(att =>
-    ['block', 'warn'].includes(classifyAttachmentRisk(att.filename, att.type).level));
+  const anyRiskyAttachment = list.some(isRisky);
+  const collapsible = list.length > COLLAPSE_ABOVE;
+  const shown = collapsible && !expanded ? collapsedAttachments(list) : list;
   const downloadAllArmed = riskArmed === DOWNLOAD_ALL;
   const downloadAllUrl = `/api/mail/messages/${messageId}/attachments.zip`;
+  // A download, not navigation: an error body (413 over the size cap, 404, an expired session)
+  // must fail in the downloads panel, not replace the app. The Android app has no downloads panel
+  // and ignores download links, so there saveUrl fetches the file and hands it over (#857).
+  const startDownloadAll = () => saveUrl(downloadAllUrl, { fallbackName: 'attachments.zip' });
   const confirmDownloadAll = () => {
     if (!downloadAllArmed) { setRiskArmed(DOWNLOAD_ALL); return; }
     setRiskArmed(null);
-    const a = document.createElement('a');
-    a.href = downloadAllUrl;
-    // download, not navigation: an error body (413 over the size cap, 404, an
-    // expired session) must fail in the downloads panel, not replace the app.
-    a.download = '';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    startDownloadAll();
   };
+  // With nothing to confirm, a plain link in a browser (so a long press or "Save link as" works);
+  // in the app, a button that saves through it.
+  const downloadAllProps = anyRiskyAttachment || savesNatively() ? {
+    role: 'button',
+    tabIndex: 0,
+    onClick: anyRiskyAttachment ? confirmDownloadAll : startDownloadAll,
+    onKeyDown: e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      (anyRiskyAttachment ? confirmDownloadAll : startDownloadAll)();
+    },
+  } : { href: downloadAllUrl, download: true };
 
   const handleDownload = async (part, filename) => {
     setDownloadingPart(part);
@@ -50,18 +74,11 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
       const res = await fetch(`/api/mail/messages/${messageId}/attachments/${encodeURIComponent(part)}`, {
         credentials: 'include'
       });
-      if (!res.ok) throw new Error('Download failed');
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await saveBlob(await res.blob(), filename);
     } catch (err) {
       console.error('Download error:', err);
+      addNotification({ type: 'error', title: t('downloads.failed'), body: err?.message || '' });
     } finally {
       setDownloadingPart(null);
     }
@@ -77,12 +94,7 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
         </div>
         {list.length > 1 && (
           <a
-            {...(anyRiskyAttachment ? {
-              role: 'button',
-              tabIndex: 0,
-              onClick: confirmDownloadAll,
-              onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); confirmDownloadAll(); } },
-            } : { href: downloadAllUrl, download: true })}
+            {...downloadAllProps}
             style={{
               fontSize: 12, color: downloadAllArmed ? 'var(--red)' : 'var(--accent)', textDecoration: 'none',
               display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer',
@@ -100,7 +112,7 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
         )}
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        {list.map((att, i) => {
+        {shown.map(att => {
           const risk = classifyAttachmentRisk(att.filename, att.type);
           const risky = risk.level === 'block' || risk.level === 'warn';
           const riskColor = risk.level === 'block' ? 'var(--red)' : risk.level === 'warn' ? 'var(--amber)' : 'var(--text-tertiary)';
@@ -111,7 +123,7 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
             : t(`message.attachmentRisk.${risk.level}`, { ext: risk.ext });
           return (
           <button
-            key={i}
+            key={list.indexOf(att)}
             title={canPreview ? t('message.preview.open') : undefined}
             onClick={() => {
               if (risky && !armed) { setRiskArmed(att.part); return; }
@@ -168,6 +180,19 @@ export default function AttachmentStrip({ messageId, attachments, style }) {
           </button>
           );
         })}
+        {collapsible && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(open => !open)}
+            style={{
+              padding: '8px 12px', borderRadius: 8, background: 'transparent',
+              border: '1px dashed var(--border)', color: 'var(--accent)', fontSize: 12, cursor: 'pointer',
+            }}
+          >
+            {expanded ? t('message.attachmentsShowLess') : t('message.attachmentsShowAll', { count: list.length })}
+          </button>
+        )}
       </div>
       {viewerStart !== null && previewable.length > 0 && (
         <AttachmentViewer

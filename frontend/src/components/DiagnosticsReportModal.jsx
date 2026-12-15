@@ -5,6 +5,7 @@ import { useStore } from '../store/index.js';
 import { useUiScale } from '../hooks/useUiScale.js';
 import { descaleCss } from '../utils/uiScaleCss.js';
 import { generateReport } from '../utils/diagnostics.js';
+import { saveBlob } from '../utils/saveFile.js';
 
 // Sanitized diagnostics report: generate, preview (so the user can see exactly
 // what will be shared), then download or copy. Nothing is sent automatically.
@@ -25,15 +26,8 @@ export default function DiagnosticsReportModal({ onClose }) {
   }, []);
 
   const download = () => {
-    const blob = new Blob([state.json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `mailflow-diagnostics-${state.report?.meta?.reportId || 'report'}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    saveBlob(new Blob([state.json], { type: 'application/json' }),
+      `mailflow-diagnostics-${state.report?.meta?.reportId || 'report'}.json`);
   };
 
   const copy = async () => {
@@ -52,6 +46,8 @@ export default function DiagnosticsReportModal({ onClose }) {
       style={{ position: 'fixed', inset: 0, zIndex: 5000, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
         onClick={e => e.stopPropagation()}
         style={{
           background: 'var(--bg-elevated)', border: '1px solid var(--border)', borderRadius: 12,

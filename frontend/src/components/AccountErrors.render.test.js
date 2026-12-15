@@ -194,12 +194,15 @@ describe('Settings > Accounts: the callout on the account row', () => {
   });
 
   test('an expired sign-in signs in again for this account, and a different address is refused, not added', async () => {
-    pollResult = { status: 'wrong_account', signedInAs: 'other@hotmail.com', expected: 'maria.lopez@outlook.com' };
+    // Pending until the code has been seen: the poll runs every 20 ms, and on a busy machine an
+    // answer given at once replaced the code before the test could look for it.
+    pollResult = { status: 'pending' };
     await openAccounts(account('oauth_reauth'));
     assert.deepEqual(buttons(), ['accountErrors.action.signIn']);
     await click(byText('button', 'accountErrors.action.signIn'));
     assert.deepEqual(deviceStarts, ['acct-1']);
-    assert.ok(text().includes('K7QWZP2M'));
+    await waitFor(() => text().includes('K7QWZP2M'));
+    pollResult = { status: 'wrong_account', signedInAs: 'other@hotmail.com', expected: 'maria.lopez@outlook.com' };
     const wrong = 'accountErrors.wrongAccount {"signedInAs":"other@hotmail.com","expected":"maria.lopez@outlook.com"}';
     await waitFor(() => text().includes(wrong));
     assert.ok(text().includes(wrong));

@@ -1,6 +1,6 @@
 // The image proxy's disk cache: kept per key, least recently used first out, a month at most,
 // failures remembered briefly, one fetch for concurrent requests, and harmless when the disk is not.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -65,7 +65,9 @@ describe('createImageCache', () => {
     expect(calls).toBe(1);
     expect(a.bytes.length).toBe(5);
     expect(b.bytes.length).toBe(5);
-    await new Promise(r => setTimeout(r, 20));
+    // The write to disk lands after load() answers: waited for, not timed (it outlasted 20 ms
+    // on a busy machine, and the next load fetched again).
+    await vi.waitFor(() => expect(cache.stats().entries).toBe(1), { timeout: 5000, interval: 5 });
     expect((await cache.load(key('x'), produce)).hit).toBe(true);
     expect(calls).toBe(1);
   });

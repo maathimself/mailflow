@@ -324,6 +324,8 @@
       "armed": "{{label}} — kliknij ponownie, aby mimo to pobrać"
     },
     "downloadAll": "Pobierz wszystko",
+    "attachmentsShowAll": "Pokaż wszystkie ({{count}})",
+    "attachmentsShowLess": "Pokaż mniej",
     "reply": "Odpowiedz",
     "replyAll": "Odpowiedz wszystkim",
     "replyOptions": "Opcje odpowiedzi",
@@ -392,6 +394,8 @@
       "button": "Wypisz się",
       "done": "Pomyślnie wypisano z listy mailingowej.",
       "error": "Nie udało się wypisać z listy mailingowej.",
+      "manual": "Otwarto stronę wypisania. Potwierdź tam.",
+      "manualMailto": "Aplikacja pocztowa otworzyła wiadomość wypisania. Wyślij ją, aby zakończyć.",
       "moveToTrash": "Przenieś do kosza"
     },
     "aiClassify": {
@@ -626,10 +630,17 @@
     "signOut": "Wyloguj się",
     "signingOut": "Wylogowywanie…",
     "pinPlaceholder": "wpisz PIN",
-    "wrongPin": "Nieprawidłowy PIN"
+    "wrongPin": "Nieprawidłowy PIN",
+    "composeLostTitle": "Nie udało się przywrócić wiadomości",
+    "composeLostBody": "Nie udało się ponownie wczytać wiadomości, którą pisałeś, gdy MailFlow się zablokował. Ostatnia zapisana kopia jest w Wersjach roboczych.",
+    "unlockRetry": "Nie udało się połączyć z MailFlow. Sprawdź połączenie i spróbuj ponownie."
   },
   "sidebar": {
     "allInboxes": "Wszystkie skrzynki odbiorcze",
+    "allSent": "Wszystkie wysłane",
+    "allDrafts": "Wszystkie wersje robocze",
+    "allArchive": "Całe archiwum",
+    "unifiedViews": "Pokaż skrzynki odbiorcze, wysłane, wersje robocze lub archiwum wszystkich kont",
     "compose": "Napisz",
     "toggleSidebar": "Przełącz pasek boczny",
     "newFolder": "Nowy folder",
@@ -819,6 +830,7 @@
   },
   "contextMenu": {
     "find": "Znajdź",
+    "findAllBy": "Znajdź wszystkie wiadomości według",
     "open": "Otwórz",
     "openInNewWindow": "Otwórz w nowym oknie",
     "markRead": "Oznacz jako przeczytane",
@@ -876,7 +888,7 @@
       "error": "Nie udało się oznaczyć wiadomości etykietą",
       "placeholder": "Kopiuj lub oznacz wybraną wiadomość etykietą…"
     },
-    "placeholder": "Wyszukaj działanie…",
+    "placeholder": "Wyszukaj działanie lub folder…",
     "noResults": "Nie znaleziono działań",
     "hint": {
       "navigate": "Nawiguj",
@@ -889,7 +901,8 @@
       "settings": "Otwórz ustawienia",
       "themes": "Otwórz motywy",
       "switchTheme": "Przełącz na motyw {{theme}}",
-      "accountInbox": "{{name}} — Skrzynka odbiorcza"
+      "accountInbox": "{{name}} — Skrzynka odbiorcza",
+      "goToFolder": "Przejdź do {{folder}}"
     }
   },
   "shortcuts": {
@@ -980,6 +993,14 @@
       "delete": {
         "label": "Usuń",
         "description": "Usuń wiadomość / zaznaczenie"
+      },
+      "markSpam": {
+        "label": "Oznacz jako spam",
+        "description": "Oznacz wiadomość / zaznaczenie jako spam"
+      },
+      "moveToFolder": {
+        "label": "Przenieś",
+        "description": "Przenieś wiadomość / zaznaczenie do folderu"
       },
       "toggleStar": {
         "label": "Oznacz gwiazdką",
@@ -1262,6 +1283,9 @@
       "unifiedInboxSection": "Ujednolicona skrzynka odbiorcza",
       "unifiedInboxEnabled": "Uwzględnij w ujednoliconej skrzynce odbiorczej",
       "unifiedInboxEnabledDesc": "Pokazuj wiadomości z tego konta w widoku „Wszystkie skrzynki”, ujednoliconym wyszukiwaniu i licznikach kategorii.",
+      "notificationsSection": "Powiadomienia",
+      "notificationsEnabled": "Powiadomienia o nowej poczcie",
+      "notificationsEnabledDesc": "Pokazuj powiadomienia push, na pulpicie i w aplikacji o nowej poczcie na tym koncie. Reguła „Powiadom mnie” nadal powiadamia, nawet gdy ta opcja jest wyłączona.",
       "categorizationSection": "Kategoryzowanie poczty",
       "categorizationEnabled": "Włącz kategoryzowanie skrzynki odbiorczej",
       "categorizationEnabledDesc": "Sortuj przychodzące wiadomości do kart kategorii. Domyślnie wyłączone.",
@@ -1349,6 +1373,8 @@
     },
     "messageList": {
       "autoOpenReplyDrafts": "Automatycznie otwieraj zapisane odpowiedzi po wybraniu wiadomości w skrzynce odbiorczej",
+      "autosaveDrafts": "Automatycznie zapisuj wersje robocze",
+      "autosaveDraftsDesc": "Podczas pisania zapisuj wiadomość w wersjach roboczych przy każdej przerwie i po przełączeniu się gdzie indziej. Po wyłączeniu wiadomość jest zapisywana tylko przyciskiem „Zapisz wersję roboczą” lub po rozpoczęciu innej wiadomości. Przeglądarka pyta przed zamknięciem strony z niezapisanym tekstem, ale na telefonie lub w aplikacji MailFlow niezapisana wiadomość może zostać utracona.",
       "title": "Lista wiadomości",
       "senderFavicons": "Ikony witryn nadawców",
       "senderFaviconsDesc": "Pokazuj ikony witryn nadawców bez zdjęcia kontaktu. Do pobrania ikony wysyłana jest tylko domena nadawcy, nigdy jego pełny adres e-mail.",
@@ -1375,6 +1401,8 @@
       "swipeReplyDesc": "Otwórz okno odpowiadania",
       "swipeReplyAll": "Odpowiedz wszystkim",
       "swipeReplyAllDesc": "Otwórz okno odpowiadania wszystkim",
+      "swipeSnooze": "Odłóż",
+      "swipeSnoozeDesc": "Wybierz, kiedy wiadomość wróci",
       "swipeDisabled": "Wyłączone",
       "swipeDisabledDesc": "Wyłącz przesuwanie w tym kierunku",
       "syncFrequency": "Częstotliwość synchronizacji poczty",
@@ -1424,6 +1452,9 @@
       "markReadDelayLabel": "Opóźnienie",
       "markReadDelaySeconds": "{{count}} sekunda",
       "markReadDelaySeconds_other": "{{count}} sekund",
+      "undoSend": "Cofnij wysyłanie",
+      "undoSendDesc": "Jak długo można cofnąć wysłaną wiadomość. Wyłączone wysyła ją od razu.",
+      "undoSendOff": "Wyłączone",
       "hoverQuickActionsMode": "Szybkie działania po najechaniu",
       "hoverQuickActionsOff": "Wyłączone",
       "hoverQuickActionsOffDesc": "Ukryj szybkie działania do czasu użycia menu kontekstowego lub skrótów.",
@@ -1479,7 +1510,15 @@
       "notSupported": "Powiadomienia push nie są obsługiwane w tej przeglądarce.",
       "iosHint": "Aby otrzymywać powiadomienia push w systemie iOS, najpierw dodaj MailFlow do ekranu początkowego: wybierz przycisk udostępniania, a następnie „Dodaj do ekranu początkowego”.",
       "notConfigured": "Powiadomienia push nie są skonfigurowane na serwerze. Dodaj klucze VAPID do pliku .env, aby je włączyć.",
-      "loading": "Przetwarzanie…"
+      "loading": "Przetwarzanie…",
+      "failed": {
+        "permission": "Powiadomienia nie zostały dozwolone. Kliknij ponownie Włącz i wybierz Zezwalaj albo zezwól na powiadomienia dla tej strony w ustawieniach przeglądarki.",
+        "brave": "Brave domyślnie wyłącza powiadomienia push. Otwórz brave://settings/privacy, włącz korzystanie z usług Google do wiadomości push, uruchom Brave ponownie i kliknij jeszcze raz Włącz.",
+        "timeout": "Usługa push przeglądarki nie odpowiedziała w ciągu 30 sekund. Może ją blokować VPN, zapora sieciowa lub rozszerzenie chroniące prywatność.",
+        "service": "Usługa push przeglądarki odrzuciła subskrypcję ({{detail}}). Może ją blokować VPN, zapora sieciowa lub rozszerzenie chroniące prywatność. Pomóc może też ponowne uruchomienie przeglądarki.",
+        "server": "MailFlow nie mógł skonfigurować subskrypcji ({{detail}}). Spróbuj ponownie za chwilę.",
+        "other": "Nie udało się włączyć powiadomień push ({{detail}})."
+      }
     },
     "security": {
       "title": "Bezpieczeństwo",
@@ -1582,7 +1621,27 @@
       "recoveryConfirmPassword": "Potwierdź zmianę swoim hasłem",
       "recoveryConfirmTotp": "Potwierdź zmianę aktualnym kodem dwuskładnikowym",
       "recoveryConfirmOidc": "Najpierw potwierdź zmianę logowaniem jednokrotnym. Przycisk przeniesie Cię do dostawcy, aby zalogować się ponownie, a potem z powrotem tutaj, aby zapisać.",
-      "recoveryLoadFailed": "Nie udało się wczytać Twojego adresu e-mail do odzyskiwania. Odśwież stronę, aby go zmienić."
+      "recoveryLoadFailed": "Nie udało się wczytać Twojego adresu e-mail do odzyskiwania. Odśwież stronę, aby go zmienić.",
+      "password": {
+        "title": "Hasło",
+        "description": "Zmiana hasła wyloguje Cię ze wszystkich innych miejsc. Tokeny API i powiązani dostawcy logowania jednokrotnego nadal działają: usuń je, jeśli podejrzewasz, że ktoś inny zna Twoje hasło.",
+        "ssoOnly": "Logujesz się przez logowanie jednokrotne (SSO), więc nie ma hasła MailFlow do zmiany.",
+        "current": "Obecne hasło",
+        "new": "Nowe hasło",
+        "confirm": "Potwierdź nowe hasło",
+        "save": "Zmień hasło",
+        "saving": "Zmienianie…",
+        "changed": "Hasło zmienione. Pozostałe sesje zostały wylogowane.",
+        "tooShort": "Nowe hasło musi mieć co najmniej 8 znaków.",
+        "tooLong": "Nowe hasło jest za długie (maksymalnie 72 bajty).",
+        "mismatch": "Nowe hasła nie są takie same.",
+        "wrongCurrent": "Obecne hasło jest nieprawidłowe.",
+        "tooMany": "Zbyt wiele prób. Spróbuj ponownie za kilka minut.",
+        "failed": "Nie udało się zmienić hasła."
+      },
+      "eventAdminUserCreate": "Dodano użytkownika",
+      "eventPasswordChanged": "Zmieniono hasło",
+      "eventPasswordChangeFail": "Nieudana zmiana hasła"
     },
     "apiTokens": {
       "title": "Tokeny API",
@@ -1602,7 +1661,9 @@
       "scopeOrganizeDesc": "Oznaczanie jako przeczytane, oznaczanie gwiazdką, archiwizowanie, przenoszenie, odkładanie i ustawianie kategorii. Niczego nie można przenieść do Kosza ani do Spamu.",
       "scopeDraftLabel": "Szkice",
       "scopeDraftDesc": "Zapisywanie nowych szkiców, które sam przejrzysz i wyślesz.",
-      "readLocked": "Porządkowanie i Szkice potrzebują Odczytu, aby znajdować wiadomości, więc Odczyt pozostaje włączony.",
+      "scopeAttachmentsLabel": "Załączniki",
+      "scopeAttachmentsDesc": "Pobieranie plików załączonych do Twojej poczty, pojedynczo, do 50 MB każdy.",
+      "readLocked": "Porządkowanie, Szkice i Załączniki potrzebują Odczytu, aby znajdować wiadomości, więc Odczyt pozostaje włączony.",
       "readWarning": "Odczyt widzi każdą wiadomość w całości, w tym linki do resetowania hasła i kody logowania z innych usług. Dawaj token tylko narzędziom, którym ufasz.",
       "expiryLabel": "Wygasa po",
       "totpLabel": "Potwierdź kodem z aplikacji uwierzytelniającej",
@@ -1724,7 +1785,14 @@
       "usernameTaken": "Ta nazwa użytkownika jest już zajęta.",
       "invalidEmail": "Ten adres e-mail jest nieprawidłowy.",
       "saveFailed": "Nie udało się zapisać: {{message}}",
-      "passwordNotSet": "Pozostałe zmiany zostały zapisane, ale hasło nie zostało ustawione: {{message}}"
+      "passwordNotSet": "Pozostałe zmiany zostały zapisane, ale hasło nie zostało ustawione: {{message}}",
+      "addUserTitle": "Dodaj użytkownika",
+      "addUserDescription": "Utwórz konto z nazwą użytkownika i hasłem, bez zaproszenia. Hasło można zmienić w Ustawienia > Bezpieczeństwo.",
+      "addUserUsername": "Nazwa użytkownika",
+      "addUserPassword": "Hasło (co najmniej 8 znaków)",
+      "addUserButton": "Dodaj użytkownika",
+      "addUserSaving": "Dodawanie…",
+      "addUserDone": "Dodano {{username}}. Może się już zalogować."
     },
     "ai": {
       "title": "Asystent AI",
@@ -2131,6 +2199,10 @@
       "empty": "Brak wtyczek w tej wersji.",
       "error": "Nie udało się zaktualizować wtyczki. Spróbuj ponownie.",
       "configureIn": "Skonfiguruj opcje w {{location}}"
+    },
+    "adminOnly": {
+      "badge": "Admin",
+      "hint": "Widoczne tylko dla administratorów. Dotyczy wszystkich na tym serwerze."
     }
   },
   "blockList": {
@@ -2567,6 +2639,8 @@
     "secretKept": "Skonfigurowano •••••••• — pozostaw puste, aby zachować",
     "sender": "Wysyłaj nadawcę do punktu docelowego",
     "subject": "Wysyłaj temat do punktu docelowego",
+    "link": "Wyślij link otwierający MailFlow",
+    "linkDesc": "Stuknięcie powiadomienia otwiera wiadomość. Wysyła adres tego MailFlow i identyfikator wiadomości.",
     "testHelp": "Zapisz zmiany przed testem. Testy używają zapisanej konfiguracji i współdzielą limit 10 prób na minutę.",
     "test": "Wyślij powiadomienie testowe",
     "testSent": "Wysłano powiadomienie testowe.",
@@ -2574,5 +2648,9 @@
     "adminEnable": "Zezwól użytkownikom na webhooki powiadomień",
     "origins": "Dozwolone prywatne źródła (jedno w wierszu)",
     "originsHelp": "Wpisz dokładne źródła z protokołem, hostem i portem, bez ścieżki. Publiczne adresy wymagają HTTPS. Dozwolone prywatne cele mogą używać HTTP; adresy pętli zwrotnej, link-local i zarezerwowane pozostają zablokowane."
+  },
+  "downloads": {
+    "saved": "Zapisano w Pobranych",
+    "failed": "Pobieranie nie powiodło się"
   }
 }

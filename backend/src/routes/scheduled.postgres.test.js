@@ -43,6 +43,10 @@ import { consume } from '../services/rateLimiter.js';
 import { sendPushToUser } from '../services/pushNotifications.js';
 import { ScheduledSender, aad, openJson, sealJson } from '../services/scheduledSend.js';
 
+// Runs every migration against PostgreSQL. Well under a second here, but over the 5 s default on a
+// busy CI runner sharing one database service, and every new migration adds to it.
+const MIGRATIONS_TIMEOUT_MS = 30_000;
+
 const ADMIN_URL = process.env.MAILFLOW_TEST_DATABASE_URL;
 const MiB = 1024 * 1024;
 const HOUR = 3_600_000;
@@ -75,7 +79,7 @@ describe.skipIf(!ADMIN_URL)('scheduled messages API on PostgreSQL (#543)', () =>
     app.use('/api/mail', routes);
     await new Promise(resolve => { server = app.listen(0, resolve); });
     base = `http://127.0.0.1:${server.address().port}/api/mail/scheduled`;
-  });
+  }, MIGRATIONS_TIMEOUT_MS);
 
   afterAll(async () => {
     if (server) await new Promise(resolve => server.close(resolve));

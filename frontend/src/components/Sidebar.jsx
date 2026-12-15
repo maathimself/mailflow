@@ -26,10 +26,13 @@ import LogoMark from './LogoMark.jsx';
 import ProfileModal from './ProfileModal.jsx';
 import { useUiScale, descale } from '../hooks/useUiScale.js';
 import { SNOOZED_FOLDER } from '../utils/snoozeActions.js';
+import { ROLE_VIEWS, ROLE_VIEW_LABELS, isRoleView } from '../utils/roleViews.js';
+import { ArchiveIcon, MenuPopup } from './MessageActions.jsx';
 import { SCHEDULED_VIEW } from '../utils/scheduledCompose.js';
 import { SendLaterIcon } from './SendLater.jsx';
 import { describeAccountError, needsSignIn } from '../utils/accountErrors.js';
 import { holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
+import { holdRemoval } from '../utils/pendingDeletes.js';
 
 const ICONS = {
   snoozed: (
@@ -349,6 +352,8 @@ export default function Sidebar() {
     // server while the row is the only thing there is to restore.
     let msgs;
     let movedIds;
+    // The thread's own messages, held out of reloads with the row (#883).
+    let threadRows = [];
     if (payload.threadId) {
       const row = pool.find(m => m.id === payload.messageId);
       if (!row) return;
@@ -374,9 +379,8 @@ export default function Sidebar() {
       // A folder path is account-specific, and a thread can span accounts (and always includes
       // Sent copies), so scope the move to the dragged row's account exactly as the context-menu
       // move does — the server silently skips messages whose account lacks the destination.
-      movedIds = [...new Set(
-        keepDraftsApart(threadMsgs, row.id).filter(m => m?.account_id === row.account_id).map(m => m.id).filter(Boolean)
-      )];
+      threadRows = keepDraftsApart(threadMsgs, row.id).filter(m => m?.account_id === row.account_id);
+      movedIds = [...new Set(threadRows.map(m => m.id).filter(Boolean))];
       if (!movedIds.length) movedIds = [row.id];
       msgs = [row];
     } else {
@@ -391,6 +395,9 @@ export default function Sidebar() {
       movedIds = msgs.map(m => m.id);
     }
     if (!msgs.length) return;
+    // Until the move commits the server still has these in their folder, so a reload in the Undo
+    // window (a sync, another action's refresh) would show them again (#883, as #860 for the list).
+    const hold = holdRemoval([...msgs, ...threadRows, ...movedIds]);
     // Down for unread mail leaving INBOX, up for unread mail dropped into it (inboxBadge.js).
     const moveDelta = new Map(msgs.map(msg => [msg.id, inboxMoveDelta(msg, targetFolder)]));
     msgs.forEach(msg => {
@@ -403,6 +410,7 @@ export default function Sidebar() {
       try {
         const result = await api.bulkMove(movedIds, targetFolder);
         const movedSet = new Set(result.moved ?? []);
+        hold.settle(movedSet);
         const failedIds = movedIds.filter(id => !movedSet.has(id));
         // A thread's single row stands for every id in the move, so any failure puts that row
         // back. Ordinary rows still restore only the ones that actually failed.
@@ -418,6 +426,7 @@ export default function Sidebar() {
           s.recordRecentFolder({ accountId: msgs[0].account_id, path: targetFolder });
         }
       } catch {
+        hold.release();
         const s = useStore.getState();
         s.restoreMessages(msgs);
         msgs.forEach(m => s.adjustUnread(m.account_id, -moveDelta.get(m.id)));
@@ -431,6 +440,7 @@ export default function Sidebar() {
         // Already sent (a flush, as the page went into the back-forward cache): nothing to undo.
         if (!releaseUndoable(timer)) return;
         undone = true;
+        hold.release();
         const s = useStore.getState();
         s.restoreMessages(msgs);
         msgs.forEach(m => s.adjustUnread(m.account_id, -moveDelta.get(m.id)));
@@ -738,6 +748,14 @@ export default function Sidebar() {
 
   // ── Folder context menu items ──────────────────────────────────────────────
   const buildFolderMenuItems = (accountId, folderObj) => {
+    // A favorite whose folder no longer exists: removing it is the one thing left to do (#784).
+    if (folderObj.missing) {
+      return [{
+        label: t('sidebar.folderMenu.unfavorite', 'Remove from Favorites'),
+        icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="var(--amber)" stroke="var(--amber)" strokeWidth="1.75"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>,
+        action: () => removeFavoriteFolder({ accountId, path: folderObj.path }),
+      }];
+    }
     const accountForFolder = accounts.find(a => a.id === accountId);
     const isProtected = isProtectedFolder(folderObj, accountForFolder?.folder_mappings);
     const isHidden = (hiddenFolders[accountId] || []).includes(folderObj.path);
@@ -981,15 +999,13 @@ export default function Sidebar() {
       <nav data-mailbox-sidebar="" style={{ flex: 1, overflow: 'hidden auto', padding: '4px 8px' }}>
         {/* Unified Inbox — only shown with 2+ enabled accounts */}
         {accounts.filter(a => a.enabled).length >= 2 && (
-          <NavItem
-            mailboxRow
-            icon={ICONS.inbox}
-            label={t('sidebar.allInboxes')}
+          <UnifiedNavItem
+            view={isUnified && isRoleView(selectedFolder) && !showContacts ? selectedFolder : 'INBOX'}
             active={isUnified && selectedFolder !== SNOOZED_FOLDER && !isScheduledView && !showContacts}
             collapsed={sidebarCollapsed}
             badge={unreadCounts.total}
             badgeStale={!unreadCounts.complete}
-            onClick={() => setSelectedAccount(null, 'INBOX')}
+            onSelect={folder => setSelectedAccount(null, folder)}
           />
         )}
 
@@ -1039,6 +1055,11 @@ export default function Sidebar() {
                 if (!account) return null;
                 const accountFolders = folders[accountId] || [];
                 const folderObj = accountFolders.find(f => f.path === path);
+                // A favorite whose folder is gone (deleted, renamed elsewhere) still gets a menu, with
+                // Remove from Favorites alone: without one it could not be removed at all (#784).
+                // Only once the account's folders are loaded, or every favorite is "gone" at start.
+                const menuFolder = folderObj
+                  || (Array.isArray(folders[accountId]) ? { path, name: label || path, missing: true } : null);
                 const isActive = selectedAccountId === accountId && selectedFolder === path;
                 const favBadge = folderBadge(folderObj, account.folder_mappings, t);
                 const isRenamingThis = renamingFav?.accountId === accountId && renamingFav?.path === path;
@@ -1100,8 +1121,8 @@ export default function Sidebar() {
                         favLongPressTimer.current = null;
                         favTouchStart.current = null;
                         window.getSelection()?.removeAllRanges();
-                        if (folderObj) {
-                          setFolderCtxMenu({ x, y, accountId, folderObj });
+                        if (menuFolder) {
+                          setFolderCtxMenu({ x, y, accountId, folderObj: menuFolder });
                           setAccountCtxMenu(null);
                         }
                       }, 500);
@@ -1135,8 +1156,8 @@ export default function Sidebar() {
                       e.preventDefault();
                       e.stopPropagation();
                       // Desktop right-click only — touch is fully handled above
-                      if (e.pointerType !== 'touch' && folderObj) {
-                        setFolderCtxMenu({ x: e.clientX, y: e.clientY, accountId, folderObj });
+                      if (e.pointerType !== 'touch' && menuFolder) {
+                        setFolderCtxMenu({ x: e.clientX, y: e.clientY, accountId, folderObj: menuFolder });
                         setAccountCtxMenu(null);
                       }
                     }}
@@ -2167,7 +2188,107 @@ export default function Sidebar() {
 }
 
 // `alert` (the Scheduled entry's "2 need attention") adds a red dot and is said with the label.
-function NavItem({ icon, label, active, collapsed, badge, badgeStale = false, badgeTitle, alert = null, onClick, mailboxRow = false }) {
+const UNIFIED_VIEW_ICONS = {
+  INBOX: ICONS.inbox,
+  'role:sent': ICONS.sent,
+  'role:drafts': ICONS.drafts,
+  'role:archive': <ArchiveIcon />,
+};
+const UNIFIED_VIEW_LABELS = { INBOX: 'sidebar.allInboxes', ...ROLE_VIEW_LABELS };
+
+// The All Inboxes row (#856). Its menu, at the right end, switches the row between All Inboxes and
+// Sent, Drafts or Archive across the same accounts; the row then names and opens that view. Choosing
+// Inboxes, or leaving for any other folder, puts it back to All Inboxes. The unread badge is the
+// inboxes', so it shows only on All Inboxes.
+function UnifiedNavItem({ view, active, collapsed, badge, badgeStale, onSelect }) {
+  const { t } = useTranslation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const triggerRef = useRef(null);
+  const views = ['INBOX', ...ROLE_VIEWS];
+  const row = (
+    <NavItem
+      mailboxRow
+      icon={UNIFIED_VIEW_ICONS[view]}
+      label={t(UNIFIED_VIEW_LABELS[view])}
+      active={active}
+      collapsed={collapsed}
+      badge={view === 'INBOX' ? badge : 0}
+      badgeStale={view === 'INBOX' && badgeStale}
+      onClick={() => onSelect(view)}
+      reserveRight={collapsed ? 0 : 22}
+    />
+  );
+  if (collapsed) return row;
+  return (
+    <div style={{ position: 'relative' }}>
+      {row}
+      <button
+        ref={triggerRef}
+        type="button"
+        data-unified-view-menu=""
+        aria-label={t('sidebar.unifiedViews')}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        title={t('sidebar.unifiedViews')}
+        onClick={() => setMenuOpen(open => !open)}
+        style={{
+          position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)',
+          width: 22, height: 22, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          background: 'transparent', border: 'none', borderRadius: 5, cursor: 'pointer',
+          color: 'var(--text-tertiary)', padding: 0,
+        }}
+        onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-tertiary)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
+        onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-tertiary)'; }}
+      >
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9"/>
+        </svg>
+      </button>
+      {menuOpen && (
+        <MenuPopup
+          triggerRef={triggerRef}
+          onClose={() => setMenuOpen(false)}
+          zIndex={60}
+          style={{
+            top: 'calc(100% + 4px)', right: 0, minWidth: 170, padding: 4,
+            background: 'var(--bg-secondary)', border: '1px solid var(--border)',
+            borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+          }}
+        >
+          {choose => views.map(v => (
+            <button
+              key={v}
+              type="button"
+              role="menuitemradio"
+              aria-checked={v === view}
+              data-unified-view={v}
+              tabIndex={-1}
+              onClick={() => choose(() => onSelect(v))}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left',
+                padding: '8px 10px', background: 'transparent', border: 'none', borderRadius: 5,
+                cursor: 'pointer', font: 'inherit', fontSize: 13,
+                color: v === view ? 'var(--text-primary)' : 'var(--text-secondary)',
+                fontWeight: v === view ? 500 : 400,
+              }}
+              onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-hover)'; }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+              onFocus={e => { e.currentTarget.style.background = 'var(--bg-hover)'; }}
+              onBlur={e => { e.currentTarget.style.background = 'transparent'; }}
+            >
+              <span style={{ flexShrink: 0, display: 'flex' }}>{UNIFIED_VIEW_ICONS[v]}</span>
+              {t(UNIFIED_VIEW_LABELS[v])}
+            </button>
+          ))}
+        </MenuPopup>
+      )}
+    </div>
+  );
+}
+
+// reserveRight: room kept clear at the right end for a control laid over the row (UnifiedNavItem's
+// view menu), which sits beside it rather than inside it, a button not being allowed in a button.
+function NavItem({ icon, label, active, collapsed, badge, badgeStale = false, badgeTitle, alert = null, onClick, mailboxRow = false, reserveRight = 0 }) {
   const navBadge = unreadBadge({ count: badge, stale: badgeStale, max: 999 });
   // The name says what the badge and the dot show: "Scheduled, Waiting to be sent: 1, Need
   // attention: 3". Only an entry with its own badge title (Scheduled) names its count.
@@ -2185,7 +2306,7 @@ function NavItem({ icon, label, active, collapsed, badge, badgeStale = false, ba
       aria-label={name || collapsedTooltip(label, collapsed)}
       style={{
         display: 'flex', alignItems: 'center',
-        gap: 8, padding: collapsed ? '9px' : '8px 10px',
+        gap: 8, padding: collapsed ? '9px' : `8px ${10 + reserveRight}px 8px 10px`,
         borderRadius: 7, cursor: 'pointer',
         background: active ? 'var(--bg-hover)' : 'transparent',
         color: active ? 'var(--text-primary)' : 'var(--text-secondary)',

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
-import { parseMessage, capHeaderField, MAX_HEADER_FIELD } from './messageParser.js';
+import { parseMessage, capHeaderField, MAX_HEADER_FIELD, capSubject, MAX_SUBJECT_BYTES } from './messageParser.js';
 
 // #584: messages keeps sender names, addresses and the Message-ID in VARCHAR(500) columns. A sender
 // name mis-encoded until it decoded to 546 characters made PostgreSQL reject the row, so the message
@@ -46,6 +46,37 @@ describe('parseMessage caps every VARCHAR(500) field', () => {
   });
 });
 
+// #892: the subject is TEXT, but normalized_subject (derived from it) sits in a btree index, which
+// refuses an entry over about 2,700 bytes. A spam subject of several KB made the insert fail, so
+// the message never imported and every backfill pass retried it. Cut by UTF-8 bytes.
+const bytes = s => Buffer.byteLength(s, 'utf8');
+describe('capSubject (#892)', () => {
+  it('leaves ordinary subjects and non-strings alone', () => {
+    expect(capSubject('Quarterly numbers')).toBe('Quarterly numbers');
+    expect(capSubject('')).toBe('');
+    expect(capSubject(null)).toBeNull();
+    const atLimit = 'x'.repeat(MAX_SUBJECT_BYTES);
+    expect(capSubject(atLimit)).toBe(atLimit);
+  });
+
+  it('cuts a long subject to the byte limit, never inside a character', () => {
+    expect(bytes(capSubject('s'.repeat(9000)))).toBe(MAX_SUBJECT_BYTES);
+    for (const unit of ['é', '会議', '😀', 'a😀']) {
+      const cut = capSubject(unit.repeat(5000));
+      expect(bytes(cut), unit).toBeLessThanOrEqual(MAX_SUBJECT_BYTES);
+      expect(bytes(cut), unit).toBeGreaterThan(MAX_SUBJECT_BYTES - 4);
+      expect(cut.isWellFormed(), unit).toBe(true);
+      expect(unit.repeat(5000).startsWith(cut), unit).toBe(true);
+    }
+  });
+
+  it('parseMessage stores the capped subject', async () => {
+    const p = await parseMessage(msg({ subject: 'Win '.repeat(3000), from: [{ name: 'Spam', address: 'x@spam.example' }] }));
+    expect(bytes(p.subject)).toBeLessThanOrEqual(MAX_SUBJECT_BYTES);
+    expect(p.subject.startsWith('Win Win')).toBe(true);
+  });
+});
+
 // The columns are the point, so check against PostgreSQL itself when a database is supplied.
 describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('capped fields fit the real column types', () => {
   let database;
@@ -56,6 +87,18 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('capped fields fit the 
       from_email VARCHAR(500), sender_name VARCHAR(500), sender_email VARCHAR(500))`);
   });
   afterAll(async () => { await database?.end(); });
+
+  it('a capped subject fits a btree index on its lowercase form; the raw one does not (#892)', async () => {
+    await database.query('CREATE TEMP TABLE s (account_id uuid, subject text, normalized_subject text GENERATED ALWAYS AS (lower(subject)) STORED)');
+    await database.query('CREATE INDEX ON s (account_id, normalized_subject)');
+    // Random characters, so the index entry cannot be compressed under the limit.
+    let raw = '';
+    for (let i = 0; i < 3000; i++) raw += String.fromCodePoint(0x4e00 + ((i * 7919) % 20000));
+    const id = '00000000-0000-4000-8000-000000000892';
+    await database.query('INSERT INTO s (account_id, subject) VALUES ($1, $2)', [id, capSubject(raw)]);
+    await expect(database.query('INSERT INTO s (account_id, subject) VALUES ($1, $2)', [id, raw]))
+      .rejects.toThrow(/index row/);
+  });
 
   it('inserts what parseMessage returns, and the raw values are what failed before', async () => {
     const p = await parseMessage(msg({

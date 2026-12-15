@@ -17,6 +17,8 @@ import { stopCardavUser } from '../services/carddavSync.js';
 import { pluginRegistry } from '../plugins/registry.js';
 import { uuidParam } from '../utils/uuid.js';
 import { destroyUserSessions } from '../services/userSessions.js';
+import { passwordProblem } from '../services/accountRules.js';
+import { aiEnabledForNewUser } from '../services/aiNewUsers.js';
 import { listUserIdentities, removeIdentitiesForPasswordReset, unlinkUserIdentity } from '../services/userIdentities.js';
 
 const router = Router();
@@ -227,6 +229,41 @@ export async function setUserPassword(req, res) {
   res.json({ ok: true });
 }
 router.post('/users/:id/password', setUserPassword);
+
+// An admin adds a user with a username and password, for someone they set up themselves rather
+// than invite (#816). The same rules as registration; the new user is not an admin, and AI follows
+// the setting for new users. Refused while password sign-in is off, since the password could not
+// be used. Exported for admin.users.test.js.
+export async function createUser(req, res) {
+  const { username, error: nameProblem } = normalizeUsername(req.body?.username);
+  if (nameProblem) return res.status(400).json({ error: nameProblem });
+  const problem = passwordProblem(req.body?.password);
+  if (problem) return res.status(400).json({ error: problem });
+
+  const hash = await bcrypt.hash(req.body.password, 12);
+  let user;
+  try {
+    user = await withTransaction(async client => {
+      const { rows: [setting] } = await client.query(
+        "SELECT value FROM system_settings WHERE key = 'internal_auth_disabled' FOR SHARE");
+      if (setting?.value === 'true') return null;
+      const { rows: [created] } = await client.query(
+        'INSERT INTO users (username, password_hash, is_admin, ai_enabled) VALUES ($1, $2, false, $3) RETURNING id, username',
+        [username, hash, await aiEnabledForNewUser(client)]);
+      return created;
+    });
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ error: 'Username already taken' });
+    throw err;
+  }
+  if (!user) {
+    return res.status(409).json({ error: 'Password sign-in is turned off, so a password-only user could not sign in', code: 'password_sign_in_off' });
+  }
+  console.log(`[admin] ${req.session.username} added user ${user.username} (${user.id})`);
+  await logAdminChange(req, 'admin_user_create', { id: user.id, username: user.username });
+  res.status(201).json({ user: { id: user.id, username: user.username } });
+}
+router.post('/users', createUser);
 
 // A user's linked single sign-on identities, so an admin can see one the user didn't add (#714).
 export async function listIdentities(req, res) {

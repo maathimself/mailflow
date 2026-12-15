@@ -80,6 +80,16 @@ export const DEFAULT_AI_ACTIONS = [
   },
 ];
 
+// What an action reads (#646, #647): the built-in actions read only what the sender wrote, with the
+// quoted history cut; custom actions read the whole message, since their prompts may need the
+// thread. The seeded Translate is the exception among them (#872): a translation of the newest
+// message is what it is for, and older quotes in another language confused small models into
+// answering in the language of the quote.
+const NEWEST_ONLY_ACTIONS = new Set(['seed-translate-en']);
+export function aiActionReadsWholeMessage(action) {
+  return !action?.builtin && !NEWEST_ONLY_ACTIONS.has(action?.id);
+}
+
 // Field limits — kept in sync with the backend validation in auth.js PATCH /preferences.
 export const AI_ACTION_LIMITS = { max: 30, label: 60, prompt: 2000 };
 

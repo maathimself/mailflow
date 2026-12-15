@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('./db.js', () => ({ query: vi.fn() }));
 vi.mock('../utils/mailUtils.js', () => ({
@@ -47,6 +47,7 @@ const mockImap = {
   _guardMoveUid: vi.fn(),
   _unguardMoveUid: vi.fn(),
   syncFolderOnDemand: vi.fn(),
+  scheduleCountRefresh: vi.fn(),
 };
 
 beforeEach(() => {
@@ -774,6 +775,62 @@ describe('applyInboxRules — adjustFolderCounts on action', () => {
   });
 });
 
+describe('applyInboxRules — asks the server for the counts of the folders it changed (#818)', () => {
+  // clearAllMocks keeps queued answers; a rule that matched nothing leaves its second one behind.
+  afterEach(() => {
+    for (const m of [query, mockImap.bulkMoveMessages, resolveArchiveFolder, isAllMailFolder]) m.mockReset();
+  });
+  const run = async (actions, msgs = [mkMsg()]) => {
+    query
+      .mockResolvedValueOnce({ rows: [mkRule(actions)] })
+      .mockResolvedValueOnce({ rows: [] });
+    mockImap.bulkMoveMessages.mockResolvedValue({ failed: [], uidMap: new Map([[100, 200], [101, 201]]) });
+    return applyInboxRules(msgs, account, mockImap);
+  };
+
+  it('a move: the folder it left and the one it was filed in, once for the batch', async () => {
+    await run([{ type: 'move', value: 'INBOX/Receipts' }], [mkMsg(), mkMsg({ id: 'msg-2', uid: 101 })]);
+    expect(mockImap.scheduleCountRefresh).toHaveBeenCalledTimes(1);
+    expect(mockImap.scheduleCountRefresh).toHaveBeenCalledWith('acc-1', ['INBOX', 'INBOX/Receipts']);
+  });
+
+  it('an archive: the inbox and the archive folder', async () => {
+    resolveArchiveFolder.mockResolvedValue('Archive');
+    isAllMailFolder.mockResolvedValue(false);
+    await run([{ type: 'archive', value: '' }]);
+    expect(mockImap.scheduleCountRefresh).toHaveBeenCalledWith('acc-1', ['INBOX', 'Archive']);
+  });
+
+  it('mark_read: the folder whose unread count it changed', async () => {
+    await run([{ type: 'mark_read', value: '' }]);
+    expect(mockImap.scheduleCountRefresh).toHaveBeenCalledWith('acc-1', ['INBOX']);
+  });
+
+  it('nothing when no rule matched, or a rule changed no count', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [mkRule([{ type: 'move', value: 'INBOX/Receipts' }])] })
+      .mockResolvedValueOnce({ rows: [] });
+    await applyInboxRules([mkMsg({ fromEmail: 'someone-else@example.org', fromName: 'Else' })], account, mockImap);
+    await run([{ type: 'star', value: '' }]);
+    await run([{ type: 'set_category', value: 'promotions' }]);
+    expect(mockImap.scheduleCountRefresh).not.toHaveBeenCalled();
+  });
+
+  it('nothing for mark_read on mail already read, as in a run of the rules over the inbox', async () => {
+    await run([{ type: 'mark_read', value: '' }], [mkMsg({ isRead: true, is_read: true })]);
+    expect(mockImap.scheduleCountRefresh).not.toHaveBeenCalled();
+  });
+
+  it('a failed move asks for nothing', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [mkRule([{ type: 'move', value: 'INBOX/Receipts' }])] })
+      .mockResolvedValueOnce({ rows: [] });
+    mockImap.bulkMoveMessages.mockResolvedValue({ failed: [100], uidMap: new Map() });
+    await applyInboxRules([mkMsg()], account, mockImap);
+    expect(mockImap.scheduleCountRefresh).not.toHaveBeenCalled();
+  });
+});
+
 describe('applyInboxRules — from not_contains requires both name and email to not match', () => {
   it('does not fire when email contains the value even if name does not', async () => {
     // Buggy OR semantics: name "Alice" doesn't contain "example.com", so the rule
@@ -981,6 +1038,12 @@ describe('newMailAlerts', () => {
   it('still lists silenced inbox mail, without an alert', () => {
     expect(newMailAlerts({ remaining: [a], mutedIds: new Set(['a']) })).toEqual({ alertMessages: [], alertCount: 0, send: true });
   });
+  it('raises no alert for a muted account, but still lists the mail', () => {
+    expect(newMailAlerts({ remaining: [a, b], notificationsEnabled: false })).toEqual({ alertMessages: [], alertCount: 0, send: true });
+  });
+  it('still alerts a muted account for mail a notify rule filed', () => {
+    expect(newMailAlerts({ remaining: [a], notifyMessages: [filed], notificationsEnabled: false })).toEqual({ alertMessages: [filed], alertCount: 1, send: true });
+  });
 });
 
 describe('newMailPushPayload', () => {
@@ -1004,5 +1067,41 @@ describe('newMailPushPayload', () => {
     const payload = newMailPushPayload([{ subject: '' }], 1);
     expect(payload).toMatchObject({ title: 'New mail', body: '(no subject)', url: '/' });
     expect(payload).not.toHaveProperty('messageId');
+  });
+  // #865: the card comes down once these are read, archived, moved or deleted.
+  it('lists each message announced with the folder it arrived in, the newest last', () => {
+    const payload = newMailPushPayload([{ ...a, folder: 'INBOX' }, { ...b, folder: 'Receipts' }], 2);
+    expect(payload.messages).toEqual([{ id: a.id, folder: 'INBOX' }, { id: b.id, folder: 'Receipts' }]);
+  });
+
+  it('drops the oldest from the list rather than outgrow what a push may carry', () => {
+    const many = Array.from({ length: 200 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, folder: 'INBOX', fromName: 'Ann', subject: 'Hi',
+    }));
+    const payload = newMailPushPayload(many, many.length);
+    expect(JSON.stringify(payload).length).toBeLessThan(3000);
+    expect(payload.messages.length).toBeGreaterThan(20);
+    expect(payload.messages.at(-1).id).toBe(many.at(-1).id);
+    expect(payload.body).toBe('200 new messages');
+  });
+
+  it('stays under the push limit in bytes with a long sender and non-ASCII folder names', () => {
+    const many = Array.from({ length: 200 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, folder: '受信トレイ/請求書と領収書',
+      fromName: '山'.repeat(1500), subject: 'Hi',
+    }));
+    const payload = newMailPushPayload(many, many.length);
+    expect(Buffer.byteLength(JSON.stringify({ ...payload, unreadCount: 99999 }), 'utf8')).toBeLessThanOrEqual(3100);
+    expect(Array.from(payload.title)).toHaveLength(200);
+    expect(payload.title.endsWith('…')).toBe(true);
+    expect(payload.messages.length).toBeGreaterThan(0);
+    expect(payload.messages.at(-1).id).toBe(many.at(-1).id);
+  });
+
+  it('clips a very long subject without splitting a character', () => {
+    const payload = newMailPushPayload([{ ...a, subject: '😀'.repeat(1000) }], 1);
+    expect(Array.from(payload.body)).toHaveLength(300);
+    expect(payload.body).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    expect(newMailPushPayload([a], 1).title).toBe('Ann');
   });
 });

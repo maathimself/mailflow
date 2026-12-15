@@ -322,6 +322,8 @@
       "armed": "{{label}} — 再次点击仍然下载"
     },
     "downloadAll": "下载全部",
+    "attachmentsShowAll": "显示全部 {{count}} 个",
+    "attachmentsShowLess": "收起",
     "reply": "回复",
     "replyAll": "回复全部",
     "replyOptions": "回复选项",
@@ -390,6 +392,8 @@
       "button": "取消订阅",
       "done": "取消订阅成功。",
       "error": "取消订阅失败。",
+      "manual": "已打开退订页面，请在该页面确认。",
+      "manualMailto": "邮件应用已打开退订邮件，发送后即可完成退订。",
       "moveToTrash": "移至垃圾箱"
     },
     "aiClassify": {
@@ -612,10 +616,17 @@
     "signOut": "退出登录",
     "signingOut": "正在退出…",
     "pinPlaceholder": "输入 PIN 码",
-    "wrongPin": "PIN 码错误"
+    "wrongPin": "PIN 码错误",
+    "composeLostTitle": "无法恢复您的邮件",
+    "composeLostBody": "MailFlow 锁定时您正在撰写的邮件无法重新加载。草稿中有最后保存的副本。",
+    "unlockRetry": "无法连接到 MailFlow。请检查网络连接后重试。"
   },
   "sidebar": {
     "allInboxes": "所有收件箱",
+    "allSent": "所有已发送",
+    "allDrafts": "所有草稿",
+    "allArchive": "所有归档",
+    "unifiedViews": "显示所有账户的收件箱、已发送、草稿或归档",
     "compose": "撰写",
     "toggleSidebar": "切换侧边栏",
     "newFolder": "新建文件夹",
@@ -803,6 +814,7 @@
   },
   "contextMenu": {
     "find": "查找",
+    "findAllBy": "按条件查找所有邮件",
     "open": "打开",
     "openInNewWindow": "在新窗口中打开",
     "markRead": "标为已读",
@@ -860,7 +872,7 @@
       "error": "无法为邮件添加标签",
       "placeholder": "复制或标记所选邮件…"
     },
-    "placeholder": "搜索操作…",
+    "placeholder": "搜索操作和文件夹…",
     "noResults": "未找到任何操作",
     "hint": {
       "navigate": "导航",
@@ -873,7 +885,8 @@
       "settings": "打开设置",
       "themes": "打开主题",
       "switchTheme": "切换至「{{theme}}」主题",
-      "accountInbox": "{{name}} — 收件箱"
+      "accountInbox": "{{name}} — 收件箱",
+      "goToFolder": "前往 {{folder}}"
     }
   },
   "shortcuts": {
@@ -964,6 +977,14 @@
       "delete": {
         "label": "删除",
         "description": "删除邮件 / 所选项"
+      },
+      "markSpam": {
+        "label": "标记为垃圾邮件",
+        "description": "将邮件 / 所选项标记为垃圾邮件"
+      },
+      "moveToFolder": {
+        "label": "移动",
+        "description": "将邮件 / 所选项移动到文件夹"
       },
       "toggleStar": {
         "label": "加星标",
@@ -1246,6 +1267,9 @@
       "unifiedInboxSection": "统一收件箱",
       "unifiedInboxEnabled": "包含在统一收件箱中",
       "unifiedInboxEnabledDesc": "在“所有收件箱”、统一搜索和分类计数中显示此账户的邮件。",
+      "notificationsSection": "通知",
+      "notificationsEnabled": "新邮件通知",
+      "notificationsEnabledDesc": "为此账户的新邮件显示推送、桌面和应用内提醒。即使关闭此项，“通知我”规则仍会提醒。",
       "categorizationSection": "邮件分类",
       "categorizationEnabled": "启用收件箱分类",
       "categorizationEnabledDesc": "将收到的邮件按类别选项卡分类。默认禁用。",
@@ -1333,6 +1357,8 @@
     },
     "messageList": {
       "autoOpenReplyDrafts": "选择收件箱邮件时自动打开已保存的回复",
+      "autosaveDrafts": "自动保存草稿",
+      "autosaveDraftsDesc": "撰写时，在每次停顿和切换到其他内容时将邮件保存到草稿。关闭后，只有点击“保存草稿”或开始撰写另一封邮件时才会保存。浏览器会在关闭含有未保存文字的页面前询问，但在手机或 MailFlow 应用中，未保存的邮件可能会丢失。",
       "title": "邮件列表",
       "senderFavicons": "发件人网站图标",
       "senderFaviconsDesc": "为没有联系人照片的发件人显示网站图标。只会将发件人的域名发送到 Twenty Icons，绝不会发送完整的电子邮件地址。",
@@ -1359,6 +1385,8 @@
       "swipeReplyDesc": "打开回复编辑器",
       "swipeReplyAll": "回复全部",
       "swipeReplyAllDesc": "打开全部回复编辑器",
+      "swipeSnooze": "稍后提醒",
+      "swipeSnoozeDesc": "选择邮件重新出现的时间",
       "swipeDisabled": "禁用",
       "swipeDisabledDesc": "关闭此滑动方向",
       "syncFrequency": "邮件同步频率",
@@ -1408,6 +1436,9 @@
       "markReadDelayLabel": "延迟",
       "markReadDelaySeconds": "{{count}} 秒",
       "markReadDelaySeconds_other": "{{count}} 秒",
+      "undoSend": "撤回发送",
+      "undoSendDesc": "已发送邮件可撤回的时间。关闭则立即发送。",
+      "undoSendOff": "关闭",
       "hoverQuickActionsMode": "悬停快速操作",
       "hoverQuickActionsOff": "关闭",
       "hoverQuickActionsOffDesc": "隐藏快速操作，直到使用右键菜单或快捷键。",
@@ -1460,7 +1491,15 @@
       "notSupported": "此浏览器不支持推送通知。",
       "iosHint": "若要在 iOS 上接收推送通知，请先将 MailFlow 添加到主屏幕：点击「分享」按钮，再选择「添加到主屏幕」。",
       "notConfigured": "此服务器尚未配置推送通知。请在 .env 文件中添加 VAPID 密钥以启用。",
-      "loading": "处理中…"
+      "loading": "处理中…",
+      "failed": {
+        "permission": "未允许通知。请再次点击“启用”并选择“允许”，或在浏览器设置中允许此网站发送通知。",
+        "brave": "Brave 默认关闭推送通知。请打开 brave://settings/privacy，开启“使用 Google 服务推送消息”，重启 Brave，然后再次点击“启用”。",
+        "timeout": "浏览器的推送服务在 30 秒内没有响应。可能被 VPN、防火墙或隐私扩展拦截。",
+        "service": "浏览器的推送服务拒绝了订阅（{{detail}}）。可能被 VPN、防火墙或隐私扩展拦截，重启浏览器也可能有帮助。",
+        "server": "MailFlow 无法设置订阅（{{detail}}）。请稍后重试。",
+        "other": "无法启用推送通知（{{detail}}）。"
+      }
     },
     "security": {
       "title": "安全",
@@ -1563,7 +1602,27 @@
       "recoveryConfirmPassword": "请使用密码确认此更改",
       "recoveryConfirmTotp": "请使用当前的双因素验证码确认此更改",
       "recoveryConfirmOidc": "请先通过单点登录确认此更改。按钮会将你带到提供商重新登录，然后返回此处保存。",
-      "recoveryLoadFailed": "无法加载您的恢复邮箱。请重新加载页面后再修改。"
+      "recoveryLoadFailed": "无法加载您的恢复邮箱。请重新加载页面后再修改。",
+      "password": {
+        "title": "密码",
+        "description": "更改密码后，其他所有设备上的登录都会退出。API 令牌和已关联的单点登录提供方仍可使用：如果你认为他人知道你的密码，请将其移除。",
+        "ssoOnly": "你通过单点登录登录，因此没有可更改的 MailFlow 密码。",
+        "current": "当前密码",
+        "new": "新密码",
+        "confirm": "确认新密码",
+        "save": "更改密码",
+        "saving": "正在更改…",
+        "changed": "密码已更改，其他会话已退出。",
+        "tooShort": "新密码至少需要 8 个字符。",
+        "tooLong": "新密码过长（最多 72 字节）。",
+        "mismatch": "两次输入的新密码不一致。",
+        "wrongCurrent": "当前密码不正确。",
+        "tooMany": "尝试次数过多，请几分钟后再试。",
+        "failed": "无法更改密码。"
+      },
+      "eventAdminUserCreate": "已添加用户",
+      "eventPasswordChanged": "密码已更改",
+      "eventPasswordChangeFail": "密码更改失败"
     },
     "apiTokens": {
       "title": "API 令牌",
@@ -1583,7 +1642,9 @@
       "scopeOrganizeDesc": "标为已读、加星标、归档、移动、稍后提醒和设置类别。不能将任何邮件移到已删除或垃圾邮件。",
       "scopeDraftLabel": "草稿",
       "scopeDraftDesc": "保存新草稿，由您检查后自行发送。",
-      "readLocked": "整理和草稿需要读取权限来查找邮件，因此读取会保持开启。",
+      "scopeAttachmentsLabel": "附件",
+      "scopeAttachmentsDesc": "逐个下载邮件中的附件，每个不超过 50 MB。",
+      "readLocked": "整理、草稿和附件需要读取权限来查找邮件，因此读取会保持开启。",
       "readWarning": "“读取”可以看到每封邮件的全部内容，包括其他服务发来的密码重置链接和登录验证码。请只把令牌交给您信任的工具。",
       "expiryLabel": "有效期",
       "totpLabel": "使用身份验证器应用中的验证码确认",
@@ -1705,7 +1766,14 @@
       "usernameTaken": "该用户名已被占用。",
       "invalidEmail": "该邮箱地址无效。",
       "saveFailed": "无法保存：{{message}}",
-      "passwordNotSet": "其他更改已保存，但未设置密码：{{message}}"
+      "passwordNotSet": "其他更改已保存，但未设置密码：{{message}}",
+      "addUserTitle": "添加用户",
+      "addUserDescription": "无需邀请，直接用用户名和密码创建账户。密码可在 设置 > 安全 中更改。",
+      "addUserUsername": "用户名",
+      "addUserPassword": "密码（至少 8 个字符）",
+      "addUserButton": "添加用户",
+      "addUserSaving": "正在添加…",
+      "addUserDone": "已添加 {{username}}，现在即可登录。"
     },
     "ai": {
       "title": "AI 助手",
@@ -2108,6 +2176,10 @@
       "empty": "此版本中没有可用的插件。",
       "error": "无法更新插件，请重试。",
       "configureIn": "在「{{location}}」中配置选项"
+    },
+    "adminOnly": {
+      "badge": "管理员",
+      "hint": "仅管理员可见。此设置适用于该服务器上的所有人。"
     }
   },
   "blockList": {
@@ -2544,6 +2616,8 @@
     "secretKept": "已配置 •••••••• — 留空以保留",
     "sender": "将发件人发送到端点",
     "subject": "将主题发送到端点",
+    "link": "发送打开 MailFlow 的链接",
+    "linkDesc": "点按通知即可打开该邮件。会发送此 MailFlow 的地址和邮件 ID。",
     "testHelp": "请先保存更改再测试。测试使用已保存的配置，并共享每分钟 10 次尝试的限额。",
     "test": "发送测试通知",
     "testSent": "测试通知已发送。",
@@ -2551,5 +2625,9 @@
     "adminEnable": "允许用户使用通知 Webhook",
     "origins": "允许的私网来源（每行一个）",
     "originsHelp": "输入包含协议、主机和端口的完整来源，不包含路径。公网端点必须使用 HTTPS。允许的私网目标可使用 HTTP，但仍禁止环回、链路本地及保留地址。"
+  },
+  "downloads": {
+    "saved": "已保存到“下载”",
+    "failed": "下载失败"
   }
 }

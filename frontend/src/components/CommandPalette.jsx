@@ -5,6 +5,11 @@ import { useMobile } from '../hooks/useMobile.js';
 import { THEMES } from '../themes.js';
 import { api } from '../utils/api.js';
 import { labelPickerOptions, pickerNavigationDirection, executeLabelChoice } from '../utils/labelPicker.js';
+import { matchesPaletteQuery, paletteFolders } from '../utils/paletteFolders.js';
+
+// At most this many folders are listed for a query, after the actions it matches.
+const MAX_FOLDER_RESULTS = 50;
+const FOLDER_ICON = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>;
 
 const THEME_NAMES = Object.keys(THEMES);
 
@@ -67,7 +72,7 @@ export default function CommandPalette({ open, onClose, labelPickerMessage = nul
   const { t } = useTranslation();
   const isMobile = useMobile();
   const { openCompose, setSelectedAccount, setShowAdmin, setAdminTab, theme, setTheme,
-    accounts, folders, addNotification } = useStore();
+    accounts, folders, setFolders, addNotification } = useStore();
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const [listScrolled, setListScrolled] = useState(false);
@@ -87,9 +92,32 @@ export default function CommandPalette({ open, onClose, labelPickerMessage = nul
       }))
     : buildActions({ t, openCompose, setSelectedAccount, setShowAdmin, setAdminTab, theme, setTheme, accounts });
 
+  // Folders are listed once something is typed (#842). Each account's INBOX already has its own
+  // entry above.
+  const folderActions = !labelPickerMessage && query.trim()
+    ? paletteFolders(accounts, folders, t)
+      .filter(f => f.path.toUpperCase() !== 'INBOX' && matchesPaletteQuery(f.search, query))
+      .slice(0, MAX_FOLDER_RESULTS)
+      .map(f => ({
+        id: `folder:${f.accountId}:${f.path}`,
+        label: t('commandPalette.actions.goToFolder', { folder: f.name }),
+        detail: [f.where, f.account].filter(Boolean).join(' · '),
+        icon: FOLDER_ICON,
+        run: () => setSelectedAccount(f.accountId, f.path),
+      }))
+    : [];
+
   const filtered = query.trim()
-    ? actions.filter(a => a.label.toLowerCase().includes(query.toLowerCase()))
+    ? [...actions.filter(a => a.label.toLowerCase().includes(query.toLowerCase())), ...folderActions]
     : actions;
+
+  // The sidebar loads an account's folders only once it is expanded; the palette needs them all.
+  useEffect(() => {
+    if (!open || labelPickerMessage) return;
+    for (const account of accounts) {
+      if (!folders[account.id]) api.getFolders(account.id).then(f => setFolders(account.id, f)).catch(() => {});
+    }
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (open) {
@@ -221,9 +249,14 @@ export default function CommandPalette({ open, onClose, labelPickerMessage = nul
               <span style={{ color: action.active ? 'var(--accent)' : 'var(--text-tertiary)', display: 'flex', flexShrink: 0 }}>
                 {action.icon}
               </span>
-              <span style={{ fontSize: 13, color: action.active ? 'var(--accent)' : 'var(--text-primary)', flex: 1 }}>
+              <span style={{ fontSize: 13, color: action.active ? 'var(--accent)' : 'var(--text-primary)', flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
                 {action.label}
               </span>
+              {action.detail && (
+                <span style={{ fontSize: 12, color: 'var(--text-tertiary)', flexShrink: 1, minWidth: 0, maxWidth: '45%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={action.detail}>
+                  {action.detail}
+                </span>
+              )}
               {action.active && (
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2.5">
                   <polyline points="20 6 9 17 4 12"/>

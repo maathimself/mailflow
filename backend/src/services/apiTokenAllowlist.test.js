@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { API_TOKEN_ROUTES, matchApiTokenRoute } from './apiTokenAllowlist.js';
 
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
-const concrete = path => path.replaceAll(':uuid', ID);
+const concrete = path => path.replaceAll(':uuid', ID).replaceAll(':part', '2');
 
 describe('the API token allowlist matcher', () => {
   it('matches every entry, with its scope, and a query string after it', () => {
@@ -25,6 +25,7 @@ describe('the API token allowlist matcher', () => {
       'GET /api/mail/category-counts read',
       'GET /api/mail/messages read',
       'GET /api/mail/messages/:uuid read',
+      'GET /api/mail/messages/:uuid/attachments/:part attachments',
       'GET /api/mail/messages/:uuid/body read',
       'GET /api/mail/resolve-message read',
       'GET /api/mail/thread read',
@@ -97,7 +98,6 @@ describe('the API token allowlist matcher', () => {
   it('refuses extra segments and other routes under the same prefixes', () => {
     for (const [method, path] of [
       ['GET', `/api/mail/messages/${ID}/raw.eml`],
-      ['GET', `/api/mail/messages/${ID}/attachments/1`],
       ['GET', `/api/mail/messages/${ID}/attachments.zip`],
       ['GET', `/api/mail/messages/${ID}/headers`],
       ['GET', `/api/mail/messages/${ID}/image`],
@@ -137,6 +137,19 @@ describe('the API token allowlist matcher', () => {
       expect(matchApiTokenRoute('GET', `/api/accounts/${id}/folders`), id).toBe(null);
       expect(matchApiTokenRoute('POST', `/api/mail/messages/${id}/snooze`), id).toBe(null);
     }
+  });
+
+  // #822: one attached file by its IMAP part number, and nothing that could be taken for one.
+  it('takes only an IMAP part number where the entry says :part', () => {
+    for (const part of ['1', '2', '1.2', '2.1.3', '10.20.30']) {
+      expect(matchApiTokenRoute('GET', `/api/mail/messages/${ID}/attachments/${part}`)?.scope, part).toBe('attachments');
+    }
+    for (const part of ['', 'x', 'TEXT', '1.', '.1', '1..2', '1.2.', '-1', '1%2E2', '%31', '1/2', '1 2', '12345', '1.2.3.4.5.6.7.8.9.10.11.12.13.14.15.16.17']) {
+      expect(matchApiTokenRoute('GET', `/api/mail/messages/${ID}/attachments/${part}`), part).toBe(null);
+    }
+    expect(matchApiTokenRoute('GET', `/api/mail/messages/${ID}/attachments.zip`)).toBe(null);
+    expect(matchApiTokenRoute('GET', `/api/mail/messages/${ID}/attachments`)).toBe(null);
+    expect(matchApiTokenRoute('DELETE', `/api/mail/messages/${ID}/attachments/2`)).toBe(null);
   });
 
   it('refuses what is not a method and a path', () => {

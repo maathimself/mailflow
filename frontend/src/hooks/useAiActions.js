@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/index.js';
 import { api } from '../utils/api.js';
-import { BUILTIN_SUMMARIZE, buildAiActionContent, summarizePromptForLocale } from '../aiActions.js';
+import { BUILTIN_SUMMARIZE, aiActionReadsWholeMessage, buildAiActionContent, summarizePromptForLocale } from '../aiActions.js';
 import { getResults, saveResult, removeResult } from '../aiResults.js';
 import { aiMessageText } from '../utils/aiMessageText.js';
 import { aiRuns } from '../utils/aiRunRegistry.js';
@@ -62,10 +62,11 @@ export function useAiActions(messageId, body, subject) {
     // The model reads what the user reads: the visible text of the message, without CSS
     // or bare URLs (#646). The built-in action also gets trailing quoted history cut;
     // custom actions are sent whole — their prompts may need the thread and the links,
-    // and cutting is lossy on forwards and inline replies (#647 review). aiMessageText
+    // and cutting is lossy on forwards and inline replies (#647 review) — except the seeded
+    // Translate, which translates the newest message (#872, aiActionReadsWholeMessage). aiMessageText
     // subsumes the linear-time stripTags of 1903651: extraction is DOMParser-based,
     // linear on hostile input, and leaves no tag debris or CSS either.
-    const textContent = aiMessageText(body, { full: !action.builtin, subject });
+    const textContent = aiMessageText(body, { full: aiActionReadsWholeMessage(action), subject });
     if (!textContent) return;
 
     const actionLabel = label(key, action.label);

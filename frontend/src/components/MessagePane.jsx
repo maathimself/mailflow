@@ -2,17 +2,20 @@ import { Fragment, useEffect, useLayoutEffect, useState, useRef, useCallback, us
 import AccountMark from './AccountMark.jsx';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/index.js';
+import { useAccountFolders } from '../hooks/useAccountFolders.js';
 import { api } from '../utils/api.js';
 import { inboxShare, inboxMoveDelta } from '../utils/inboxBadge.js';
 import { formatMessageDateTime } from '../utils/formatDate.js';
 import { shortcutBus } from '../utils/shortcutBus.js';
+import { pickerKeyDown } from '../utils/pickerKeys.js';
 import { canHandlePaneShortcut } from '../utils/shortcutApplicability.js';
 import { useMobile } from '../hooks/useMobile.js';
 import { useListFirst } from '../hooks/useListFirst.js';
 import { closeOpenMessage } from '../utils/closeMessage.js';
 import { useSwipeBack } from '../hooks/useSwipeBack.js';
 import SwipePager from './SwipePager.jsx';
-import { clearDeleteGuard, clearPendingDelete, setCompletedDelete, setPendingDelete } from '../utils/pendingDeletes.js';
+import { clearDeleteGuard, clearPendingDelete, holdRemoval, setCompletedDelete, setPendingDelete } from '../utils/pendingDeletes.js';
+import { openUnsubscribeTarget, unsubscribeOutcome } from '../utils/unsubscribeOutcome.js';
 import { clearReadGuard } from '../utils/pendingReads.js';
 import { applyMarkRead, scheduleMarkRead, cancelScheduledMarkRead, cancelScheduledMarkReadFor } from '../utils/markRead.js';
 import { advanceSelectionAfterRemoval, adjacentRow, openAdjacentRow } from '../utils/listSelection.js';
@@ -20,7 +23,7 @@ import { selectListedMessage } from '../utils/conversation.js';
 import { bodyCache, prefetchBody as prefetchCachedBody } from '../utils/bodyCache.js';
 import { unsnooze, changeSnooze, refreshCounts } from '../utils/snoozeActions.js';
 import { isDarkTheme, canShowDark, showDark } from '../utils/darkScheme.js';
-import { markMessageUnread } from '../utils/messageHotkeys.js';
+import { markMessageUnread, topOpenMessageWindow } from '../utils/messageHotkeys.js';
 import { BUILTIN_SUMMARIZE } from '../aiActions.js';
 import { openReplyFromMessage, openForwardFromMessage, openForwardAsAttachmentFromMessage, rowOwnMessage } from '../utils/composeFromMessage.js';
 import { aiReplyAvailable } from '../utils/aiReply.js';
@@ -159,7 +162,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   // Antispam (v0.1) — toolbar visibility for the spam / ham buttons.
   // Mirrors the heuristic in ContextMenu.jsx so the toolbar matches the menu.
   const account = accounts.find(a => a.id === message?.account_id);
-  const accountFolders = useStore(s => s.folders[message?.account_id] || []);
+  const accountFolders = useAccountFolders(message?.account_id);
   // Dark email bodies (#228): the setting, and each message's own choice made with the toggle.
   const theme = useStore(s => s.theme);
   const darkEmailBodies = useStore(s => s.darkEmailBodies);
@@ -178,6 +181,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     // Marked spam, unread INBOX mail leaves the badge. "Not spam" moves it to the account's mapped
     // inbox, which need not be the INBOX the badge counts, so the server's count brings that.
     const badgeDelta = label === 'spam' ? inboxShare(message, message.is_read ? 0 : 1) : 0;
+    const hold = holdRemoval([message]);
     advanceSelectionAfterRemoval(message.id);
     removeMessage(message.id);
     closeWindowIfWindowed();
@@ -188,6 +192,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       // Already sent (a flush, as the page went into the back-forward cache): nothing to undo.
       if (!releaseUndoable(timer)) return;
       settled = true;
+      hold.release();
       useStore.getState().restoreMessages([message]);
       if (badgeDelta > 0) incrementUnread(message.account_id, badgeDelta);
     };
@@ -196,7 +201,9 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       try {
         const fn = label === 'spam' ? api.markSpam : api.markHam;
         await fn(message.id);
+        hold.settle();
       } catch (err) {
+        hold.release();
         useStore.getState().restoreMessages([message]);
         if (badgeDelta > 0) incrementUnread(message.account_id, badgeDelta);
         addNotification({
@@ -229,6 +236,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   const [movePickerFolders, setMovePickerFolders] = useState([]);
   const [movePickerLoading, setMovePickerLoading] = useState(false);
   const [moveSearch, setMoveSearch] = useState('');
+  const movePickerRef = useRef(null);
   // Bumped to close the toolbar's menus, which are remounted under a new key.
   const [menuEpoch, setMenuEpoch] = useState(0);
   const [contextMenu, setContextMenu] = useState(null);
@@ -644,6 +652,9 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     unsubscribe: () => {
       if (!windowMode && message?.list_unsubscribe && !message.unsubscribed_at && unsubscribeStatus !== 'loading' && unsubscribeStatus !== 'done') handleUnsubscribe();
     },
+    // The toolbar's Mark as spam, only where the toolbar shows it (#793).
+    markSpam: () => { if (message && hasSpamFolder && !inSpamFolder) performSingleSpamLabel('spam'); },
+    openMove: () => { if (message && !showMovePicker) handleOpenMovePicker(); },
     loadRemoteImages: async () => {
       if (windowMode || !message) return;
       const id = message.id;
@@ -662,6 +673,18 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     const onPrintMessage = () => { if (active()) paneActionsRef.current.print?.(); };
     const onUnsubscribe = () => { if (active()) paneActionsRef.current.unsubscribe?.(); };
     const onLoadRemoteImages = () => { if (active()) paneActionsRef.current.loadRemoteImages?.(); };
+    // A message window on top takes the key; the pane behind it does not report a second message.
+    const onMarkSpam = () => {
+      if (!active()) return;
+      if (windowMessageId == null && topOpenMessageWindow(useStore.getState())) return;
+      paneActionsRef.current.markSpam();
+    };
+    // #849: the toolbar's Move picker, opened (never closed) by the shortcut.
+    const onMoveToFolder = () => {
+      if (!active()) return;
+      if (windowMessageId == null && topOpenMessageWindow(useStore.getState())) return;
+      paneActionsRef.current.openMove();
+    };
     const onExplicitUnread = () => {
       if (!active()) return;
       cancelScheduledMarkRead(autoMarkReadTimerRef.current);
@@ -675,6 +698,8 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     shortcutBus.on('unsubscribe', onUnsubscribe);
     shortcutBus.on('loadRemoteImages', onLoadRemoteImages);
     shortcutBus.on('markUnread', onExplicitUnread);
+    shortcutBus.on('markSpamOpen', onMarkSpam);
+    shortcutBus.on('moveToFolderOpen', onMoveToFolder);
 
     return () => {
       shortcutBus.off('reply',         onReply);
@@ -684,6 +709,8 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       shortcutBus.off('unsubscribe', onUnsubscribe);
       shortcutBus.off('loadRemoteImages', onLoadRemoteImages);
       shortcutBus.off('markUnread', onExplicitUnread);
+      shortcutBus.off('markSpamOpen', onMarkSpam);
+      shortcutBus.off('moveToFolderOpen', onMoveToFolder);
     };
   }, [windowMessageId]);
 
@@ -851,6 +878,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     if (!message) return;
     setShowMovePicker(false);
     const moved = message;
+    const hold = holdRemoval([moved]);
     advanceSelectionAfterRemoval(moved.id);
     removeMessage(moved.id);
     closeWindowIfWindowed();
@@ -861,10 +889,12 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     const timer = holdUndoable(async () => {
       if (undone) return;
       try {
-        await api.bulkMove([moved.id], folder);
+        const result = await api.bulkMove([moved.id], folder);
+        hold.settle(result?.moved ?? [moved.id]);
         useStore.getState().recordRecentFolder({ accountId: moved.account_id, path: folder });
       } catch (err) {
         console.error('Move failed:', err);
+        hold.release();
         useStore.getState().restoreMessages([moved]);
         adjustUnread(moved.account_id, -moveDelta);
         addNotification({ title: t('message.moved.failTitle'), body: t('message.moved.failBody') });
@@ -877,6 +907,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
         // Already sent (a flush, as the page went into the back-forward cache): nothing to undo.
         if (!releaseUndoable(timer)) return;
         undone = true;
+        hold.release();
         useStore.getState().restoreMessages([moved]);
         adjustUnread(moved.account_id, -moveDelta);
       },
@@ -1006,6 +1037,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
 
   const handleArchive = () => {
     const archived = message;
+    const hold = holdRemoval([archived]);
     advanceSelectionAfterRemoval(archived.id);
     removeMessage(archived.id);
     closeWindowIfWindowed();
@@ -1016,11 +1048,13 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       if (undone) return;
       try {
         const result = await api.bulkArchive([archived.id]);
+        hold.settle(result.archived ?? [archived.id]);
         if (result.noArchiveFolder?.length) {
           addNotification({ title: t('message.archived.noFolderTitle'), body: t('message.archived.noFolderBody') });
         }
       } catch (err) {
         console.error('Archive failed:', err);
+        hold.release();
         addNotification({ title: t('message.archived.failTitle'), body: t('message.archived.failBody') });
       }
     }, UNDO_COMMIT_DELAY_MS);
@@ -1031,6 +1065,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
         // Already sent (a flush, as the page went into the back-forward cache): nothing to undo.
         if (!releaseUndoable(timer)) return;
         undone = true;
+        hold.release();
         // Back into the list it left, not into one opened since (#630).
         useStore.getState().restoreMessages([archived]);
         if (unreadDelta > 0) incrementUnread(archived.account_id, unreadDelta);
@@ -1210,11 +1245,15 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     setUnsubscribeStatus('loading');
     const msg = message;
     try {
-      const result = await api.unsubscribeMessage(msg.id);
-      const succeeded = result.type === 'one-click' || result.type === 'url' || result.type === 'mailto';
-      if (!succeeded) { setUnsubscribeStatus('error'); return; }
-      if (result.type === 'url' && result.url) window.open(result.url, '_blank', 'noopener,noreferrer');
-      else if (result.type === 'mailto' && result.mailto) window.open(result.mailto, '_blank', 'noopener,noreferrer');
+      const outcome = unsubscribeOutcome(await api.unsubscribeMessage(msg.id));
+      if (outcome.kind === 'error') { setUnsubscribeStatus('error'); return; }
+      // A URL or mailto is finished by the user, in the page or mail app that opens (#841).
+      if (outcome.kind === 'open') {
+        openUnsubscribeTarget(outcome.target);
+        setUnsubscribeStatus(null);
+        addNotification({ title: t(outcome.noticeKey) });
+        return;
+      }
       setUnsubscribeStatus('done');
       addNotification({
         title: t('message.unsubscribe.done'),
@@ -1454,7 +1493,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
           {/* Desktop dropdown */}
           {showMovePicker && !isMobile && (<>
             <div onClick={() => setShowMovePicker(false)} aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 199 }} />
-            <div style={{
+            <div ref={movePickerRef} onKeyDown={e => pickerKeyDown(e, movePickerRef.current, { onType: ch => setMoveSearch(q => q + ch) })} style={{
               position: 'absolute', top: 'calc(100% + 4px)', left: 0,
               background: 'var(--bg-elevated)', border: '1px solid var(--border)',
               borderRadius: 8, boxShadow: 'var(--shadow-popover)',
@@ -1502,6 +1541,8 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
                           return (
                             <button
                               key={isAction ? `action-${row.item.key}` : f.path}
+                              data-picker-row={isAction ? 'action' : 'folder'}
+                              tabIndex={-1}
                               onClick={isAction ? () => runMovePickerAction(row.item, closeMovePicker) : () => handleMoveToFolder(f.path)}
                               style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '8px 12px', background: 'none', border: 'none', color: 'var(--text-primary)', fontSize: 13, cursor: 'pointer', textAlign: 'left', transition: 'background 0.1s' }}
                               onMouseEnter={e => e.currentTarget.style.background = 'var(--bg-tertiary)'}

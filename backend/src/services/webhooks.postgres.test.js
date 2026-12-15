@@ -28,6 +28,10 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('webhook persistence an
     await database.query(migration);
     // Idempotence matters when startup rechecks migration files.
     await database.query(migration);
+    // The link back to MailFlow (#834), applied twice for the same reason.
+    const linkMigration = await readFile(new URL('../../migrations/0082_notification_webhook_link.sql', import.meta.url), 'utf8');
+    await database.query(linkMigration);
+    await database.query(linkMigration);
     query.mockImplementation((sql, params) => database.query(sql, params));
     await database.query(await readFile(new URL('../../migrations/0076_sessions_and_kv_store.sql', import.meta.url), 'utf8'));
   });
@@ -58,6 +62,16 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('webhook persistence an
     expect(JSON.stringify(await getWebhook(userId))).not.toMatch(/secret-topic|secret-token|enc:v1/);
     await saveWebhook(userId, { token: '' });
     expect((await stored()).token).toBeNull();
+  });
+  it('keeps the link setting (#834): off by default, saved, and kept when a save leaves it out', async () => {
+    expect((await stored()).include_link).toBe(false);
+    await saveWebhook(userId, { includeLink: true });
+    expect((await stored()).include_link).toBe(true);
+    await saveWebhook(userId, { includeSubject: true });
+    expect((await stored()).include_link).toBe(true);
+    expect((await getWebhook(userId)).includeLink).toBe(true);
+    await saveWebhook(userId, { includeLink: false });
+    expect((await stored()).include_link).toBe(false);
   });
   it('removes saved credentials and stops further delivery', async () => {
     await removeWebhook(userId);

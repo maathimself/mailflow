@@ -3,7 +3,8 @@
 import { test, describe, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import process from 'node:process';
-import { SNOOZE_DEFAULT_TIME, snoozeCustomUntil, snoozeDefaultDate, snoozeMinDate } from './snoozeTimes.js';
+import { SNOOZE_DEFAULT_TIME, snoozeCustomUntil, snoozeDefaultDate, snoozeMaxDate, snoozeMinDate, snoozeTooFar } from './snoozeTimes.js';
+import { localDateValue } from './scheduleTimes.js';
 
 const originalTz = process.env.TZ;
 afterEach(() => { process.env.TZ = originalTz; });
@@ -48,5 +49,21 @@ describe('custom snooze picker', () => {
     assert.equal(snoozeCustomUntil('', '09:00'), null);
     assert.equal(snoozeCustomUntil('2026-02-30', '09:00'), null);
     assert.equal(snoozeCustomUntil('2026-10-25', ''), null);
+  });
+});
+
+// #852: snoozing for months was refused at 30 days. The limit is now a year, as for Send later.
+describe('snooze limit', () => {
+  const now = new Date(2026, 11, 7, 10, 0);
+  test('the picker reaches a year ahead, one day inside the server limit', () => {
+    assert.equal(snoozeMaxDate(now), localDateValue(new Date(2027, 11, 7)));
+  });
+  test('any time on the last date the picker offers is within the limit', () => {
+    assert.equal(snoozeTooFar(snoozeCustomUntil(snoozeMaxDate(now), '23:59'), now), false);
+  });
+  test('eleven months is fine; past a year is too far', () => {
+    assert.equal(snoozeTooFar(new Date(2027, 10, 7, 9, 0), now), false);
+    assert.equal(snoozeTooFar(new Date(2027, 11, 9, 9, 0), now), true);
+    assert.equal(snoozeTooFar(null, now), false);
   });
 });

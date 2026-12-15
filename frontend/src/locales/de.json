@@ -322,6 +322,8 @@
       "armed": "{{label}} — erneut klicken, um trotzdem herunterzuladen"
     },
     "downloadAll": "Alle herunterladen",
+    "attachmentsShowAll": "Alle {{count}} anzeigen",
+    "attachmentsShowLess": "Weniger anzeigen",
     "reply": "Antworten",
     "replyAll": "Allen antworten",
     "replyOptions": "Antwortoptionen",
@@ -390,6 +392,8 @@
       "button": "Abmelden",
       "done": "Erfolgreich abgemeldet.",
       "error": "Abmeldung fehlgeschlagen.",
+      "manual": "Abmeldeseite geöffnet. Bitte dort die Abmeldung bestätigen.",
+      "manualMailto": "Ihr Mailprogramm hat eine Abmelde-E-Mail geöffnet. Senden Sie sie ab, um die Abmeldung abzuschließen.",
       "moveToTrash": "In den Papierkorb verschieben"
     },
     "aiClassify": {
@@ -612,10 +616,17 @@
     "signOut": "Abmelden",
     "signingOut": "Wird abgemeldet…",
     "pinPlaceholder": "PIN eingeben",
-    "wrongPin": "Falsche PIN"
+    "wrongPin": "Falsche PIN",
+    "composeLostTitle": "Ihre Nachricht konnte nicht wiederhergestellt werden",
+    "composeLostBody": "Die Nachricht, die Sie beim Sperren von MailFlow geschrieben haben, konnte nicht erneut geladen werden. Unter Entwürfe finden Sie die zuletzt gespeicherte Version.",
+    "unlockRetry": "MailFlow ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
   },
   "sidebar": {
     "allInboxes": "Alle Posteingänge",
+    "allSent": "Alle gesendeten",
+    "allDrafts": "Alle Entwürfe",
+    "allArchive": "Gesamtes Archiv",
+    "unifiedViews": "Posteingänge, Gesendet, Entwürfe oder Archiv aller Konten anzeigen",
     "compose": "Verfassen",
     "toggleSidebar": "Seitenleiste umschalten",
     "newFolder": "Neuer Ordner",
@@ -803,6 +814,7 @@
   },
   "contextMenu": {
     "find": "Suchen",
+    "findAllBy": "Alle E-Mails suchen nach",
     "open": "Öffnen",
     "openInNewWindow": "In neuem Fenster öffnen",
     "markRead": "Als gelesen markieren",
@@ -860,7 +872,7 @@
       "error": "Nachricht konnte nicht etikettiert werden",
       "placeholder": "Ausgewählte Nachricht kopieren oder mit Label versehen…"
     },
-    "placeholder": "Aktionen suchen…",
+    "placeholder": "Aktionen und Ordner suchen…",
     "noResults": "Keine Aktionen gefunden",
     "hint": {
       "navigate": "navigieren",
@@ -873,7 +885,8 @@
       "settings": "Einstellungen öffnen",
       "themes": "Designs öffnen",
       "switchTheme": "Zu {{theme}} wechseln",
-      "accountInbox": "{{name}} — Posteingang"
+      "accountInbox": "{{name}} — Posteingang",
+      "goToFolder": "{{folder}} öffnen"
     }
   },
   "shortcuts": {
@@ -964,6 +977,14 @@
       "delete": {
         "label": "Löschen",
         "description": "Nachricht / Auswahl löschen"
+      },
+      "markSpam": {
+        "label": "Als Spam markieren",
+        "description": "Nachricht / Auswahl als Spam markieren"
+      },
+      "moveToFolder": {
+        "label": "Verschieben",
+        "description": "Nachricht / Auswahl in einen Ordner verschieben"
       },
       "toggleStar": {
         "label": "Markieren",
@@ -1164,6 +1185,9 @@
       "unifiedInboxSection": "Gemeinsamer Posteingang",
       "unifiedInboxEnabled": "Im gemeinsamen Posteingang anzeigen",
       "unifiedInboxEnabledDesc": "Nachrichten dieses Kontos in „Alle Posteingänge“, der gemeinsamen Suche und den Kategoriezählern anzeigen.",
+      "notificationsSection": "Benachrichtigungen",
+      "notificationsEnabled": "Benachrichtigungen bei neuer E-Mail",
+      "notificationsEnabledDesc": "Push-, Desktop- und In-App-Hinweise für neue E-Mails in diesem Konto anzeigen. Eine „Benachrichtigen“-Regel meldet sich auch dann, wenn dies aus ist.",
       "categorizationSection": "E-Mail-Kategorisierung",
       "categorizationEnabled": "Posteingang-Kategorisierung aktivieren",
       "categorizationEnabledDesc": "Eingehende E-Mails in Kategorie-Tabs einteilen. Standardmäßig deaktiviert.",
@@ -1251,6 +1275,8 @@
     },
     "messageList": {
       "autoOpenReplyDrafts": "Gespeicherte Antworten beim Auswählen von Posteingangsnachrichten automatisch öffnen",
+      "autosaveDrafts": "Entwürfe automatisch speichern",
+      "autosaveDraftsDesc": "Beim Schreiben die Nachricht bei jeder Pause und beim Wechsel zu etwas anderem in den Entwürfen speichern. Ist dies aus, wird eine Nachricht nur mit „Entwurf speichern“ gespeichert oder wenn eine andere Nachricht begonnen wird. Ein Browser fragt nach, bevor er eine Seite mit ungespeichertem Text schließt, aber auf einem Telefon oder in der MailFlow-App kann eine ungespeicherte Nachricht verloren gehen.",
       "title": "Nachrichtenliste",
       "senderFavicons": "Absender-Favicons",
       "senderFaviconsDesc": "Website-Symbole für Absender ohne Kontaktfoto anzeigen. An Twenty Icons wird nur die Domain des Absenders gesendet, niemals die vollständige E-Mail-Adresse.",
@@ -1277,6 +1303,8 @@
       "swipeReplyDesc": "Antwort-Editor öffnen",
       "swipeReplyAll": "Allen antworten",
       "swipeReplyAllDesc": "Allen-antworten-Editor öffnen",
+      "swipeSnooze": "Zurückstellen",
+      "swipeSnoozeDesc": "Zeitpunkt wählen, zu dem die Nachricht zurückkommt",
       "swipeDisabled": "Deaktiviert",
       "swipeDisabledDesc": "Diese Wischrichtung deaktivieren",
       "syncFrequency": "E-Mail-Synchronisierungshäufigkeit",
@@ -1326,6 +1354,9 @@
       "markReadDelayLabel": "Verzögerung",
       "markReadDelaySeconds": "{{count}} Sekunde",
       "markReadDelaySeconds_other": "{{count}} Sekunden",
+      "undoSend": "Senden rückgängig",
+      "undoSendDesc": "Wie lange eine gesendete Nachricht zurückgenommen werden kann. Aus sendet sie sofort.",
+      "undoSendOff": "Aus",
       "hoverQuickActionsMode": "Schnellaktionen beim Hover",
       "hoverQuickActionsOff": "Aus",
       "hoverQuickActionsOffDesc": "Schnellaktionen ausblenden, bis das Kontextmenü oder Tastenkürzel verwendet werden.",
@@ -1378,7 +1409,15 @@
       "notSupported": "Push-Benachrichtigungen werden in diesem Browser nicht unterstützt.",
       "iosHint": "Um Push-Benachrichtigungen auf iOS zu erhalten, MailFlow zuerst zum Home-Bildschirm hinzufügen: Teilen-Schaltfläche antippen, dann „Zum Home-Bildschirm”.",
       "notConfigured": "Push-Benachrichtigungen sind auf diesem Server nicht konfiguriert. VAPID-Schlüssel zur .env-Datei hinzufügen, um sie zu aktivieren.",
-      "loading": "Bitte warten…"
+      "loading": "Bitte warten…",
+      "failed": {
+        "permission": "Benachrichtigungen wurden nicht erlaubt. Erneut auf Aktivieren klicken und Zulassen wählen, oder Benachrichtigungen für diese Seite in den Browsereinstellungen erlauben.",
+        "brave": "Brave schaltet Push-Benachrichtigungen standardmäßig aus. brave://settings/privacy öffnen, die Nutzung von Google-Diensten für Push-Nachrichten einschalten, Brave neu starten und erneut auf Aktivieren klicken.",
+        "timeout": "Der Push-Dienst des Browsers hat nicht innerhalb von 30 Sekunden geantwortet. Ein VPN, eine Firewall oder eine Datenschutz-Erweiterung blockiert ihn möglicherweise.",
+        "service": "Der Push-Dienst des Browsers hat das Abonnement abgelehnt ({{detail}}). Ein VPN, eine Firewall oder eine Datenschutz-Erweiterung blockiert ihn möglicherweise. Ein Neustart des Browsers kann helfen.",
+        "server": "MailFlow konnte das Abonnement nicht einrichten ({{detail}}). Bitte gleich noch einmal versuchen.",
+        "other": "Push-Benachrichtigungen konnten nicht aktiviert werden ({{detail}})."
+      }
     },
     "security": {
       "title": "Sicherheit",
@@ -1481,7 +1520,27 @@
       "recoveryConfirmPassword": "Bestätigen Sie die Änderung mit Ihrem Passwort",
       "recoveryConfirmTotp": "Bestätigen Sie die Änderung mit Ihrem aktuellen Zwei-Faktor-Code",
       "recoveryConfirmOidc": "Bestätigen Sie die Änderung zuerst per Single Sign-On. Die Schaltfläche führt Sie zum Anbieter, wo Sie sich erneut anmelden, und dann zum Speichern hierher zurück.",
-      "recoveryLoadFailed": "Ihre Wiederherstellungs-E-Mail konnte nicht geladen werden. Laden Sie die Seite neu, um sie zu ändern."
+      "recoveryLoadFailed": "Ihre Wiederherstellungs-E-Mail konnte nicht geladen werden. Laden Sie die Seite neu, um sie zu ändern.",
+      "password": {
+        "title": "Passwort",
+        "description": "Wenn Sie Ihr Passwort ändern, werden Sie überall sonst abgemeldet. API-Tokens und verknüpfte Single-Sign-On-Anbieter funktionieren weiter: Entfernen Sie sie, wenn Sie vermuten, dass jemand anderes Ihr Passwort kennt.",
+        "ssoOnly": "Sie melden sich per Single Sign-On an, daher gibt es kein MailFlow-Passwort zu ändern.",
+        "current": "Aktuelles Passwort",
+        "new": "Neues Passwort",
+        "confirm": "Neues Passwort bestätigen",
+        "save": "Passwort ändern",
+        "saving": "Wird geändert…",
+        "changed": "Passwort geändert. Ihre anderen Sitzungen wurden abgemeldet.",
+        "tooShort": "Das neue Passwort muss mindestens 8 Zeichen lang sein.",
+        "tooLong": "Das neue Passwort ist zu lang (höchstens 72 Byte).",
+        "mismatch": "Die neuen Passwörter stimmen nicht überein.",
+        "wrongCurrent": "Das aktuelle Passwort ist falsch.",
+        "tooMany": "Zu viele Versuche. Versuchen Sie es in ein paar Minuten erneut.",
+        "failed": "Das Passwort konnte nicht geändert werden."
+      },
+      "eventAdminUserCreate": "Benutzer hinzugefügt",
+      "eventPasswordChanged": "Passwort geändert",
+      "eventPasswordChangeFail": "Fehlgeschlagene Passwortänderung"
     },
     "apiTokens": {
       "title": "API-Tokens",
@@ -1501,7 +1560,9 @@
       "scopeOrganizeDesc": "Als gelesen markieren, mit Stern versehen, archivieren, verschieben, zurückstellen und Kategorien setzen. In den Papierkorb oder den Spam-Ordner lässt sich nichts verschieben.",
       "scopeDraftLabel": "Entwürfe",
       "scopeDraftDesc": "Neue Entwürfe speichern, die du selbst prüfst und sendest.",
-      "readLocked": "Organisieren und Entwürfe brauchen Lesen, um Nachrichten zu finden, daher bleibt Lesen an.",
+      "scopeAttachmentsLabel": "Anhänge",
+      "scopeAttachmentsDesc": "Die Dateien herunterladen, die deinen E-Mails angehängt sind, einzeln und bis zu 50 MB pro Datei.",
+      "readLocked": "Organisieren, Entwürfe und Anhänge brauchen Lesen, um Nachrichten zu finden, daher bleibt Lesen an.",
       "readWarning": "Lesen sieht jede Nachricht vollständig, auch Links zum Zurücksetzen von Passwörtern und Anmeldecodes anderer Dienste. Gib ein Token nur Tools, denen du vertraust.",
       "expiryLabel": "Läuft ab nach",
       "totpLabel": "Mit dem Code aus deiner Authenticator-App bestätigen",
@@ -1623,7 +1684,14 @@
       "usernameTaken": "Dieser Benutzername ist bereits vergeben.",
       "invalidEmail": "Diese E-Mail-Adresse ist ungültig.",
       "saveFailed": "Speichern fehlgeschlagen: {{message}}",
-      "passwordNotSet": "Die anderen Änderungen wurden gespeichert, aber das Passwort wurde nicht gesetzt: {{message}}"
+      "passwordNotSet": "Die anderen Änderungen wurden gespeichert, aber das Passwort wurde nicht gesetzt: {{message}}",
+      "addUserTitle": "Benutzer hinzufügen",
+      "addUserDescription": "Ein Konto mit Benutzername und Passwort anlegen, ohne Einladung. Das Passwort lässt sich unter Einstellungen > Sicherheit ändern.",
+      "addUserUsername": "Benutzername",
+      "addUserPassword": "Passwort (mindestens 8 Zeichen)",
+      "addUserButton": "Benutzer hinzufügen",
+      "addUserSaving": "Wird hinzugefügt…",
+      "addUserDone": "{{username}} hinzugefügt. Die Anmeldung ist jetzt möglich."
     },
     "ai": {
       "title": "KI-Assistent",
@@ -2108,6 +2176,10 @@
       "empty": "In dieser Version sind keine Plugins verfügbar.",
       "error": "Das Plugin konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut.",
       "configureIn": "Optionen in {{location}} konfigurieren"
+    },
+    "adminOnly": {
+      "badge": "Admin",
+      "hint": "Nur Admins sehen dies. Es gilt für alle auf diesem Server."
     }
   },
   "blockList": {
@@ -2544,6 +2616,8 @@
     "secretKept": "Konfiguriert •••••••• — zum Beibehalten leer lassen",
     "sender": "Absender an den Endpunkt senden",
     "subject": "Betreff an den Endpunkt senden",
+    "link": "Link zum Öffnen von MailFlow senden",
+    "linkDesc": "Ein Tippen auf die Benachrichtigung öffnet die Nachricht. Sendet die Adresse dieses MailFlow und die ID der Nachricht.",
     "testHelp": "Änderungen vor dem Test speichern. Tests verwenden die gespeicherte Konfiguration und zählen zum Limit von 10 Versuchen pro Minute.",
     "test": "Testbenachrichtigung senden",
     "testSent": "Testbenachrichtigung gesendet.",
@@ -2551,5 +2625,9 @@
     "adminEnable": "Benachrichtigungs-Webhooks für Benutzer erlauben",
     "origins": "Erlaubte private Ursprünge (einer pro Zeile)",
     "originsHelp": "Exakte Ursprünge mit Protokoll, Host und Port ohne Pfad eingeben. Öffentliche Endpunkte benötigen HTTPS. Erlaubte private Ziele dürfen HTTP verwenden; Loopback-, Link-Local- und reservierte Adressen bleiben gesperrt."
+  },
+  "downloads": {
+    "saved": "In Downloads gespeichert",
+    "failed": "Download fehlgeschlagen"
   }
 }
