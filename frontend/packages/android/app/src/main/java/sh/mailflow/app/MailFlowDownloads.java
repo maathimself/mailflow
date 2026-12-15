@@ -45,6 +45,9 @@ import org.json.JSONObject;
 // would need the storage permission for that, so the pieces go to a cache file and the system
 // "save as" screen asks where to put it.
 //
+// For printing (#890), begin carries print: true and the pieces always go to a cache file, which
+// print (in place of finish) hands to the system print dialog; see MailFlowPrint.
+//
 // All calls arrive on the main thread (the web message listener's thread).
 final class MailFlowDownloads {
     private static final String TAG = "MailFlowDownloads";
@@ -62,16 +65,18 @@ final class MailFlowDownloads {
         final String name;
         final String mime;
         final long expected;
+        final boolean forPrint;
         long written = 0;
         OutputStream out;
         Uri pending;
         File cacheFile;
 
-        Download(String id, String name, String mime, long expected) {
+        Download(String id, String name, String mime, long expected, boolean forPrint) {
             this.id = id;
             this.name = name;
             this.mime = mime;
             this.expected = expected;
+            this.forPrint = forPrint;
         }
     }
 
@@ -87,8 +92,11 @@ final class MailFlowDownloads {
         if (size < 0 || size > MAX_BYTES) return failure("The file is too large to save");
 
         String name = safeName(args.optString("name", ""));
-        String mime = mimeFor(name, args.optString("type", ""));
-        Download download = new Download(UUID.randomUUID().toString(), name, mime, size);
+        boolean forPrint = args.optBoolean("print", false);
+        // A print goes by the type the page found in the bytes, not by the name's extension.
+        String mime = forPrint ? printType(args.optString("type", "")) : mimeFor(name, args.optString("type", ""));
+        if (forPrint && !MailFlowPrint.isPrintable(mime)) return failure("Only PDF files and images can be printed");
+        Download download = new Download(UUID.randomUUID().toString(), name, mime, size, forPrint);
 
         while (open.size() >= MAX_OPEN) {
             Iterator<Download> oldest = open.values().iterator();
@@ -98,7 +106,7 @@ final class MailFlowDownloads {
         }
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (!forPrint && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                 values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
@@ -150,6 +158,10 @@ final class MailFlowDownloads {
     static JSObject finish(Context context, JSONObject args) {
         Download download = args == null ? null : open.remove(args.optString("id", ""));
         if (download == null) return failure("Unknown download");
+        if (download.forPrint) {
+            discard(context, download);
+            return failure("A print download is printed, not saved");
+        }
         try {
             download.out.close();
             download.out = null;
@@ -176,6 +188,30 @@ final class MailFlowDownloads {
             Log.w(TAG, "Could not finish a download", error);
             discard(context, download);
             return failure("Could not save the download");
+        }
+    }
+
+    // Like finish, for a download begun with print: the file goes to the print dialog, which
+    // deletes it once the job is done with it.
+    static JSObject print(Context context, JSONObject args) {
+        Download download = args == null ? null : open.remove(args.optString("id", ""));
+        if (download == null) return failure("Unknown download");
+        if (!download.forPrint) {
+            discard(context, download);
+            return failure("Not a print download");
+        }
+        try {
+            download.out.close();
+            download.out = null;
+            if (download.written != download.expected) throw new IOException("Fewer bytes than announced");
+            if (!MailFlowPrint.print(download.cacheFile, download.name, download.mime)) throw new IOException("No activity to print from");
+            JSObject result = new JSObject();
+            result.put("printing", true);
+            return result;
+        } catch (Exception error) {
+            Log.w(TAG, "Could not print", error);
+            discard(context, download);
+            return failure("Could not open the print dialog");
         }
     }
 
@@ -232,6 +268,11 @@ final class MailFlowDownloads {
                 if (done) notifySaved(app, target, download.name, download.mime);
             });
         }, "mailflow-download-copy").start();
+    }
+
+    static String printType(String given) {
+        String type = given == null ? "" : given.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+        return MIME_PATTERN.matcher(type).matches() ? type : "";
     }
 
     static String safeName(String raw) {

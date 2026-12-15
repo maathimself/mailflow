@@ -408,6 +408,8 @@
       "position": "{{current}} of {{total}}",
       "download": "Download",
       "print": "Print",
+      "printFailed": "Couldn't print",
+      "printLocked": "Password-protected PDFs can't be printed from the app. Download it and print it from another app.",
       "preparingPrint": "Preparing… {{done}}/{{total}}",
       "close": "Close",
       "zoomIn": "Zoom in",

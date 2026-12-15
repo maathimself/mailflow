@@ -410,6 +410,8 @@
       "position": "{{current}} z {{total}}",
       "download": "Pobierz",
       "print": "Drukuj",
+      "printFailed": "Nie udało się wydrukować",
+      "printLocked": "Plików PDF chronionych hasłem nie można wydrukować z aplikacji. Pobierz plik i wydrukuj go z innej aplikacji.",
       "preparingPrint": "Przygotowywanie… {{done}}/{{total}}",
       "close": "Zamknij",
       "zoomIn": "Powiększ",

@@ -408,6 +408,8 @@
       "position": "{{current}}/{{total}}",
       "download": "다운로드",
       "print": "인쇄",
+      "printFailed": "인쇄할 수 없습니다",
+      "printLocked": "암호로 보호된 PDF는 앱에서 인쇄할 수 없습니다. 다운로드한 뒤 다른 앱에서 인쇄하세요.",
       "preparingPrint": "준비 중… {{done}}/{{total}}",
       "close": "닫기",
       "zoomIn": "확대",

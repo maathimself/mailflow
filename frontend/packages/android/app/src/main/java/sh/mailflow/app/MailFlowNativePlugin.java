@@ -595,7 +595,8 @@ public class MailFlowNativePlugin extends Plugin {
             + "begin:function(a){return nativeCall('downloadBegin',a,null);},"
             + "chunk:function(a){return nativeCall('downloadChunk',a,null);},"
             + "finish:function(a){return nativeCall('downloadFinish',a,null);},"
-            + "cancel:function(a){return nativeCall('downloadCancel',a,null);}};}"
+            + "cancel:function(a){return nativeCall('downloadCancel',a,null);},"
+            + "print:function(a){return nativeCall('downloadPrint',a,null);}};}"
             + "window.mailflowNative.notifications=window.mailflowNative.notifications||{};"
             + "window.mailflowNative.notifications.showNewMail=function(notification){return nativeCall('showNewMail',notification||{},null).then(function(result){return result||call('showNewMail',notification||{});});};"
             + "window.mailflowNative.notifications.checkPermission=function(){return call('checkNotificationPermission',{},{}).then(function(result){return result&&result.permission||'default';});};"
@@ -1345,6 +1346,7 @@ public class MailFlowNativePlugin extends Plugin {
         if ("downloadChunk".equals(method)) return MailFlowDownloads.chunk(context, args);
         if ("downloadFinish".equals(method)) return MailFlowDownloads.finish(context, args);
         if ("downloadCancel".equals(method)) return MailFlowDownloads.cancel(context, args);
+        if ("downloadPrint".equals(method)) return MailFlowDownloads.print(context, args);
 
         if ("showNewMail".equals(method)) {
             JSONObject notification = args == null ? new JSONObject() : args;

@@ -13,7 +13,7 @@ globalThis.localStorage = {
   setItem: (k, v) => mem.set(k, String(v)),
   removeItem: k => mem.delete(k),
 };
-const { NATIVE_CHUNK_BYTES, filenameFromDisposition, saveBlob, saveUrl, savesNatively } = await import('./saveFile.js');
+const { NATIVE_CHUNK_BYTES, filenameFromDisposition, saveBlob, saveUrl, savesNatively, printsNatively, printBlobNatively } = await import('./saveFile.js');
 const { useStore } = await import('../store/index.js');
 // After the store, which would otherwise register page listeners on a document this test lacks.
 globalThis.window = globalThis.window || new EventTarget();
@@ -145,5 +145,47 @@ describe('in the Android app', () => {
     const doc = fakeDocument();
     saveUrl('/x', { doc });
     assert.equal(doc.clicks.length, 1);
+  });
+});
+
+// #890: the Android app's WebView ignores window.print(), so the preview hands the file to the app.
+describe('printBlobNatively', () => {
+  const withPrint = (app, answer = { printing: true }) => {
+    app.printed = [];
+    app.downloads.print = async ({ id }) => { app.printed.push(id); return answer; };
+    return app;
+  };
+
+  it('is offered only by an app that can print', () => {
+    assert.equal(printsNatively(), false);
+    window.mailflowNative = { downloads: fakeApp().downloads };
+    assert.equal(printsNatively(), false, 'an app with downloads but no print');
+    window.mailflowNative = { downloads: withPrint(fakeApp()).downloads };
+    assert.equal(printsNatively(), true);
+  });
+
+  it('sends the bytes marked for print, then prints instead of saving', async () => {
+    const app = withPrint(fakeApp());
+    window.mailflowNative = { downloads: app.downloads };
+    const bytes = Buffer.alloc(NATIVE_CHUNK_BYTES + 10, 7);
+    assert.equal(await printBlobNatively(new Blob([bytes], { type: 'application/pdf' }), 'report.pdf'), true);
+    assert.deepEqual(app.begun, [{ name: 'report.pdf', type: 'application/pdf', size: bytes.length, print: true }]);
+    assert.deepEqual(Buffer.concat(app.pieces), bytes);
+    assert.deepEqual(app.printed, ['d1']);
+    assert.equal(app.finished, 0, 'nothing is saved to Downloads');
+  });
+
+  it('says so when the app could not print, and cancels', async () => {
+    const app = withPrint(fakeApp(), { error: 'Could not open the print dialog' });
+    window.mailflowNative = { downloads: app.downloads };
+    assert.equal(await printBlobNatively(new Blob(['x'], { type: 'image/png' }), 'a.png'), false);
+    assert.equal(app.cancelled, 1);
+    await settle(); await settle();
+    assert.equal(lastNotice()?.type, 'error');
+    assert.match(lastNotice()?.body, /print dialog/);
+  });
+
+  it('does nothing without an app that prints', async () => {
+    assert.equal(await printBlobNatively(new Blob(['x']), 'a.pdf'), false);
   });
 });

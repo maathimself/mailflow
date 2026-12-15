@@ -621,6 +621,8 @@
       "position": "{{current}} z {{total}}",
       "download": "Stáhnout",
       "print": "Tisk",
+      "printFailed": "Tisk se nezdařil",
+      "printLocked": "PDF chráněné heslem nelze z aplikace vytisknout. Stáhněte ho a vytiskněte z jiné aplikace.",
       "preparingPrint": "Příprava… {{done}}/{{total}}",
       "close": "Zavřít",
       "zoomIn": "Přiblížit",

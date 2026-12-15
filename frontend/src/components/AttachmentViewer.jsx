@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   sniffPreview, nextZoom, fitScale, canvasPixelRatio, printDocumentHtml, passwordReason,
 } from '../utils/attachmentPreview.js';
-import { saveBlob } from '../utils/saveFile.js';
+import { saveBlob, printsNatively, printBlobNatively, notifyPrintLocked } from '../utils/saveFile.js';
 
 // Full-screen preview of a message's PDF and image attachments, with Download and Print, so a
 // boleto or a photo can be read without saving a copy to the computer first.
@@ -132,6 +132,15 @@ export default function AttachmentViewer({ messageId, attachments, startIndex = 
     };
     let urls = [];
     try {
+      // The Android app's WebView ignores window.print(): the file goes to the system print
+      // dialog instead, a PDF as it is (#890).
+      if (printsNatively() && file.bytes) {
+        // Android's print service cannot open a password-protected PDF (before Android 15), so it
+        // would fail inside the system dialog with nothing said here.
+        if (file.preview.kind === 'pdf' && unlock.password) { notifyPrintLocked(); return; }
+        await printBlobNatively(new Blob([file.bytes], { type: file.preview.type }), att.filename);
+        return;
+      }
       if (file.preview.kind === 'image') {
         await toPaper([file.url]);
         return;
@@ -148,7 +157,7 @@ export default function AttachmentViewer({ messageId, attachments, startIndex = 
       printBusy.current = false;
       setPrinting(null);
     }
-  }, [att, file, pdf]);
+  }, [att, file, pdf, unlock.password]);
 
   // Refs keep the capture-phase listener installed once for the viewer's lifetime.
   const actions = useRef({});

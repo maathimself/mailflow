@@ -408,6 +408,8 @@
       "position": "{{current}} / {{total}}",
       "download": "下载",
       "print": "打印",
+      "printFailed": "无法打印",
+      "printLocked": "受密码保护的 PDF 无法在应用中打印。请下载后用其他应用打印。",
       "preparingPrint": "正在准备… {{done}}/{{total}}",
       "close": "关闭",
       "zoomIn": "放大",

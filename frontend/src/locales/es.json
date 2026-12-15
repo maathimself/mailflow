@@ -408,6 +408,8 @@
       "position": "{{current}} de {{total}}",
       "download": "Descargar",
       "print": "Imprimir",
+      "printFailed": "No se pudo imprimir",
+      "printLocked": "Los PDF protegidos con contraseña no se pueden imprimir desde la app. Descárgalo e imprímelo desde otra app.",
       "preparingPrint": "Preparando… {{done}}/{{total}}",
       "close": "Cerrar",
       "zoomIn": "Acercar",

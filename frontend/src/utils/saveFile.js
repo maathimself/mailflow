@@ -10,6 +10,7 @@ async function notify(notification) {
   const [{ default: i18n }, { useStore }] = await Promise.all([import('../i18n.js'), import('../store/index.js')]);
   useStore.getState().addNotification({
     ...notification, title: i18n.t(notification.title),
+    ...(notification.bodyKey ? { body: i18n.t(notification.bodyKey) } : {}),
   });
 }
 
@@ -23,6 +24,12 @@ function nativeDownloads() {
 
 export function savesNatively() {
   return Boolean(nativeDownloads());
+}
+
+// The Android app can also print a PDF or an image handed over the same way (#890): its WebView
+// ignores window.print(). An app too old to offer it leaves the page's own print.
+export function printsNatively() {
+  return typeof nativeDownloads()?.print === 'function';
 }
 
 function clickLink(href, filename, doc) {
@@ -57,14 +64,20 @@ export function filenameFromDisposition(header) {
   return (plain[1] !== undefined ? plain[1].replace(/\\(.)/g, '$1') : plain[2]).trim() || null;
 }
 
-async function saveNatively(native, blob, filename) {
-  const started = await native.begin({ name: filename || 'download', type: blob.type || '', size: blob.size });
+// Sends the blob to the app in pieces, then finish saves it (or, with print, opens the print dialog).
+async function saveNatively(native, blob, filename, { print = false } = {}) {
+  const started = await native.begin({ name: filename || 'download', type: blob.type || '', size: blob.size, ...(print ? { print: true } : {}) });
   if (!started?.id) throw new Error('The app could not start the download.');
   try {
     for (let offset = 0; offset < blob.size; offset += NATIVE_CHUNK_BYTES) {
       const data = await toBase64(blob.slice(offset, offset + NATIVE_CHUNK_BYTES));
       const written = await native.chunk({ id: started.id, data });
       if (!written?.ok) throw new Error('The app could not write the download.');
+    }
+    if (print) {
+      const printing = await native.print({ id: started.id });
+      if (!printing?.printing) throw new Error(printing?.error || 'The app could not open the print dialog.');
+      return printing;
     }
     const done = await native.finish({ id: started.id });
     // `choosing`: Android 9 and older ask where to save, and the app reports the result itself.
@@ -125,6 +138,25 @@ export async function saveUrl(url, { fallbackName = 'download', doc = globalThis
     return true;
   } catch (err) {
     announceFailure(err);
+    return false;
+  }
+}
+
+// Prints a PDF or an image in the Android app's print dialog. Resolves to false when that failed
+// (already announced). Only for when printsNatively().
+// A password-protected PDF cannot be handed to Android's print service: say so instead.
+export function notifyPrintLocked() {
+  notify({ type: 'error', title: 'message.preview.printFailed', bodyKey: 'message.preview.printLocked' }).catch(() => {});
+}
+
+export async function printBlobNatively(blob, filename) {
+  const native = nativeDownloads();
+  if (!native || typeof native.print !== 'function') return false;
+  try {
+    await saveNatively(native, blob, filename, { print: true });
+    return true;
+  } catch (err) {
+    notify({ type: 'error', title: 'message.preview.printFailed', body: err?.message || '' }).catch(() => {});
     return false;
   }
 }
