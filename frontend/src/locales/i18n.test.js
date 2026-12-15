@@ -441,6 +441,11 @@ const SAME_VALUE_ALLOWED = {
   // same. Each pair below was checked: the ptBR value is a real translation.
   'admin.accounts.connected':                        [['es', 'ptBR']], // "Conectada"
   'admin.accounts.imapHost':                         [['es', 'ptBR']], // "Servidor IMAP"
+  // Server filters (ManageSieve): the same word in these languages.
+  'sieve.account': [['en', 'it'], ['de', 'pl']],
+  'sieve.host':    [['cs', 'de', 'en', 'it'], ['es', 'ptBR']],
+  'sieve.server':  [['cs', 'de', 'en', 'it'], ['es', 'ptBR']],
+  'sieve.port':    [['cs', 'de', 'en', 'fr', 'pl'], ['it', 'ptBR']],
   'admin.accounts.presetCustom':                     [['es', 'ptBR']], // "Personalizado"
   'admin.accounts.smtpHost':                         [['es', 'ptBR']], // "Servidor SMTP"
   'admin.ai.cancelling':                             [['es', 'ptBR']], // "Cancelando…"

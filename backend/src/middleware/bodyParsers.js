@@ -23,11 +23,15 @@ export function mountBodyParsers(app, sessionMiddleware) {
   // A pet-import body carries a base64 spritesheet (~33% larger than the 5 MB sheet cap
   // enforced after decode in gtdPet.importPet), so it needs more than the global 1 MB.
   app.use('/api/gtd/pet/import', signedIn, express.json({ limit: '8mb' }), reloadSession);
+  // A Sieve script can be 1 MB (manageSieve.js MAX_SCRIPT_BYTES), more than that once JSON-escaped;
+  // the route holds the script itself to 1 MB.
+  app.use('/api/sieve', signedIn, express.json({ limit: '3mb' }), reloadSession);
   app.use(express.json({ limit: '1mb' }));
   // Return a clean JSON error when the body parser rejects an oversized payload.
   app.use((err, req, res, next) => {
     if (err.type === 'entity.too.large') {
       if (req.apiToken) return res.status(413).json({ error: TOKEN_BODY_TOO_LARGE });
+      if (req.originalUrl.startsWith('/api/sieve')) return res.status(413).json({ error: 'Request too large. A Sieve script can be at most 1 MB.' });
       return res.status(413).json({ error: 'Request too large. Total attachment size must not exceed 25 MB.' });
     }
     next(err);

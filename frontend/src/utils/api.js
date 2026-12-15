@@ -555,6 +555,17 @@ export const api = {
   deleteRule:  (id)       => request('DELETE', `/rules/${id}`),
   reorderRules:(ids)      => request('PATCH',  '/rules/reorder', { ids }),
   runRules:    (accountId) => request('POST',  '/rules/run', accountId ? { accountId } : {}),
+  // Server filters (#374): the Sieve scripts on an account's mail server, over ManageSieve.
+  sieve: {
+    status:      (accountId)               => request('GET',    `/sieve/${accountId}`),
+    saveSettings:(accountId, host, port)   => request('PUT',    `/sieve/${accountId}/settings`, { host, port }),
+    getScript:   (accountId, name)         => request('GET',    `/sieve/${accountId}/script?name=${encodeURIComponent(name)}`),
+    saveScript:  (accountId, name, content, activate = false) => request('PUT', `/sieve/${accountId}/script`, { name, content, activate }),
+    check:       (accountId, content)      => request('POST',   `/sieve/${accountId}/check`, { content }),
+    setActive:   (accountId, name)         => request('POST',   `/sieve/${accountId}/active`, { name: name || null }),
+    rename:      (accountId, from, to)     => request('POST',   `/sieve/${accountId}/rename`, { from, to }),
+    remove:      (accountId, name)         => request('DELETE', `/sieve/${accountId}/script?name=${encodeURIComponent(name)}`),
+  },
 
   // Undo send: a send held on the server for the undo window (backend/src/services/sendHold.js)
   getSendStatus: (id) => request('GET',  `/mail/send/${encodeURIComponent(id)}`),

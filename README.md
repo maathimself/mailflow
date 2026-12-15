@@ -53,6 +53,7 @@ If you contribute code, please read the [Contributor License Agreement](CLA.md).
 - **Mark-as-read behavior** — choose immediate (on open), after a configurable delay in seconds, or manual (button only) per-user preference
 - **Inbox rules** — move, archive, trash, mark read, star, forward, categorize, label or notify, based on sender, recipient, subject, body, headers, attachments or read status
 - **Block list** — automatically move mail from blocked senders to trash before inbox rules run
+- **Server filters (Sieve)**: view, edit, check, activate, rename and delete the Sieve scripts on your mail server over ManageSieve, for IMAP servers that offer it (Dovecot, Stalwart and others); they run on the server even when MailFlow is closed. See [Server filters](#server-filters-sieve)
 - **Spam reporting and filtering** — mark messages as spam or not spam from the context menu, toolbar, or bulk actions; each report trains a per-user spam filter that can check new mail automatically (Settings → Antispam, turned on per account)
 - **Snooze** — snooze messages until a chosen time, up to a year ahead; they come back unread to the folder they came from
 - **AI assistant** — use an OpenAI-compatible API provider or a ChatGPT Codex subscription; summarize a message, write and improve drafts, reply with AI, and run your own saved AI actions; admins choose which users may use it
@@ -547,6 +548,25 @@ Then follow the steps for your account type:
 
 Any standard IMAP/SMTP server works. Use port 993 for IMAP (TLS) and
 587 (STARTTLS) or 465 (TLS) for SMTP.
+
+### Server filters (Sieve)
+
+Settings → Rules → Server Filters lists the Sieve scripts on an account's mail server
+and lets you edit, check, activate, rename and delete them. MailFlow talks ManageSieve
+(RFC 5804) to the account's IMAP host on port 4190 with the account's username and
+password; set a different host or port under **Connection** on that page if your
+provider uses one. The server checks every script before storing it, and a script it
+refuses is not saved. Only the active script runs, on the server, as mail arrives.
+
+Server filters are separate from MailFlow's inbox rules, which MailFlow runs itself.
+They need an IMAP account with a password (accounts signed in with Microsoft or Google
+don't support ManageSieve). The admin's Mail Server Connection Policy (Settings →
+Security) applies as it does for IMAP and SMTP: a port other than 4190 needs **Allow
+non-standard ports**, a private host needs **Allow private / local hosts**, and a
+self-signed certificate is accepted only when **Allow insecure TLS** is on and the
+account skips certificate checks. MailFlow sends the password only over an encrypted
+connection, unless **Allow insecure TLS** is on and the account's IMAP itself doesn't
+use a TLS port (993).
 
 ### Exchange with ActiveSync only (third-party bridge)
 

@@ -15,7 +15,7 @@ import { buildSessionOptions } from '../utils/sessionConfig.js';
 import { requireAuth } from './auth.js';
 import { mountBodyParsers } from './bodyParsers.js';
 
-const LARGE_BODY_PATHS = ['/api/mail/send', '/api/mail/draft', '/api/gtd/pet/import'];
+const LARGE_BODY_PATHS = ['/api/mail/send', '/api/mail/draft', '/api/gtd/pet/import', '/api/sieve/11111111-2222-4333-8444-555555555555/check'];
 const TWO_MB = 2 * 1024 * 1024;
 // Over the global 1 MB limit, so only the larger limits can accept it.
 const OVER_1MB = JSON.stringify({ text: 'x'.repeat(TWO_MB) });
@@ -200,6 +200,12 @@ describe('JSON body limits and sign-in', () => {
     const res = await post('/api/rules', OVER_1MB, { cookie });
     expect(res.status).toBe(413);
     expect(await res.json()).toEqual({ error: 'Request too large. Total attachment size must not exceed 25 MB.' });
+  });
+
+  it('holds Sieve requests to 3 MB, with a message about scripts rather than attachments', async () => {
+    const res = await post('/api/sieve/11111111-2222-4333-8444-555555555555/check', JSON.stringify({ text: 'x'.repeat(3 * 1024 * 1024 + 1) }), { cookie });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: 'Request too large. A Sieve script can be at most 1 MB.' });
   });
 
   it('still parses a signed-out body on a route that does not require sign-in', async () => {
