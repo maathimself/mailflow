@@ -118,7 +118,11 @@ with GTD off behave exactly as before.
 
 ## Installation
 
-There are three ways to run MailFlow. The pre-built image method is recommended for most users.
+There are three ways to run MailFlow on your own server. The pre-built image method is recommended for most users.
+
+Don't want to run a server? MailFlow is also available as managed hosting on [PikaPods](https://www.pikapods.com/apps/mailflow), which runs and updates it for you.
+
+[![Run on PikaPods](https://www.pikapods.com/static/run-button.svg)](https://www.pikapods.com/apps/mailflow)
 
 ---
 
