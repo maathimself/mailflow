@@ -6,7 +6,7 @@ import { sanitizeSignature, sanitizeComposeBody, composeHtmlToText } from './ema
 import { embedInlineDataImages } from '../utils/inlineImages.js';
 import { redactEmail } from '../utils/redact.js';
 import { resolveSentFolder } from '../utils/mailUtils.js';
-import { MAILER_ID } from './mailerIdentity.js';
+import { mailerHeader } from './mailerIdentity.js';
 import { generateVCard } from '../utils/vcard.js';
 import { createAccountSmtpTransport } from './smtpTransport.js';
 import { imapManager } from '../index.js';
@@ -402,7 +402,8 @@ export function buildMailOptions(input, identity, forwarded = { attachments: [],
     ? `<${randomBytes(16).toString('hex')}@${domain}>`
     : checkedMessageId(options.messageId);
   const mailOptions = {
-    xMailer: MAILER_ID,
+    // No X-Mailer unless the admin sets one (#877, see mailerIdentity.js).
+    xMailer: mailerHeader(),
     messageId,
     // Set explicitly: left out, nodemailer dates each render on its own, and the Sent copy,
     // rendered before the SMTP round trip, was dated earlier than the copy recipients got.

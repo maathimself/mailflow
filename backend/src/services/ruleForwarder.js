@@ -4,7 +4,7 @@ import { query } from './db.js';
 import { deriveKey } from './encryption.js';
 import { sanitizeEmail, withoutDarkScheme } from './emailSanitizer.js';
 import { createAccountSmtpTransport } from './smtpTransport.js';
-import { MAILER_ID } from './mailerIdentity.js';
+import { mailerHeader } from './mailerIdentity.js';
 
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const LOOP_HEADER = 'X-MailFlow-Loop';
@@ -162,10 +162,8 @@ export function buildForwardMessage({
   return {
     from: `${account.sender_name || account.name} <${account.email_address}>`,
     to: recipient,
-    // Same software declaration as composed mail (#492): a rule forward leaves through the
-    // same strict outbound filters, and it is the mail most shaped like the relaying a
-    // botnet heuristic looks for.
-    xMailer: MAILER_ID,
+    // Same as composed mail: no X-Mailer unless SMTP_X_MAILER asks for one (#877).
+    xMailer: mailerHeader(),
     // The newest nine received tokens and this mailbox's: the header stays short, and tokens a
     // sender adds are pushed out instead of stopping the forward. A loop through up to ten
     // mailboxes is still caught; one through more is not.
