@@ -1950,6 +1950,7 @@
       "slug": "Slug (identificador na URL)",
       "slugPh": "ex.: acme",
       "slugRedirectUri": "URI de redirecionamento: {{uri}}",
+      "appUrlMismatch": "Esta página está aberta em {{here}}, mas o login envia aos provedores endereços de retorno sob APP_URL ({{appUrl}}). As URIs de redirecionamento abaixo usam APP_URL. Registre-as no provedor ou defina APP_URL como o endereço usado.",
       "issuerUrl": "URL do emissor (issuer)",
       "issuerUrlPh": "https://accounts.google.com",
       "clientId": "Client ID",

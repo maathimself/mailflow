@@ -1941,6 +1941,7 @@
       "slug": "Identificador (URL)",
       "slugPh": "ej. acme",
       "slugRedirectUri": "URI de redirección: {{uri}}",
+      "appUrlMismatch": "Esta página está abierta en {{here}}, pero el inicio de sesión envía a los proveedores direcciones de retorno bajo APP_URL ({{appUrl}}). Las URI de redirección de abajo usan APP_URL. Regístralas en tu proveedor o cambia APP_URL a la dirección que se usa.",
       "issuerUrl": "URL del emisor",
       "issuerUrlPh": "https://accounts.google.com",
       "clientId": "ID de cliente",

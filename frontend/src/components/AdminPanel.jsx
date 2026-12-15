@@ -60,6 +60,12 @@ import ConfirmOverlay from './ConfirmOverlay.jsx';
 import SieveFiltersTab from './SieveFiltersTab.jsx';
 
 // ─── Shared field component ───────────────────────────────────────────────────
+// The origin of an address an admin configured, or the text itself when it does not parse, so a
+// malformed APP_URL still shows as different from where the panel is open.
+function originOf(url) {
+  try { return new URL(url).origin; } catch { return url; }
+}
+
 function Field({ label, required, children }) {
   return (
     <div style={{ marginBottom: 14 }}>
@@ -3246,13 +3252,17 @@ function SSOTab() {
   const [internalAuthSaving, setInternalAuthSaving] = useState(false);
   const [internalAuthError, setInternalAuthError] = useState('');
   const [loadError, setLoadError] = useState('');
+  // APP_URL as the backend sees it: every callback it sends to a provider starts with it (#893).
+  const [redirectBase, setRedirectBase] = useState(null);
+  const callbackBase = redirectBase || window.location.origin;
+  const callbackUri = (slug) => `${callbackBase}/auth/oidc/${slug}/callback`;
 
   useEffect(() => {
     // A failed load must never render as an empty list. Reporting only to console.error
     // made a broken fetch indistinguishable from "no providers configured", which can
     // hide a live SSO provider from the admin who believes it is gone.
     const fetchProviders = api.admin.oidc.getProviders()
-      .then(d => setProviders(d.providers))
+      .then(d => { setProviders(d.providers); setRedirectBase(d.redirectBase || null); })
       .catch(err => setLoadError(err.message));
     const fetchSettings = api.admin.getSettings()
       .then(d => setInternalAuthDisabled(d.settings.internal_auth_disabled === 'true'))
@@ -3361,7 +3371,7 @@ function SSOTab() {
   };
 
   const copyRedirectUri = async (slug, id) => {
-    const uri = `${window.location.origin}/auth/oidc/${slug}/callback`;
+    const uri = callbackUri(slug);
     const { ok } = await copyToClipboard(uri);
     setCopiedId(ok ? id : null);
     setUriCopyFailedId(ok ? null : id);
@@ -3437,6 +3447,14 @@ function SSOTab() {
         }}>{t('common.error', { message: loadError })}</div>
       )}
 
+      {!loadError && redirectBase && originOf(redirectBase) !== window.location.origin && (
+        <div data-testid="sso-app-url-mismatch" style={{
+          padding: '10px 14px', marginBottom: 16, borderRadius: 8,
+          background: 'var(--bg-tertiary)', border: '1px solid var(--border)',
+          color: 'var(--text-secondary)', fontSize: 12, lineHeight: 1.5,
+        }}>{t('admin.sso.appUrlMismatch', { appUrl: redirectBase, here: window.location.origin })}</div>
+      )}
+
       {!loadError && providers.length === 0 && !editing && (
         <div style={{
           padding: '24px', borderRadius: 8, border: '1px dashed var(--border)',
@@ -3470,7 +3488,7 @@ function SSOTab() {
                 <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span style={{ fontSize: 11, color: 'var(--text-tertiary)', flexShrink: 0 }}>{t('admin.integrations.microsoft.redirectUri')}:</span>
                   <span style={{ fontSize: 11, fontFamily: 'monospace', color: 'var(--text-secondary)', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {`${window.location.origin}/auth/oidc/${p.slug}/callback`}
+                    {callbackUri(p.slug)}
                   </span>
                   <button
                     onClick={() => copyRedirectUri(p.slug, p.id)}
@@ -3592,7 +3610,7 @@ function SSOTab() {
               style={inputStyle}
             />
             <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 4 }}>
-              {t('admin.sso.slugRedirectUri', { uri: `${window.location.origin}/auth/oidc/${form.slug || '<slug>'}/callback` })}
+              {t('admin.sso.slugRedirectUri', { uri: callbackUri(form.slug || '<slug>') })}
             </div>
           </Field>
 

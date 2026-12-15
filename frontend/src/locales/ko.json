@@ -1945,6 +1945,7 @@
       "slugPh": "예: acme",
       "templatePickerDesc": "빠르게 시작하려면 사전 구성된 템플릿을 선택하고, 수동으로 구성하려면 사용자 정의를 선택하세요.",
       "slugRedirectUri": "리디렉션 URI: {{uri}}",
+      "appUrlMismatch": "이 페이지는 {{here}}에서 열려 있지만, 로그인은 제공자에게 APP_URL({{appUrl}}) 아래의 콜백 주소를 보냅니다. 아래 리디렉션 URI는 APP_URL을 사용합니다. 제공자에 이 URI를 등록하거나 APP_URL을 실제로 사용하는 주소로 설정하세요.",
       "namePh": "예를 들어 Acme Corp SSO",
       "editTitle": "편집: {{name}}",
       "newTitle": "새로운 SSO 공급자",

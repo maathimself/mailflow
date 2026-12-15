@@ -1941,6 +1941,7 @@
       "slug": "Slug (идентификатор в URL)",
       "slugPh": "например, acme",
       "slugRedirectUri": "URI перенаправления: {{uri}}",
+      "appUrlMismatch": "Эта страница открыта по адресу {{here}}, но вход отправляет провайдерам адреса возврата на основе APP_URL ({{appUrl}}). URI перенаправления ниже используют APP_URL. Зарегистрируйте их у провайдера или укажите в APP_URL адрес, которым пользуются.",
       "issuerUrl": "URL издателя",
       "issuerUrlPh": "https://accounts.google.com",
       "clientId": "Идентификатор клиента",

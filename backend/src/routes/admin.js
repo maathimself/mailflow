@@ -814,7 +814,9 @@ router.get('/oidc', async (req, res) => {
             idp_enforces_mfa, created_at, updated_at
      FROM oidc_providers ORDER BY name ASC`
   );
-  res.json({ providers: result.rows });
+  // The callback the backend sends to providers is built from APP_URL (routes/oidc.js), so the
+  // panel shows that one rather than the address it happens to be open at (#893).
+  res.json({ providers: result.rows, redirectBase: process.env.APP_URL || null });
 });
 
 router.post('/oidc', async (req, res) => {

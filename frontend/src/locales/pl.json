@@ -1969,6 +1969,7 @@
       "slug": "Slug (identyfikator URL)",
       "slugPh": "np. acme",
       "slugRedirectUri": "URI przekierowania: {{uri}}",
+      "appUrlMismatch": "Ta strona jest otwarta pod {{here}}, ale logowanie wysyła dostawcom adresy zwrotne pod APP_URL ({{appUrl}}). Poniższe URI przekierowania używają APP_URL. Zarejestruj je u dostawcy albo ustaw APP_URL na adres, którego się używa.",
       "issuerUrl": "URL wystawcy",
       "issuerUrlPh": "https://konta.google.com",
       "clientId": "Identyfikator klienta",

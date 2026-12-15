@@ -1867,6 +1867,7 @@
       "slug": "Slug (URL-Bezeichner)",
       "slugPh": "z. B. unternehmen",
       "slugRedirectUri": "Weiterleitungs-URI: {{uri}}",
+      "appUrlMismatch": "Diese Seite ist unter {{here}} geöffnet, die Anmeldung schickt Anbietern aber Callback-Adressen unter APP_URL ({{appUrl}}). Die Weiterleitungs-URIs unten verwenden APP_URL. Registriere diese beim Anbieter oder setze APP_URL auf die Adresse, die genutzt wird.",
       "issuerUrl": "Aussteller-URL",
       "issuerUrlPh": "https://accounts.google.com",
       "clientId": "Client-ID",

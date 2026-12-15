@@ -2175,6 +2175,7 @@
       "slug": "Identifikátor v URL",
       "slugPh": "např. firma",
       "slugRedirectUri": "URI přesměrování: {{uri}}",
+      "appUrlMismatch": "Tato stránka je otevřená na {{here}}, ale přihlášení posílá poskytovatelům návratové adresy pod APP_URL ({{appUrl}}). URI přesměrování níže používají APP_URL. Zaregistrujte je u poskytovatele, nebo nastavte APP_URL na adresu, kterou lidé používají.",
       "issuerUrl": "URL vydavatele",
       "issuerUrlPh": "https://accounts.google.com",
       "clientId": "ID klienta",

@@ -1941,6 +1941,7 @@
       "slug": "标识符（URL 标识）",
       "slugPh": "例如：acme",
       "slugRedirectUri": "重定向 URI：{{uri}}",
+      "appUrlMismatch": "此页面在 {{here}} 打开，但登录时发送给提供方的回调地址基于 APP_URL（{{appUrl}}）。下面的重定向 URI 使用 APP_URL。请在提供方处注册这些 URI，或将 APP_URL 设为实际使用的地址。",
       "issuerUrl": "颁发者 URL",
       "issuerUrlPh": "https://accounts.google.com",
       "clientId": "客户端 ID",
