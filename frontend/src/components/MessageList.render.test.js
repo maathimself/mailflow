@@ -2320,34 +2320,6 @@ describe('Gmail skin keeps existing mailbox actions', () => {
   });
 });
 
-test('search placement preserves input identity, focus and selection across target changes', async () => {
-  if (root) await React.act(async () => root.unmount());
-  const SearchPlacement = (await import('./SearchPlacement.jsx')).default;
-  const slot = document.createElement('div');
-  document.body.appendChild(slot);
-  root = createRoot(document.getElementById('root'));
-  const render = target => React.act(async () => root.render(React.createElement(SearchPlacement, { target },
-    React.createElement('input', { defaultValue: 'from:friend subject:hello', 'aria-label': 'Search fixture' }))));
-  try {
-    await render(null);
-    const input = document.querySelector('[aria-label="Search fixture"]');
-    input.focus();
-    input.setSelectionRange(5, 11);
-    for (const target of [slot, null, slot, null]) {
-      await render(target);
-      assert.equal(document.querySelector('[aria-label="Search fixture"]'), input);
-      assert.equal(document.activeElement, input);
-      assert.equal(input.selectionStart, 5);
-      assert.equal(input.selectionEnd, 11);
-      assert.equal(input.value, 'from:friend subject:hello');
-    }
-    await React.act(async () => root.unmount());
-    root = null;
-    assert.equal(slot.children.length, 0, 'portal leaves no stale header nodes');
-  } finally { slot.remove(); }
-});
-
-
 test('Gmail header search stays mounted behind reader navigation and reveals its results', async () => {
   const slot = document.createElement('div');
   document.body.appendChild(slot);
@@ -2385,6 +2357,61 @@ test('Gmail header search stays mounted behind reader navigation and reveals its
   }
 });
 
+
+test('typing in the header search while a message is open goes back in history once', async () => {
+  const slot = document.createElement('div');
+  document.body.appendChild(slot);
+  const realBack = dom.window.history.back;
+  const realHistory = globalThis.history;
+  let backs = 0;
+  try {
+    globalThis.history = dom.window.history;
+    await React.act(async () => useStore.setState({ layout: 'gmail', selectedMessageId: MESSAGE.id, searchQuery: '' }));
+    dom.window.history.replaceState({ mailflow: 'message' }, '');
+    dom.window.history.back = () => { backs += 1; };
+    await mount({ rows: [MESSAGE], threadedView: false });
+    await React.act(async () => root.render(React.createElement(MessageList, { searchTarget: slot })));
+    const input = slot.querySelector('input');
+    for (const value of ['l', 'la', 'lau']) {
+      await React.act(async () => {
+        Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input, value);
+        input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      });
+    }
+    assert.equal(backs, 1, 'popstate has not landed yet, and the reader is still closed only once');
+    assert.equal(useStore.getState().selectedMessageId, null);
+    assert.equal(useStore.getState().searchQuery, 'lau');
+  } finally {
+    dom.window.history.back = realBack;
+    dom.window.history.replaceState(null, '');
+    if (realHistory === undefined) delete globalThis.history; else globalThis.history = realHistory;
+    slot.remove();
+    if (root) { await React.act(async () => root.unmount()); root = null; }
+    await React.act(async () => useStore.setState({ layout: 'comfortable', selectedMessageId: null, searchQuery: '' }));
+  }
+});
+
+test('other layouts render the search where it always was, not in a portal', async () => {
+  await mount({ rows: [MESSAGE], threadedView: false });
+  assert.ok(container.querySelector('.mail-list-header .mail-search input'));
+  assert.equal(container.querySelector('.mail-search-placeholder'), null);
+});
+
+test('a phone keeps MailFlow\'s own rows in the Gmail layout: Select and the row menu, no row controls', async () => {
+  const previousWidth = window.innerWidth;
+  try {
+    window.innerWidth = 390;
+    await React.act(async () => useStore.setState({ layout: 'gmail' }));
+    await mount({ rows: [MESSAGE], threadedView: false });
+    assert.equal(container.querySelector('.gmail-row-controls'), null);
+    assert.ok(container.querySelector('.mail-mobile-header [aria-label="messageList.selectMessages"]'), 'Select stays');
+    assert.ok(container.querySelector('[data-msgid="msg-1"] .no-callout'), 'the touch row stays');
+  } finally {
+    window.innerWidth = previousWidth;
+    if (root) { await React.act(async () => root.unmount()); root = null; }
+    await React.act(async () => useStore.setState({ layout: 'comfortable' }));
+  }
+});
 
 test('Gmail mobile toolbar exposes every existing action at enlarged text', async () => {
   const previousWidth = window.innerWidth;

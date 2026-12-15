@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useState } from 'react';
 import { closeOpenMessage } from '../utils/closeMessage.js';
-import SearchPlacement from './SearchPlacement.jsx';
+import { createPortal } from 'react-dom';
 import AccountMark from './AccountMark.jsx';
 import { useTranslation } from 'react-i18next';
 import { useStore, selectSelectedMessageMid, selectSelectedMessageAccountId } from '../store/index.js';
@@ -181,6 +181,11 @@ function allFolderSearchSkips(folder, path) {
   if (String(folder?.special_use ?? '').toLowerCase() === '\\trash') return true;
   const name = String(folder?.name ?? path ?? '').toLowerCase();
   return name.includes('trash') || name.includes('deleted');
+}
+
+// The Gmail layout's header takes the list's own search. Every other layout renders it in place.
+function MaybePortal({ target, children }) {
+  return target ? createPortal(children, target) : children;
 }
 
 function MailboxList({ searchTarget }) {
@@ -3090,8 +3095,11 @@ function MailboxList({ searchTarget }) {
   const changeDesktopSearch = (query) => {
     setSearchQuery(query);
     if (searchTarget) {
-      if (selectedMessageId) closeOpenMessage();
-      useStore.getState().setShowContacts(false);
+      // The live store, and cleared at once: popstate only lands later, so a second keystroke
+      // before it would otherwise go back in history again.
+      const live = useStore.getState();
+      if (live.selectedMessageId) { closeOpenMessage(); live.setSelectedMessage(null); }
+      live.setShowContacts(false);
     }
   };
 
@@ -3587,7 +3595,7 @@ function MailboxList({ searchTarget }) {
           </div>
         )}
 
-        <SearchPlacement target={searchTarget}>
+        <MaybePortal target={searchTarget}>
         {/* Search */}
         <div className="mail-search" style={{ position: 'relative' }}>
           <div style={{
@@ -3675,7 +3683,7 @@ function MailboxList({ searchTarget }) {
             </div>
           )}
         </div>
-        </SearchPlacement>
+        </MaybePortal>
       </div>}
 
       {/* Mobile search bar (rendered outside the scrollable list so it stays pinned) */}
@@ -4497,6 +4505,7 @@ function MailboxList({ searchTarget }) {
                 onMove={handleRowMove}
                 onDragStart={handleRowDragStart}
                 isMobile={isMobile}
+                gmailRow={layout === 'gmail' && !isMobile}
                 touchRows={touchRows}
                 swipeLeftAction={swipeLeftAction}
                 swipeRightAction={swipeRightAction}
@@ -4549,6 +4558,7 @@ function MailboxList({ searchTarget }) {
                 onMove={handleRowMove}
                 onDragStart={handleRowDragStart}
                 isMobile={isMobile}
+                gmailRow={layout === 'gmail' && !isMobile}
                 touchRows={touchRows}
                 swipeLeftAction={swipeLeftAction}
                 swipeRightAction={swipeRightAction}
@@ -4995,9 +5005,8 @@ function EmptyState({ folderSyncing, searchQuery, searching, searchError, unread
   );
 }
 
-function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedMessageId, selectedMid, selectedAcct, lastViewedMessageId, showAccount, isNarrow, onThreadClick, onThreadToggle, showMobileAvatars, showMessagePreviews, onSelect, onOpenWindow, onMarkRead, onStar, onStarMessage, onDelete, hoverQuickActions, hoverActionSet, onArchive, onSnooze, onContextMenu, onMove, onDragStart, isMobile, touchRows, swipeLeftAction, swipeRightAction, onSwipeLeft, onSwipeRight, isChecked, selectionMode, onToggleSelect, onRangeSelect, onModifierSelect, onAvatarClick, onLongPress, onExplainSpam }) {
+function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedMessageId, selectedMid, selectedAcct, lastViewedMessageId, showAccount, isNarrow, onThreadClick, onThreadToggle, showMobileAvatars, showMessagePreviews, onSelect, onOpenWindow, onMarkRead, onStar, onStarMessage, onDelete, hoverQuickActions, hoverActionSet, onArchive, onSnooze, onContextMenu, onMove, onDragStart, isMobile, gmailRow, touchRows, swipeLeftAction, swipeRightAction, onSwipeLeft, onSwipeRight, isChecked, selectionMode, onToggleSelect, onRangeSelect, onModifierSelect, onAvatarClick, onLongPress, onExplainSpam }) {
   const { t } = useTranslation();
-  const gmailRow = useStore(s => s.layout === 'gmail') && !isMobile;
   const [hovered, setHovered] = useState(false);
   const [avatarHovered, setAvatarHovered] = useState(false);
   const messageCount = message.message_count || 1;
@@ -5354,9 +5363,8 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
   );
 }
 
-function MessageRow({ message, selected, lastViewed, isChecked, selectionMode, showAccount, isNarrow, onSelect, onOpenWindow, onToggleSelect, onRangeSelect, onModifierSelect, onAvatarClick, showMobileAvatars, showMessagePreviews, onMarkRead, onStar, onDelete, hoverQuickActions, hoverActionSet, onArchive, onSnooze, onContextMenu, onMove, onDragStart, isMobile, touchRows, swipeLeftAction, swipeRightAction, onSwipeLeft, onSwipeRight, onLongPress, onExplainSpam }) {
+function MessageRow({ message, selected, lastViewed, isChecked, selectionMode, showAccount, isNarrow, onSelect, onOpenWindow, onToggleSelect, onRangeSelect, onModifierSelect, onAvatarClick, showMobileAvatars, showMessagePreviews, onMarkRead, onStar, onDelete, hoverQuickActions, hoverActionSet, onArchive, onSnooze, onContextMenu, onMove, onDragStart, isMobile, gmailRow, touchRows, swipeLeftAction, swipeRightAction, onSwipeLeft, onSwipeRight, onLongPress, onExplainSpam }) {
   const { t } = useTranslation();
-  const gmailRow = useStore(s => s.layout === 'gmail') && !isMobile;
   const [hovered, setHovered] = useState(false);
   const [avatarHovered, setAvatarHovered] = useState(false);
   const { contentRef, swipeBgLeftRef, swipeBgRightRef, tappedRef } = useSwipeRow({

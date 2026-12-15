@@ -3,14 +3,18 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import postcss from 'postcss';
 
-const css = postcss.parse(readFileSync(new URL('./gmail-layout.css', import.meta.url), 'utf8'));
+const parse = file => postcss.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+const css = parse('./gmail-layout.css');
+const reader = parse('./gmail-reader.css');
 
-test('every shell and list skin selector is opt-in', () => {
-  css.walkRules(rule => {
-    for (const selector of rule.selectors) {
-      assert.ok(selector.startsWith('[data-mailflow-layout="gmail"] '), selector);
-    }
-  });
+test('every shell, list and reader skin selector is opt-in', () => {
+  for (const sheet of [css, reader]) {
+    sheet.walkRules(rule => {
+      for (const selector of rule.selectors) {
+        assert.ok(selector.startsWith('[data-mailflow-layout="gmail"] '), selector);
+      }
+    });
+  }
 });
 
 test('Gmail mobile toolbar wraps without reducing its touch targets', () => {

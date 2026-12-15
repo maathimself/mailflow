@@ -111,7 +111,6 @@
 }
 [data-mailflow-layout="gmail"] .gmail-shell .mail-list-toolbar { margin: 0 !important; min-height: 48px; }
 [data-mailflow-layout="gmail"] .gmail-shell .mail-bulk-toolbar { min-height: 40px; box-shadow: none !important; }
-[data-mailflow-layout="gmail"] .gmail-shell .mail-search-placeholder:empty { display: none; }
 [data-mailflow-layout="gmail"] .gmail-shell .mail-list-row {
   display: flex !important;
   align-items: center !important;
