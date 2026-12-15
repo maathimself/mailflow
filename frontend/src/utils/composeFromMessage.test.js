@@ -211,7 +211,10 @@ describe('rowOwnMessage', () => {
   it('gives a conversation row its own message\'s sender and subject', () => {
     const row = { id: 'm2', thread_id: 't', message_count: 2, subject: 'Question', from_name: 'Oldest', from_email: 'old@example.com',
       reply_subject: 'Re: Question', reply_from_name: 'Latest', reply_from_email: 'latest@example.com' };
-    assert.deepEqual(compose.rowOwnMessage(row), { ...row, subject: 'Re: Question', from_name: 'Latest', from_email: 'latest@example.com' });
+    const own = compose.rowOwnMessage(row);
+    assert.equal(own.subject, 'Re: Question');
+    assert.equal(own.from_name, 'Latest');
+    assert.equal(own.from_email, 'latest@example.com');
   });
 
   it('leaves a plain message, or a row from before reply_subject, as it is', () => {
@@ -219,7 +222,31 @@ describe('rowOwnMessage', () => {
     assert.equal(compose.rowOwnMessage(plain), plain);
     assert.equal(compose.rowOwnMessage(null), null);
     const noSubject = { subject: 'S', from_email: 'old@example.com', reply_from_email: 'new@example.com', reply_from_name: null };
-    assert.deepEqual(compose.rowOwnMessage(noSubject), { ...noSubject, from_email: 'new@example.com', from_name: null });
+    const own = compose.rowOwnMessage(noSubject);
+    assert.equal(own.subject, 'S');
+    assert.equal(own.from_email, 'new@example.com');
+    assert.equal(own.from_name, null);
+  });
+
+  // The row's bimi_message_id belongs to the first sender; the reader shows the latest message.
+  const FIRST = '22222222-2222-4222-8222-222222222222';
+  const LATEST = '33333333-3333-4333-8333-333333333333';
+  const grouped = { id: 'm9', account_id: 'a2', from_email: 'news@brand.example', reply_from_email: 'me@home.example',
+    has_contact_photo: false, bimi_message_id: FIRST, bimi_account_id: 'a1' };
+
+  it('uses only the latest message’s logo and account', () => {
+    const own = compose.rowOwnMessage(grouped);
+    assert.equal(own.bimi_message_id, null);
+    assert.equal(own.bimi_account_id, 'a2');
+    const marked = compose.rowOwnMessage({ ...grouped, reply_bimi_message_id: LATEST });
+    assert.equal(marked.bimi_message_id, LATEST);
+    assert.equal(marked.bimi_account_id, 'a2');
+  });
+
+  it('tries the latest sender\'s contact photo when the thread flag was the first sender\'s', () => {
+    assert.equal(compose.rowOwnMessage(grouped).has_contact_photo, undefined);
+    const same = compose.rowOwnMessage({ ...grouped, reply_from_email: ' News@Brand.example ' });
+    assert.equal(same.has_contact_photo, false);
   });
 });
 

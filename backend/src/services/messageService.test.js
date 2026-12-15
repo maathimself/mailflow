@@ -300,6 +300,7 @@ describe('listMessages — message shape', () => {
     await listMessages({ userId: 'user-1', accountId: 'acc-1' });
 
     expect(query.mock.calls[2][0]).toContain('delivery_addresses');
+    expect(query.mock.calls[2][0]).toContain('CASE WHEN m.bimi_logo IS NOT NULL THEN m.id END AS bimi_message_id');
   });
 
   it('selects delivery_addresses in the threaded query', async () => {
@@ -311,7 +312,8 @@ describe('listMessages — message shape', () => {
 
     await listMessages({ userId: 'user-1', accountId: 'acc-1', threaded: 'true' });
 
-    expect(query.mock.calls[2][0]).toContain('delivery_addresses');
+    const sql = query.mock.calls[2][0];
+    expect(sql).toContain('delivery_addresses');
   });
 });
 

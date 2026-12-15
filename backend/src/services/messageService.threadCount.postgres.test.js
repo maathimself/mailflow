@@ -28,7 +28,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('threaded Inbox message
       CREATE TEMP TABLE folders (account_id uuid, path text, name text, delimiter text,
         special_use text, no_select boolean NOT NULL DEFAULT false,
         total_count integer DEFAULT 0, unread_count integer DEFAULT 0);
-      CREATE TEMP TABLE messages (id uuid PRIMARY KEY, account_id uuid, folder text,
+      CREATE TEMP TABLE messages (bimi_logo text, id uuid PRIMARY KEY, account_id uuid, folder text,
         uid bigint, message_id text, in_reply_to text, thread_references text,
         thread_id text, thread_key text, date timestamptz, is_deleted boolean DEFAULT false,
         subject text, from_name text, from_email text, to_addresses jsonb, cc_addresses jsonb,
@@ -69,6 +69,36 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('threaded Inbox message
     const result = await listMessages({ userId: 'owner', accountId, folder: 'INBOX', threaded: true });
     return Object.fromEntries(result.messages.map(row => [row.thread_id, row]));
   };
+
+  it('selects the first sender and its BIMI identity consistently on tied dates', async () => {
+    const other = '33333333-3333-4333-8333-333333333333';
+    await database.query("INSERT INTO email_accounts VALUES ($1,'owner',true,true,'Other','other@example.com','#123456',NULL)", [other]);
+    const first = id();
+    const second = id();
+    await database.query(`INSERT INTO messages(id,account_id,folder,message_id,thread_key,date,subject,from_email,bimi_logo)
+      VALUES ($1,$2,'INBOX','<first@brand.example>','thread','2026-10-01','First','brand@example.com','mark'),
+             ($3,$4,'INBOX','<reply@example.com>','thread','2026-10-01','Reply','reply@example.com',NULL)`,
+    [first, other, second, account]);
+    const row = (await inboxRows(undefined)).thread;
+    if (row.from_email === 'brand@example.com') {
+      expect(row.bimi_message_id).toBe(first);
+      expect(row.bimi_account_id).toBe(other);
+    } else {
+      expect(row.from_email).toBe('reply@example.com');
+      expect(row.bimi_message_id).toBeNull();
+      expect(row.bimi_account_id).toBe(account);
+    }
+    expect([first, second]).toContain(row.id);
+    expect(row.reply_bimi_message_id).toBe(row.id === first ? first : null);
+    await database.query("UPDATE messages SET date = '2026-10-02', bimi_logo = 'mark' WHERE id = $1", [second]);
+    const latest = (await inboxRows(undefined)).thread;
+    expect(latest.bimi_message_id).toBe(first);
+    expect(latest.reply_bimi_message_id).toBe(second);
+    await database.query('UPDATE messages SET bimi_logo = NULL WHERE id = $1', [second]);
+    expect((await inboxRows(undefined)).thread.reply_bimi_message_id).toBeNull();
+    await database.query('UPDATE messages SET bimi_logo = NULL WHERE id = $1', [first]);
+    expect((await inboxRows(undefined)).thread.bimi_message_id).toBeNull();
+  });
 
   for (const scope of ['account', 'unified']) {
     const accountId = scope === 'account' ? account : undefined;
