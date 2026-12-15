@@ -32,7 +32,7 @@ If you contribute code, please read the [Contributor License Agreement](CLA.md).
 
 - **Unified inbox** — all accounts merged in one view, sorted by date
 - **Sender imagery** — real manual/CardDAV contact photos take priority, with optional domain favicons proxied and cached through Twenty Icons and deterministic initials as the offline fallback; disable sender favicons under Appearance to prevent lookups for your user
-- **Email categorization** — automatic inbox tabs (Primary, Newsletters, Social, Notifications, Other) sort incoming mail by type using header detection and sender heuristics; AI reclassify button for misclassifications
+- **Email categorization** — inbox tabs (Primary, Newsletters, Promotions, Automated, Social) sort incoming mail by type using header detection and sender heuristics; off by default, turn it on under Settings → Categories; AI reclassify button for misclassifications
 - **Unsubscribe** — one-click unsubscribe button appears in the message pane for detected newsletters; sends the request or opens the unsubscribe URL automatically
 - **Conversation threads** — messages grouped into reply chains with inline sent replies
 - **Rich text compose** — WYSIWYG editor with font family, size, color, highlight, tables, emoji, links, attachments, image resize handles, and Excel table paste
@@ -468,8 +468,8 @@ Accounts → Add account**, type the address or pick **Outlook.com, Hotmail, Liv
 **Settings → Email providers**.
 
 **Personal accounts (Outlook.com, Hotmail, Live, MSN) need no setup.** MailFlow shows a
-code; open [microsoft.com/devicelogin](https://microsoft.com/devicelogin) on any device
-and enter it. In Outlook.com, IMAP must be allowed first: **Settings → Mail → Forwarding
+code and a link to Microsoft's sign-in page (currently [microsoft.com/link](https://www.microsoft.com/link));
+open it on any device and enter the code. In Outlook.com, IMAP must be allowed first: **Settings → Mail → Forwarding
 and IMAP → Let devices and apps use IMAP**. When your instance has no Microsoft app of
 its own that accepts personal accounts, this sign-in uses MailFlow's registered public
 app, which accepts personal Microsoft accounts only. The app only identifies MailFlow to Microsoft: you
@@ -528,8 +528,8 @@ Then follow the steps for your account type:
 2. In Settings → Email providers → **Set up your own Microsoft Entra app**, enter the
    **Application (client) ID** and **Directory (tenant) ID** (`common`), leave Client
    secret and Redirect URI blank, then save.
-3. People then add their accounts under Accounts → Add account, which shows the code to
-   enter at [microsoft.com/devicelogin](https://microsoft.com/devicelogin).
+3. People then add their accounts under Accounts → Add account, which shows the code and
+   a link to the Microsoft page where they enter it.
 
 **Work / school accounts (Microsoft 365)** (confidential client):
 
@@ -683,7 +683,7 @@ MailFlow remains a self-hosted web app, but the repository includes native wrapp
 - On first launch, the native wrapper prompts for the MailFlow server URL, such as `https://mail.your-domain.com`, stores it locally, and connects to that server.
 - Native package sources live under `frontend/packages`.
 
-> **Note:** Prebuilt, signed native apps are not published yet — they are in development and will be attached to a future MailFlow release. For now you can build them locally from source:
+Prebuilt apps for Windows, macOS, Linux and Android are attached to each [GitHub release](https://github.com/maathimself/mailflow/releases/latest). To build them yourself from source:
 
 ```bash
 cd frontend
