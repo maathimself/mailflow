@@ -1,0 +1,93 @@
+/* The reader in the Gmail layout (#781): MailFlow's own message pane and conversation, restyled.
+   Every control, action and handler is MailFlow's own; nothing here styles an email's contents,
+   which live in their own frame. !important where a rule overrides the components' inline styles.
+
+   Geometry follows the reader's measured width (hooks/usePaneWidthTier.js, data-pane-width on the
+   desktop reading area), not the viewport: the sidebars and the font scale take their share first.
+   A phone has no tier and keeps the native geometry. */
+
+[data-mailflow-layout="gmail"] .mail-reader-backbar { border-bottom: 0 !important; }
+[data-mailflow-layout="gmail"] .mail-reader-toolbar {
+  min-height: 44px;
+  background: var(--bg-secondary) !important;
+  border-bottom: 0 !important;
+}
+[data-mailflow-layout="gmail"] .mail-message-action {
+  border-radius: 50% !important;
+  min-height: 36px;
+  min-width: 36px;
+}
+[data-mailflow-layout="gmail"] .mail-reply-split > .mail-message-action:first-child { border-radius: 18px 0 0 18px !important; }
+[data-mailflow-layout="gmail"] .mail-reply-split > button + button { border-radius: 0 18px 18px 0 !important; }
+
+[data-mailflow-layout="gmail"] .mail-reader-sender-card {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+[data-mailflow-layout="gmail"] .mail-reader-subject {
+  border-bottom: 0 !important;
+  font-size: 1.25rem !important;
+  font-weight: 400 !important;
+  line-height: 1.4 !important;
+}
+[data-mailflow-layout="gmail"] .mail-reader-body-card {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+[data-mailflow-layout="gmail"] :is(.mail-reader-toolbar, .mail-reader-backbar) button:focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px;
+}
+
+/* Desktop, by the reader's measured width. The subject heads the message, so the back bar keeps
+   Back alone. */
+[data-mailflow-layout="gmail"] [data-pane-width] .mail-reader-backbar {
+  min-height: 48px;
+  padding: 4px 8px 4px 16px !important;
+  box-sizing: border-box;
+}
+[data-mailflow-layout="gmail"] [data-pane-width] .mail-reader-back-subject { display: none; }
+[data-mailflow-layout="gmail"] [data-pane-width] .mail-reader-toolbar {
+  gap: 4px !important;
+  min-width: 0;
+  min-height: 48px;
+  flex-wrap: wrap;
+}
+
+/* Back and the actions on one row, without moving or remounting either. */
+[data-mailflow-layout="gmail"] [data-pane-width="wide"] :is(.mail-message-pane, .mail-conversation-pane):has(> .mail-reader-backbar) {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+[data-mailflow-layout="gmail"] [data-pane-width="wide"] .mail-reader-backbar { grid-column: 1; grid-row: 1; }
+[data-mailflow-layout="gmail"] [data-pane-width="wide"] .mail-reader-toolbar { grid-column: 2; grid-row: 1; }
+[data-mailflow-layout="gmail"] [data-pane-width="wide"] :is(.mail-reader-scroll, .mail-conversation-stack) {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-height: 0;
+}
+
+/* Room for the avatar column: the subject, the sender's name and the body line up past it. */
+[data-mailflow-layout="gmail"] :is([data-pane-width="medium"], [data-pane-width="wide"]) .mail-reader-header { padding: 24px 24px 0 !important; }
+[data-mailflow-layout="gmail"] :is([data-pane-width="medium"], [data-pane-width="wide"]) .mail-reader-subject {
+  padding: 0 0 24px 52px !important;
+  font-size: 1.375rem !important;
+}
+[data-mailflow-layout="gmail"] :is([data-pane-width="medium"], [data-pane-width="wide"]) .mail-reader-sender { padding: 0 0 16px !important; }
+[data-mailflow-layout="gmail"] :is([data-pane-width="medium"], [data-pane-width="wide"]) .mail-reader-body-wrap { padding: 0 24px 24px 60px !important; }
+
+/* A narrow reader gives the sender's name the row and puts the date on its own line under it. The
+   basis leaves room for the margin: the block does not shrink, so a full basis would overhang. */
+[data-mailflow-layout="gmail"] [data-pane-width="narrow"] .mail-reader-sender { flex-wrap: wrap; }
+[data-mailflow-layout="gmail"] [data-pane-width="narrow"] .mail-reader-date {
+  flex-basis: calc(100% - 52px);
+  margin-left: 52px;
+  text-align: left !important;
+}
+[data-mailflow-layout="gmail"] [data-pane-width="narrow"] .mail-reader-body-wrap { padding: 0 12px 16px !important; }

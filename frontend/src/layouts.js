@@ -65,6 +65,20 @@ export const LAYOUTS = {
     rowPx: 20,
   },
 
+  // #781: Gmail's arrangement. The list takes the whole width and a message opens in its place,
+  // as in List first; the rest is the skin in gmail-layout.css, under data-mailflow-layout="gmail".
+  gmail: {
+    labelKey: 'messageList.layouts.gmail.label',
+    label: 'Gmail',
+    descriptionKey: 'messageList.layouts.gmail.description',
+    description: 'Gmail-inspired full-width inbox and reading view',
+    direction: 'row',
+    listWidth: null,
+    listFirst: true,
+    rowPy: 10,
+    rowPx: 16,
+  },
+
   vertical: {
     labelKey: 'messageList.layouts.vertical.label',
     label: 'Vertical Split',
