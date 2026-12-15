@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import net from 'node:net';
+import tls from 'node:tls';
 import {
   parseResponse, ResponseReader, parseCapabilities, encodeString, scriptNameError, openSieve, withSieve, SieveError,
   MAX_SCRIPT_BYTES,
@@ -290,5 +291,101 @@ describe('openSieve', () => {
       .rejects.toMatchObject({ code: 'no', message: 'Permission denied' });
     expect([...store.keys()]).toEqual(['old']);
     expect(active).toBe('old');
+  });
+});
+
+// A self-signed certificate for localhost / 127.0.0.1 (valid until 2126), for STARTTLS tests only.
+const TEST_KEY = `-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgJA8K6PQ0rp1ytkCp
+qNU4hQfZWmnkRC0UM2KzkSidQu6hRANCAASq2OqfIHpwRQEgIzcQ3IAYIiRTLCIc
+c0kcjtCLsL3/hMS2uNIdzso/hg7Xis0Xyp9+i0vvMCqJwN6ylHnwcdFq
+-----END PRIVATE KEY-----`;
+const TEST_CERT = `-----BEGIN CERTIFICATE-----
+MIIBmzCCAUGgAwIBAgIUQnZ0iSw1T/wv5mMRRBsFq47j0twwCgYIKoZIzj0EAwIw
+FDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MTIxNTIxMjcyNVoYDzIxMjYxMTIx
+MjEyNzI1WjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjO
+PQMBBwNCAASq2OqfIHpwRQEgIzcQ3IAYIiRTLCIcc0kcjtCLsL3/hMS2uNIdzso/
+hg7Xis0Xyp9+i0vvMCqJwN6ylHnwcdFqo28wbTAdBgNVHQ4EFgQUIxBCng2C++OJ
+3Bv5IbGVqDw3SqUwHwYDVR0jBBgwFoAUIxBCng2C++OJ3Bv5IbGVqDw3SqUwDwYD
+VR0TAQH/BAUwAwEB/zAaBgNVHREEEzARgglsb2NhbGhvc3SHBH8AAAEwCgYIKoZI
+zj0EAwIDSAAwRQIhAJkMMSVv+oMCraFqyDHU8jfNVjwJS/s8UmPJ2OI0JFHYAiBJ
+uDuYLshwPjgln3UzvlKKV/XC2ykRAO1EZsRS5JAalA==
+-----END CERTIFICATE-----`;
+
+// A STARTTLS server. mode 'rfc' sends its capabilities again after the handshake, as RFC 5804
+// requires; mode 'james' (Apache James, as at Purelymail) sends them in plain text right after
+// its STARTTLS OK and never again, and answers CAPABILITY. plainExtra is what it sends in plain
+// text after the OK.
+function tlsServer({ mode, plainExtra = '', tlsCaps }) {
+  const received = [];
+  const caps = '"IMPLEMENTATION" "Test"\r\n"SASL" "PLAIN"\r\n"VERSION" "1.0"\r\n';
+  const capsAfter = tlsCaps ?? caps;
+  const lines = (sock, onLine) => {
+    let buf = '';
+    sock.on('data', d => {
+      buf += d.toString();
+      let i;
+      while ((i = buf.indexOf('\r\n')) !== -1) { const line = buf.slice(0, i); buf = buf.slice(i + 2); received.push(line); onLine(line); }
+    });
+  };
+  const server = net.createServer((sock) => {
+    sock.on('error', () => {});
+    sock.write(caps + '"STARTTLS"\r\nOK\r\n');
+    let upgraded = false;
+    lines(sock, (line) => {
+      if (upgraded || line !== 'STARTTLS') return;
+      upgraded = true;
+      sock.removeAllListeners('data');
+      sock.write('OK\r\n' + plainExtra);
+      const secure = new tls.TLSSocket(sock, { isServer: true, key: TEST_KEY, cert: TEST_CERT });
+      secure.on('error', () => {});
+      secure.on('secure', () => { if (mode === 'rfc') secure.write(capsAfter + 'OK\r\n'); });
+      lines(secure, (cmd) => {
+        let m;
+        if (cmd === 'CAPABILITY') secure.write(capsAfter + 'OK\r\n');
+        else if ((m = /^NOOP "(.*)"$/.exec(cmd))) secure.write(`OK (TAG "${m[1]}") "Done"\r\n`);
+        else if (cmd.startsWith('AUTHENTICATE')) secure.write('OK\r\n');
+        else if (cmd === 'LISTSCRIPTS') secure.write('"main" ACTIVE\r\nOK\r\n');
+        else secure.write('OK\r\n');
+      });
+    });
+  });
+  return new Promise(r => server.listen(0, '127.0.0.1', () => { servers.push(server); r({ port: server.address().port, received }); }));
+}
+
+describe('STARTTLS', () => {
+  const open = (port) => openSieve({ host: '127.0.0.1', servername: 'localhost', port }, { user: 'u', pass: 'p' }, { rejectUnauthorized: false });
+
+  it('works with a server that resends its capabilities after TLS (RFC 5804)', async () => {
+    const srv = await tlsServer({ mode: 'rfc' });
+    const s = await open(srv.port);
+    expect(s.capabilities.implementation).toBe('Test');
+    expect(await s.listScripts()).toEqual([{ name: 'main', active: true }]);
+    s.destroy();
+  });
+
+  it('works with a server that sends them in plain text before the handshake and never again', async () => {
+    const srv = await tlsServer({ mode: 'james', plainExtra: '"IMPLEMENTATION" "Test"\r\n"SASL" "PLAIN"\r\nOK\r\n' });
+    const s = await open(srv.port);
+    expect(s.capabilities.implementation).toBe('Test');
+    expect(await s.listScripts()).toEqual([{ name: 'main', active: true }]);
+    expect(srv.received).toContain('CAPABILITY');
+    s.destroy();
+  });
+
+  it('ignores anything sent in plain text after the STARTTLS OK', async () => {
+    const srv = await tlsServer({
+      mode: 'rfc',
+      plainExtra: '"IMPLEMENTATION" "Injected"\r\n"SASL" "PLAIN"\r\nOK\r\n',
+      tlsCaps: '"IMPLEMENTATION" "Real"\r\n"SASL" "PLAIN"\r\n"VERSION" "1.0"\r\n',
+    });
+    const s = await open(srv.port);
+    expect(s.capabilities.implementation).toBe('Real');
+    s.destroy();
+  });
+
+  it('checks the certificate by default', async () => {
+    const srv = await tlsServer({ mode: 'rfc' });
+    await expect(openSieve({ host: '127.0.0.1', servername: 'localhost', port: srv.port }, { user: 'u', pass: 'p' })).rejects.toMatchObject({ code: 'tls' });
   });
 });

@@ -10,6 +10,7 @@
 
 import net from 'node:net';
 import tls from 'node:tls';
+import crypto from 'node:crypto';
 
 export const SIEVE_DEFAULT_PORT = 4190;
 // Dovecot's default sieve_max_script_size is 1 MiB; a little headroom for other servers.
@@ -417,6 +418,30 @@ function upgrade(socket, { servername, rejectUnauthorized }) {
 
 // target: { host, port, servername, lookup } — host/servername/lookup from resolveForConnection.
 // auth: { user, pass }. options: { rejectUnauthorized = true, allowPlaintext = false, connectTimeoutMs }.
+// RFC 5804 §2.2: after STARTTLS the server sends its capabilities again, unprompted. Not every
+// server does (Apache James sends them before the TLS handshake and never again), so a server
+// that speaks RFC 5804 (VERSION) is asked with CAPABILITY instead, and a tagged NOOP then marks
+// where its answers end: whether or not unprompted capabilities came first, every response
+// before the NOOP's is a capability listing, and the last one wins. A pre-RFC server has no NOOP,
+// so for it the unprompted listing is awaited as before.
+async function capabilitiesAfterTls(session, before) {
+  if (!before.version) {
+    const after = await session.read();
+    if (after.status !== 'OK') throw new SieveError('tls', after.message || 'The Sieve server refused the session after TLS');
+    return parseCapabilities(after.lines);
+  }
+  let caps = parseCapabilities((await session.command('CAPABILITY')).lines);
+  const tag = `mailflow-${crypto.randomBytes(6).toString('hex')}`;
+  session.socket.write(`NOOP ${encodeString(tag)}\r\n`);
+  for (let i = 0; i < 3; i++) {
+    const res = await session.read();
+    if (res.code?.name === 'TAG' && res.code.args[0] === tag) return caps;
+    if (res.status !== 'OK') throw new SieveError('tls', res.message || 'The Sieve server refused the session after TLS');
+    if (res.lines.length) caps = parseCapabilities(res.lines);
+  }
+  throw new SieveError('protocol', 'The Sieve server sent unexpected responses after TLS');
+}
+
 export async function openSieve(target, auth, { rejectUnauthorized = true, allowPlaintext = false, connectTimeoutMs = CONNECT_TIMEOUT_MS } = {}) {
   const connectHost = target.lookup && target.servername ? target.servername : target.host;
   const raw = await openSocket({ host: connectHost, port: target.port, lookup: target.lookup }, connectTimeoutMs);
@@ -432,11 +457,10 @@ export async function openSieve(target, auth, { rejectUnauthorized = true, allow
       raw.removeAllListeners('error');
       raw.removeAllListeners('close');
       const secure = await upgrade(raw, { servername: target.servername, rejectUnauthorized });
+      // A new session: anything the server sent in plain text after its OK is dropped, never
+      // trusted (Apache James, at Purelymail for one, sends its capabilities there).
       session = new Session(secure);
-      // RFC 5804 §2.2: after STARTTLS the server sends its capabilities again, unprompted.
-      const after = await session.read();
-      if (after.status !== 'OK') throw new SieveError('tls', after.message || 'The Sieve server refused the session after TLS');
-      caps = parseCapabilities(after.lines);
+      caps = await capabilitiesAfterTls(session, caps);
     } else if (!allowPlaintext) {
       throw new SieveError('no_tls', 'The Sieve server does not offer STARTTLS, and plain-text connections are not allowed');
     }
