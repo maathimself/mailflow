@@ -32,6 +32,7 @@ import { SCHEDULED_VIEW } from '../utils/scheduledCompose.js';
 import { SendLaterIcon } from './SendLater.jsx';
 import { describeAccountError, needsSignIn } from '../utils/accountErrors.js';
 import { holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
+import { holdRemoval } from '../utils/pendingDeletes.js';
 
 const ICONS = {
   snoozed: (
@@ -351,6 +352,8 @@ export default function Sidebar() {
     // server while the row is the only thing there is to restore.
     let msgs;
     let movedIds;
+    // The thread's own messages, held out of reloads with the row (#883).
+    let threadRows = [];
     if (payload.threadId) {
       const row = pool.find(m => m.id === payload.messageId);
       if (!row) return;
@@ -376,9 +379,8 @@ export default function Sidebar() {
       // A folder path is account-specific, and a thread can span accounts (and always includes
       // Sent copies), so scope the move to the dragged row's account exactly as the context-menu
       // move does — the server silently skips messages whose account lacks the destination.
-      movedIds = [...new Set(
-        keepDraftsApart(threadMsgs, row.id).filter(m => m?.account_id === row.account_id).map(m => m.id).filter(Boolean)
-      )];
+      threadRows = keepDraftsApart(threadMsgs, row.id).filter(m => m?.account_id === row.account_id);
+      movedIds = [...new Set(threadRows.map(m => m.id).filter(Boolean))];
       if (!movedIds.length) movedIds = [row.id];
       msgs = [row];
     } else {
@@ -393,6 +395,9 @@ export default function Sidebar() {
       movedIds = msgs.map(m => m.id);
     }
     if (!msgs.length) return;
+    // Until the move commits the server still has these in their folder, so a reload in the Undo
+    // window (a sync, another action's refresh) would show them again (#883, as #860 for the list).
+    const hold = holdRemoval([...msgs, ...threadRows, ...movedIds]);
     // Down for unread mail leaving INBOX, up for unread mail dropped into it (inboxBadge.js).
     const moveDelta = new Map(msgs.map(msg => [msg.id, inboxMoveDelta(msg, targetFolder)]));
     msgs.forEach(msg => {
@@ -405,6 +410,7 @@ export default function Sidebar() {
       try {
         const result = await api.bulkMove(movedIds, targetFolder);
         const movedSet = new Set(result.moved ?? []);
+        hold.settle(movedSet);
         const failedIds = movedIds.filter(id => !movedSet.has(id));
         // A thread's single row stands for every id in the move, so any failure puts that row
         // back. Ordinary rows still restore only the ones that actually failed.
@@ -420,6 +426,7 @@ export default function Sidebar() {
           s.recordRecentFolder({ accountId: msgs[0].account_id, path: targetFolder });
         }
       } catch {
+        hold.release();
         const s = useStore.getState();
         s.restoreMessages(msgs);
         msgs.forEach(m => s.adjustUnread(m.account_id, -moveDelta.get(m.id)));
@@ -433,6 +440,7 @@ export default function Sidebar() {
         // Already sent (a flush, as the page went into the back-forward cache): nothing to undo.
         if (!releaseUndoable(timer)) return;
         undone = true;
+        hold.release();
         const s = useStore.getState();
         s.restoreMessages(msgs);
         msgs.forEach(m => s.adjustUnread(m.account_id, -moveDelta.get(m.id)));

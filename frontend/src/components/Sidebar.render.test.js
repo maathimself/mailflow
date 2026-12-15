@@ -61,6 +61,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { useStore } = await import('../store/index.js');
 const Sidebar = (await import('./Sidebar.jsx')).default;
+const { applyDeleteGuard, clearDeleteGuard } = await import('../utils/pendingDeletes.js');
 
 const ACCOUNT = { id: 'acct-1', email_address: 'a@example.com', name: 'A', color: '#6366f1', enabled: true, include_in_unified_inbox: true };
 // The issue's example: Investments holds no mail itself, its subfolders hold three unread.
@@ -397,6 +398,47 @@ describe('Sidebar: dropping mail on a folder of another account (#785)', () => {
       assert.deepEqual(notices(), ['messageList.bulkMoved.title']);
     } finally {
       await cleanUp();
+    }
+  });
+});
+
+// #883: a reload while the Undo bar counted down (a sync, another action's refresh) still found the
+// dropped message in its folder on the server and showed it again, as #860 was for the list's own
+// moves. The drop holds it out of every reload until the move commits, and gives it back on Undo.
+describe('Sidebar: a dropped message stays out of reloads during Undo (#883)', () => {
+  const projectFolders = [{ path: 'INBOX', name: 'INBOX' }, { path: 'Projects', name: 'Projects' }];
+  const row = { id: 'msg-883', account_id: 'acct-1', folder: 'INBOX', is_read: true, subject: 'Dropped' };
+  const other = { id: 'msg-883b', account_id: 'acct-1', folder: 'INBOX', is_read: true, subject: 'Stays' };
+
+  async function dropOnProjects(payload) {
+    const target = [...dom.window.document.querySelectorAll('span')].find(s => s.textContent === 'Projects');
+    assert.ok(target, 'expected the Projects folder');
+    const data = { 'application/x-mailflow-message': JSON.stringify(payload) };
+    const event = new dom.window.Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { types: Object.keys(data), getData: type => data[type] ?? '' } });
+    await React.act(async () => { target.dispatchEvent(event); });
+  }
+  // What a reload of INBOX from the server would show: both rows are still there until the move commits.
+  const reloaded = () => applyDeleteGuard([{ ...row }, { ...other }]).map(m => m.id);
+
+  test('a reload during Undo keeps it hidden; Undo shows it again', async () => {
+    await mount({ state: {
+      folders: { 'acct-1': projectFolders }, expandedAccounts: { 'acct-1': true },
+      selectedAccountId: 'acct-1', selectedFolder: 'INBOX',
+      messages: [row, other], searchResults: [], notifications: [],
+    } });
+    try {
+      await dropOnProjects({ messageId: row.id, accountId: 'acct-1' });
+      assert.deepEqual(useStore.getState().messages.map(m => m.id), [other.id]);
+      assert.deepEqual(reloaded(), [other.id], 'a reload in the Undo window does not bring it back');
+      assert.deepEqual(applyDeleteGuard([{ ...row, folder: 'Projects' }]).map(m => m.id), [row.id], 'it shows at once in the folder it went to');
+      const undo = useStore.getState().notifications.find(n => n.onUndo);
+      assert.ok(undo, 'the move offers Undo');
+      await React.act(async () => { undo.onUndo(); });
+      assert.deepEqual(reloaded(), [row.id, other.id], 'after Undo a reload shows it');
+    } finally {
+      for (const n of useStore.getState().notifications) n.onUndo?.();
+      clearDeleteGuard(row.id);
     }
   });
 });
