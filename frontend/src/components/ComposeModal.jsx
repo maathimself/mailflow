@@ -2072,6 +2072,13 @@ export default function ComposeModal() {
         return;
       }
       useStore.getState().invalidateReplyDrafts();
+      // Drafts kept the row until reloaded by hand (#880): take it out now, then reload the list,
+      // which the server already answers without it.
+      const { messages, removeMessage } = useStore.getState();
+      // uid is a bigint, so list rows carry it as a string; the pointer may hold a number.
+      messages.filter(m => m.account_id === accountId && m.folder === folder && String(m.uid) === String(uid))
+        .forEach(m => removeMessage(m.id));
+      window.dispatchEvent(new CustomEvent('mailflow:refresh'));
     }
     const active = useStore.getState();
     if (active.composing && active.composeSession === composeSession) closeCompose();

@@ -186,6 +186,53 @@ test('a draft opened from Drafts is the one Discard deletes', async () => {
   } finally { await unmount(root); }
 });
 
+// #880: the draft was deleted, but Drafts kept showing its row until the list was reloaded by hand.
+test('a discarded draft leaves the Drafts list at once, and the list is reloaded', async () => {
+  // As the API sends them: uid is a bigint column, so a string here, while the composer holds a number.
+  const row = { id: 'row-12', account_id: 'on', folder: 'Drafts', uid: '12', subject: 's' };
+  const sameUidElsewhere = { id: 'row-x', account_id: 'on', folder: 'INBOX', uid: '12', subject: 'other' };
+  useStore.setState({ messages: [row, sameUidElsewhere] });
+  let refreshes = 0;
+  const onRefresh = () => { refreshes++; };
+  window.addEventListener('mailflow:refresh', onRefresh);
+  const root = await mount({ accountId: 'on', draftUid: 12, draftFolder: 'Drafts', draftAccountId: 'on',
+    to: ['to@example.test'], subject: 's', body: 'hi' });
+  try {
+    await click(discardButton());
+    await click(byText('compose.discardDraft.discard'));
+    await settle();
+    assert.deepEqual(useStore.getState().messages.map(m => m.id), ['row-x'], 'only the deleted draft goes');
+    assert.equal(refreshes, 1);
+  } finally {
+    window.removeEventListener('mailflow:refresh', onRefresh);
+    useStore.setState({ messages: [] });
+    await unmount(root);
+  }
+});
+
+test('a failed delete leaves the Drafts list as it is', async () => {
+  const row = { id: 'row-13', account_id: 'on', folder: 'Drafts', uid: 13, subject: 's' };
+  useStore.setState({ messages: [row] });
+  let refreshes = 0;
+  const onRefresh = () => { refreshes++; };
+  window.addEventListener('mailflow:refresh', onRefresh);
+  const root = await mount({ accountId: 'on', draftUid: 13, draftFolder: 'Drafts', draftAccountId: 'on',
+    to: ['to@example.test'], subject: 's', body: 'hi' });
+  deleteStatus = 500;
+  try {
+    await click(discardButton());
+    await click(byText('compose.discardDraft.discard'));
+    await settle();
+    assert.deepEqual(useStore.getState().messages.map(m => m.id), ['row-13']);
+    assert.equal(refreshes, 0);
+    assert.equal(useStore.getState().composing, true);
+  } finally {
+    window.removeEventListener('mailflow:refresh', onRefresh);
+    useStore.setState({ messages: [] });
+    await unmount(root);
+  }
+});
+
 test('closing with unsaved edits still offers Save, and its Discard closes without a delete when nothing was saved', async () => {
   const root = await mount({ accountId: 'on' });
   try {
