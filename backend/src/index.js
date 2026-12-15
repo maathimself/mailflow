@@ -299,8 +299,9 @@ try {
 }
 
 const PORT = process.env.PORT || 3000;
-httpServer.listen(PORT, () => {
-  console.log(`MailFlow backend running on port ${PORT}`);
+const HOST = process.env.HOST || undefined;
+httpServer.listen(PORT, HOST, () => {
+  console.log(`MailFlow backend running on ${HOST ? `${HOST} ` : ''}port ${PORT}`);
 });
 
 function exitAfterClose(code, { wsCode = 1001, wsReason = 'Shutting down' } = {}) {
