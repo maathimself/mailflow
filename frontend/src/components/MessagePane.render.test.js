@@ -1063,6 +1063,9 @@ describe('the spam shortcut in the reading pane', () => {
     const filter = () => document.querySelector('input[placeholder="contextMenu.folders.search"]');
     await React.act(async () => { shortcutBus.emit('moveToFolderOpen'); await new Promise(r => setTimeout(r, 20)); });
     assert.ok(filter(), 'the picker is open');
+    // List first, MailApp closes the open message on Escape unless a dialog is open. The picker
+    // has to count as one, or a single Escape closed both it and the message.
+    assert.ok(filter().closest('[role="dialog"]'), 'the picker is a dialog');
     await React.act(async () => {
       filter().dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     });
