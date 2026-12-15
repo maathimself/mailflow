@@ -30,6 +30,7 @@ import { safeFilename, attachmentDisposition, truncateFilename } from '../utils/
 import { tokenize, extractFlagFeatures } from '../services/spamTokenizer.js';
 import { updateIncrementalForUser } from '../services/spamModelStore.js';
 import { findOwnedAccount, findOwnedMessage, findOwnedMessages, SIBLING_COUNT } from '../services/ownership.js';
+import { capSubject } from '../services/headerField.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -771,7 +772,7 @@ router.get('/messages/:id/headers', async (req, res) => {
     const storedSubjectMissing = !message.subject || message.subject === '(no subject)';
     if (storedSubjectMissing && headers?.trim()) {
       const parsed = parseRawHeaders(headers);
-      const imapSubject = decodeMimeWords(parsed.subject || '').trim();
+      const imapSubject = capSubject(decodeMimeWords(parsed.subject || '').trim());
       if (imapSubject && imapSubject !== '(no subject)') {
         resolvedSubject = imapSubject;
         await query('UPDATE messages SET subject = $1 WHERE id = $2', [imapSubject, id]);

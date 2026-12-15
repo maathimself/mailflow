@@ -6550,7 +6550,7 @@ export class ImapManager {
     // Self-rooting orphaned every sent message into its own thread, showing as a duplicate
     // "shadow" separate from the conversation (#378).
     const threadId = msgId
-      ? await computeThreadId(account.id, msgId, sanitizeStr(inReplyTo), sanitizeStr(references), sanitizeStr(subject),
+      ? await computeThreadId(account.id, msgId, sanitizeStr(inReplyTo), sanitizeStr(references), capSubject(sanitizeStr(subject)),
         { fromEmail, to, cc, own: account.email_address })
       : null;
     await query(`
@@ -6675,7 +6675,8 @@ export class ImapManager {
       JSON.stringify(['\\Draft', '\\Seen']),
       bodyHtml != null ? sanitizeStr(bodyHtml) : null,
       bodyText != null ? sanitizeStr(bodyText) : null,
-      threadId || headerIds(references)[0] || inReplyTo || msgId || null,
+      // Cut like every thread id, so a long root id cannot overflow the thread_key indexes (#892).
+      capHeaderField(threadId || headerIds(references)[0] || inReplyTo || msgId || null),
       JSON.stringify(Array.isArray(bcc) ? bcc : []),
       references,
       Boolean(hasAttachments),

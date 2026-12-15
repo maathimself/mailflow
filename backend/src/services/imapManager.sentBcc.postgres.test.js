@@ -84,4 +84,13 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('Sent row Bcc (upsertSe
     expect(rows[0].subject.startsWith('件名件名')).toBe(true);
   });
 
+  it('caps the thread id of a draft replying under a several-KB root id (#892)', async () => {
+    const huge = `<${'z'.repeat(4000)}@example.com>`;
+    await ImapManager.prototype.upsertDraftMessageRecord.call({}, account, 'Drafts', 6, {
+      messageId: '<draft6@example.com>', subject: 'Re: hi', references: `${huge} <p@example.com>`, inReplyTo: '<p@example.com>',
+    });
+    const { rows } = await database.query("SELECT thread_id FROM messages WHERE uid = 6 AND folder = 'Drafts'");
+    expect(rows[0].thread_id).toBe(huge.slice(0, 500));
+  });
+
 });
