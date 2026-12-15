@@ -1056,6 +1056,19 @@ describe('the spam shortcut in the reading pane', () => {
     await React.act(async () => { root.render(null); });
   });
 
+  test('Escape closes the Move picker the move shortcut opened', async (t) => {
+    t.mock.method(api, 'getFolders', async () => [{ path: 'INBOX', name: 'INBOX' }, { path: 'Projects', name: 'Projects' }]);
+    await show({ ...MSG_S, id: 'move-2' });
+    t.after(() => React.act(async () => { root.render(null); }));
+    const filter = () => document.querySelector('input[placeholder="contextMenu.folders.search"]');
+    await React.act(async () => { shortcutBus.emit('moveToFolderOpen'); await new Promise(r => setTimeout(r, 20)); });
+    assert.ok(filter(), 'the picker is open');
+    await React.act(async () => {
+      filter().dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    assert.ok(!filter(), 'Escape closes it');
+  });
+
   test('leaves it to a message window on top', async (t) => {
     const markSpam = t.mock.method(api, 'markSpam', async () => ({}));
     await show({ ...MSG_S, id: 'spam-3' });
