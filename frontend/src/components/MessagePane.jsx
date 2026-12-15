@@ -934,6 +934,13 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     if (!showMovePicker) setMoveSearch('');
   }, [showMovePicker]);
 
+  useEffect(() => {
+    if (!showMovePicker) return;
+    const onKey = e => { if (e.key === 'Escape') setShowMovePicker(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showMovePicker]);
+
   const movePluginSections = usePluginCollected('move-picker-sections', {
     account, messages: message ? [message] : [], currentFolder: message?.folder,
     onClose: () => setShowMovePicker(false), t,
