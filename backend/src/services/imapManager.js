@@ -1773,7 +1773,7 @@ export function shouldPrewarmPool(profile) {
 export function hasIdlePooledClient(pools, accountId) {
   const pool = pools.get(accountId);
   if (!pool) return false;
-  return pool.clients.some(c => c && c.usable !== false && !pool.inUse.has(c));
+  return pool.clients.some(c => c && c.usable !== false && !pooledClientTokenExpired(c) && !pool.inUse.has(c));
 }
 
 // Per-account connection pool for body fetches — avoids TLS handshake on every click
@@ -2197,8 +2197,28 @@ async function handOutPooledClient(pool, client) {
 export function isPooledClientDead(client) {
   if (!client) return true;
   if (client.usable === false || client.isClosed === true) return true;
+  if (pooledClientTokenExpired(client)) return true;
   if (client.states && client.state === client.states.LOGOUT) return true;
   return client.socket?.destroyed === true;
+}
+
+// Exchange Online ends an IMAP session when the OAuth token it logged in with expires: the next
+// command fails with "Connection not available" (BYE, a few minutes after expiry). A pooled
+// session outlived it, so once an hour, 8 minutes after the token refresh, the folder-status pass
+// on a Microsoft account failed and its counts waited out a backoff (#875 put that pass on the
+// pool). A session logged in with such a token is therefore retired a minute before the token
+// expires; the next acquisition logs in with the refreshed one. Gmail keeps an XOAUTH2 session
+// past its token's expiry, so only Microsoft logins are stamped (loginTokenExpiry).
+export const POOL_TOKEN_MARGIN_MS = 60_000;
+export function pooledClientTokenExpired(client, now = Date.now()) {
+  const expiry = client?.mfLoginTokenExpiry;
+  return typeof expiry === 'number' && now >= expiry - POOL_TOKEN_MARGIN_MS;
+}
+// When a session logged in with `account`'s token must be retired, or null when it need not be.
+export function loginTokenExpiry(account) {
+  if (account?.oauth_provider !== 'microsoft' || !account.oauth_token_expiry) return null;
+  const at = new Date(account.oauth_token_expiry).getTime();
+  return Number.isFinite(at) ? at : null;
 }
 
 // Takes dead sessions out of the pool and closes them, so they stop counting toward its cap.
@@ -2295,6 +2315,9 @@ export async function acquirePooledClient(account, { background = false } = {}) 
       // Connect with the shared IPv4-fallback helper (#382); it attaches the #360 handshake-error
       // listener and recovers from a stalled IPv6 handshake by retrying IPv4-only.
       const client = await connectImapClient(freshAccount, resolved, { policy }, 30000, 'IMAP pool connect');
+      // The token this session logged in with, for pooledClientTokenExpired.
+      const tokenExpiry = loginTokenExpiry(freshAccount);
+      if (tokenExpiry != null) client.mfLoginTokenExpiry = tokenExpiry;
       // Remove from pool immediately when the server closes the socket, then
       // wake any waiters so they can claim another idle connection if one exists.
       client.on('close', () => {
