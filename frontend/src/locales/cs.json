@@ -736,6 +736,8 @@
       "removeHighlight": "Odebrat zvýraznění",
       "fontDefault": "Výchozí",
       "moreFormatting": "Další formátování",
+      "directionLtr": "Zleva doprava",
+      "directionRtl": "Zprava doleva",
       "aiAssist": "Pomoc AI",
       "aiWriteDraft": "Napsat návrh",
       "aiImprove": "Vylepšit",

@@ -188,6 +188,8 @@
       "aiNotAllowed": "관리자가 이 계정에서 AI를 사용할 수 없도록 설정했습니다.",
       "aiFeatureOff": "관리자가 AI 작성 도우미를 껐습니다.",
       "moreFormatting": "추가 서식 지정",
+      "directionLtr": "왼쪽에서 오른쪽으로",
+      "directionRtl": "오른쪽에서 왼쪽으로",
       "aiPanelTitle": "AI 제안"
     },
     "priority": "우선순위",

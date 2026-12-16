@@ -755,6 +755,42 @@ describe('sanitizeSignature', () => {
   });
 });
 
+// ── text direction in outgoing mail (#765) ─────────────────────────────────
+
+for (const [name, sanitize] of [['sanitizeComposeBody', sanitizeComposeBody], ['sanitizeSignature', sanitizeSignature]]) {
+  describe(`${name}: text direction`, () => {
+    it('keeps the direction the composer writes on headings, paragraphs and lists', () => {
+      const html = '<h2 dir="rtl">عنوان</h2><p dir="rtl">مرحبا (غدا).</p><ul dir="rtl"><li><p dir="rtl">بند</p></li></ul>'
+        + '<ol dir="rtl"><li><p>بند</p></li></ol><p dir="ltr">Hello.</p><p dir="auto">Hello.</p>';
+      expect(sanitize(html)).toBe(html);
+    });
+
+    it('keeps it on a wrapper written in HTML mode', () => {
+      const html = '<div dir="rtl"><p>مرحبا.</p><table><tbody><tr><td dir="ltr">MailFlow</td></tr></tbody></table></div>';
+      expect(sanitize(html)).toBe(html);
+    });
+
+    it('keeps it on a link, next to the attributes links are given', () => {
+      const out = sanitize('<a dir="rtl" href="https://example.com">رابط</a>');
+      expect(out).toContain('dir="rtl"');
+      expect(out).toContain('href="https://example.com"');
+      expect(out).toContain('rel="noopener noreferrer"');
+    });
+
+    it('writes it in lower case', () => {
+      expect(sanitize('<p dir=" RTL ">مرحبا.</p>')).toBe('<p dir="rtl">مرحبا.</p>');
+    });
+
+    it.each(['sideways', '', 'rtl ltr', 'rtl;', 'javascript:alert(1)'])('drops dir=%j, which is not a direction', (dir) => {
+      expect(sanitize(`<p dir="${dir}">Hello.</p>`)).toBe('<p>Hello.</p>');
+    });
+
+    it('adds none to a block that has none', () => {
+      expect(sanitize('<p>Hello.</p><ul><li>One</li></ul>')).toBe('<p>Hello.</p><ul><li>One</li></ul>');
+    });
+  });
+}
+
 // ── outgoing hrefs must survive the send path ───────────────────────────────────────────
 //
 // A disallowed scheme makes sanitize-html drop the href attribute but keep the <a>, so the
