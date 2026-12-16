@@ -81,6 +81,20 @@ test('the sidebar and Compose skin applies only inside the desktop shell, never 
   assert.ok(seen > 0);
 });
 
+test('the collapsed sidebar hides the whole logo, which cannot fit the 64px brand column', () => {
+  // The menu button already takes 60px of the column, so a 28px mark left behind would
+  // overflow into the search slot and be painted over by the search field.
+  const collapsed = '[data-mailflow-layout="gmail"] .gmail-shell[data-sidebar-collapsed] .gmail-logo';
+  const values = {};
+  css.walkRules(collapsed, rule => rule.walkDecls(decl => { values[decl.prop] = decl.value; }));
+  assert.equal(values.display, 'none');
+  css.walkRules(rule => {
+    for (const selector of rule.selectors) {
+      assert.ok(!/data-sidebar-collapsed\] \.gmail-logo \S/.test(selector), `${selector} only hides part of the logo`);
+    }
+  });
+});
+
 test('unread emphasis reaches the elements whose inline weight would otherwise win', () => {
   // The row renderer sets fontWeight inline on the subject, on the sender's child span and
   // never on the date; inline styles beat a plain rule, so only !important gets through.

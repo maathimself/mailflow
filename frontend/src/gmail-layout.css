@@ -42,7 +42,7 @@
 [data-mailflow-layout="gmail"] .gmail-header .gmail-header-control { width: 40px; height: 40px; margin-left: auto; }
 [data-mailflow-layout="gmail"] .gmail-logo { display: flex; align-items: center; gap: 10px; margin-left: 4px; min-width: 0; }
 [data-mailflow-layout="gmail"] .gmail-logo span { font-size: 22px; line-height: 28px; font-weight: 400; white-space: nowrap; }
-[data-mailflow-layout="gmail"] .gmail-shell[data-sidebar-collapsed] .gmail-logo span { display: none; }
+[data-mailflow-layout="gmail"] .gmail-shell[data-sidebar-collapsed] .gmail-logo { display: none; }
 [data-mailflow-layout="gmail"] .gmail-search-slot { flex: 0 1 720px; min-width: 160px; }
 [data-mailflow-layout="gmail"] .gmail-search-slot .mail-search input {
   height: 48px;
