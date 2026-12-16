@@ -234,8 +234,8 @@ describe('account form: verified brand logos', () => {
     await click(document.querySelector('button[title="common.edit"]'));
   }
 
-  test('an account without the setting stays off and Save sends false', async () => {
-    await openEdit(ACCOUNT);
+  test('an account with the setting off stays off and Save sends false', async () => {
+    await openEdit({ ...ACCOUNT, bimi_logos: false });
     assert.equal(toggle().getAttribute('aria-pressed'), 'false');
     await click(button('admin.accounts.saveChanges'));
 
@@ -263,15 +263,21 @@ describe('account form: verified brand logos', () => {
     assert.equal(sent[0].updates.trusted_authserv_id, 'mx.trusted.example');
   });
 
-  test('the authserv-id hint is about antispam, so it goes away when only logos need the field', async () => {
+  test('the authserv-id hint goes away when only logos need the field', async () => {
+    const original = spamApi.getAuthservIds;
     spamApi.getAuthservIds = async () => ({ analyzed: 0, detected: [] });
-    const none = () => document.body.textContent.includes('admin.accounts.trustedAuthservDetectedNone');
-    await openEdit({ ...ACCOUNT, antispam_enabled: true, bimi_logos: true });
-    assert.equal(none(), true);
-    const antispam = [...document.querySelectorAll('div')]
-      .find(d => d.textContent === 'admin.accounts.antispamEnabled').parentElement.previousElementSibling;
-    await click(antispam);
-    assert.ok(trustedField(), 'the field stays for logos');
-    assert.equal(none(), false);
+    try {
+      const none = () => document.body.textContent.includes('admin.accounts.trustedAuthservDetectedNone');
+      await openEdit({ ...ACCOUNT, antispam_enabled: true, bimi_logos: true });
+      assert.equal(none(), true);
+      const antispam = document.evaluate(
+        '//div[text()="admin.accounts.antispamSection"]/following-sibling::div[1]/button',
+        document, null, window.XPathResult.FIRST_ORDERED_NODE_TYPE, null,
+      ).singleNodeValue;
+      await click(antispam);
+      assert.equal(none(), false);
+    } finally {
+      spamApi.getAuthservIds = original;
+    }
   });
 });

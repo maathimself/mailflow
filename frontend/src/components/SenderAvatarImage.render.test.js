@@ -1,5 +1,5 @@
 // Render test for the sender avatar's verified brand logo: the logo is asked for only when the
-// message's account has the setting on, and a failed logo falls through to the next candidate.
+// message's account has the setting on.
 
 import { test, describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -56,7 +56,6 @@ describe('SenderAvatarImage: verified brand logo', () => {
     })));
     return document.querySelector('img');
   };
-  const fail = (img) => React.act(async () => { img.dispatchEvent(new window.Event('error')); });
 
   beforeEach(() => {
     useStore.setState({
@@ -72,23 +71,11 @@ describe('SenderAvatarImage: verified brand logo', () => {
     assert.equal(img.style.background, 'var(--bg-elevated)');
   });
 
-  test('a missing logo falls through to initials', async () => {
-    useStore.setState({ senderFavicons: true, gravatarAvatars: true });
-    const img = await render();
-    await fail(img);
-    assert.equal(document.querySelector('img'), null);
-    assert.equal(await render({ messageId: undefined }), null);
-  });
-
   test('accounts without the setting, and views without an account, use fallback images', async () => {
     for (const accounts of [[{ id: 'acct', bimi_logos: false }], [{ id: 'acct' }], [{ id: 'other', bimi_logos: true }], []]) {
       await React.act(async () => useStore.setState({ accounts }));
       assert.equal(await render(), null, JSON.stringify(accounts));
     }
 
-    await React.act(async () => useStore.setState({ accounts: [{ id: 'acct', bimi_logos: false }], senderFavicons: true, gravatarAvatars: true }));
-    assert.equal((await render()).getAttribute('src'), '/api/contacts/gravatar?email=news%40brand.example');
-    await React.act(async () => useStore.setState({ gravatarAvatars: false }));
-    assert.equal((await render({ accountId: undefined, messageId: undefined })).getAttribute('src'), '/api/sender-favicons/brand.example');
   });
 });

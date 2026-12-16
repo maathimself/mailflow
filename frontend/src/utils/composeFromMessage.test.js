@@ -209,23 +209,19 @@ describe('references chain', () => {
 
 describe('rowOwnMessage', () => {
   it('gives a conversation row its own message\'s sender and subject', () => {
-    const row = { id: 'm2', thread_id: 't', message_count: 2, subject: 'Question', from_name: 'Oldest', from_email: 'old@example.com',
+    const row = { id: 'm2', account_id: 'a2', bimi_account_id: 'a1', bimi_message_id: 'm1', reply_bimi_message_id: null, has_contact_photo: true, thread_id: 't', message_count: 2, subject: 'Question', from_name: 'Oldest', from_email: 'old@example.com',
       reply_subject: 'Re: Question', reply_from_name: 'Latest', reply_from_email: 'latest@example.com' };
-    const own = compose.rowOwnMessage(row);
-    assert.equal(own.subject, 'Re: Question');
-    assert.equal(own.from_name, 'Latest');
-    assert.equal(own.from_email, 'latest@example.com');
+    assert.deepEqual(compose.rowOwnMessage(row), { ...row, subject: 'Re: Question', from_name: 'Latest',
+      from_email: 'latest@example.com', bimi_message_id: null, bimi_account_id: 'a2', has_contact_photo: undefined });
   });
 
   it('leaves a plain message, or a row from before reply_subject, as it is', () => {
     const plain = { id: 'm1', subject: 'S', from_email: 'f@example.com' };
     assert.equal(compose.rowOwnMessage(plain), plain);
     assert.equal(compose.rowOwnMessage(null), null);
-    const noSubject = { subject: 'S', from_email: 'old@example.com', reply_from_email: 'new@example.com', reply_from_name: null };
-    const own = compose.rowOwnMessage(noSubject);
-    assert.equal(own.subject, 'S');
-    assert.equal(own.from_email, 'new@example.com');
-    assert.equal(own.from_name, null);
+    const noSubject = { account_id: 'a', bimi_account_id: 'a', bimi_message_id: null, reply_bimi_message_id: null, has_contact_photo: false, subject: 'S', from_email: 'old@example.com', reply_from_email: 'new@example.com', reply_from_name: null };
+    assert.deepEqual(compose.rowOwnMessage(noSubject), { ...noSubject, from_email: 'new@example.com', from_name: null,
+      bimi_message_id: null, bimi_account_id: 'a', has_contact_photo: undefined });
   });
 
   // The row's bimi_message_id belongs to the first sender; the reader shows the latest message.

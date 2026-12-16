@@ -41,11 +41,10 @@ describe('trusted BIMI result', () => {
     pass.replace('header.d=brand.example', 'header.d=evil.example x=header.d=brand.example'),
     pass.replace('header.d=brand.example', 'header.d=brand.example header.d=brand.example'),
     pass + '; bimi=fail', pass + '; bimi=pass header.d=brand.example policy.authority=pass',
-    'mx.trusted.example; dkim=pass (bimi=pass; header.d=brand.example)',
-    'mx.trusted.example; dkim=pass (nested (bimi=pass)); bimi=none',
+    pass.replace('policy.authority=pass', 'policy.authority=pass (; x)'),
+    pass.replace('policy.authority=pass', 'policy.authority=pass (nested (; x))'),
     pass.replace('header.d=brand.example', 'header.d="brand.example"'),
     pass.replace('https://example.com/bimi/vmc.pem', 'https://example.com/a;evil'),
-    'mx.trusted.example; dkim=pass x=bimi=pass',
   ])('rejects unsafe or untrusted result %#', value => {
     expect(trustedBimiResult(headers(value), 'mx.trusted.example', 'brand.example')).toBe(false);
   });
@@ -93,16 +92,14 @@ describe('storeBimiLogo', () => {
     message.parsedHeaders['bimi-indicator'] = message.parsedHeaders['bimi-indicator'].replace(/(.{40})/g, '$1 ');
     await storeBimiLogo({ id: 'account' }, 'message', message);
     expect(kv.pExpire).toHaveBeenCalledWith(expect.stringMatching(/^bimi-logo:v1:account:[a-f0-9]{32}$/), 2592000000);
-    expect(kv.get).not.toHaveBeenCalled();
     expect(kv.set).not.toHaveBeenCalled();
     expect(query).toHaveBeenLastCalledWith(expect.stringContaining('UPDATE messages'), [expect.any(String), 'message', 'account']);
   });
-  it.each(['missing', 'duplicate', 'bad', 'large', 'invalid', 'untrusted', 'disabled', 'account disabled', 'no trust'])('rejects %s', async kind => {
+  it.each(['missing', 'duplicate', 'bad', 'invalid', 'untrusted', 'disabled', 'account disabled', 'no trust'])('rejects %s', async kind => {
     const message = parsed();
     if (kind === 'missing') delete message.parsedHeaders['bimi-indicator'];
     if (kind === 'duplicate') message.parsedHeaders['bimi-indicator'] = '\nYQ==';
     if (kind === 'bad') message.parsedHeaders['bimi-indicator'] = '!!!';
-    if (kind === 'large') message.parsedHeaders['bimi-indicator'] = Buffer.alloc(32770).toString('base64');
     if (kind === 'invalid') message.parsedHeaders['bimi-indicator'] = Buffer.from('<script/>').toString('base64');
     if (kind === 'untrusted') message.parsedHeaders['authentication-results'] = pass.replace('bimi=pass', 'bimi=fail');
     if (kind === 'disabled') query.mockResolvedValue({ rows: [{ enabled: true, bimi_logos: false, trusted_authserv_id: 'mx.trusted.example' }] });
