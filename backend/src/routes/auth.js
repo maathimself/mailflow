@@ -27,6 +27,8 @@ import { beginSecondFactor, completePendingLogin, createTrustedDevice, maskEmail
 import { confirmReauth, reauthFor, reauthState, userForReauth } from '../services/apiTokenReauth.js';
 import { sendSystemEmail } from '../services/mailer.js';
 import { DEFAULT_SESSION_DAYS, parseSessionDays, rememberSessionDays, sessionLifetimeMs } from '../services/sessionLifetime.js';
+import { passwordProblem } from '../services/accountRules.js';
+import { STASH_TOKEN_RE, putStash, takeStash, clearSessionStashes } from '../services/lockComposeStash.js';
 
 const router = Router();
 
@@ -52,6 +54,10 @@ const authLimiter = rateLimit(authLimiterConfig);
 router.post('/register', authLimiter, async (req, res) => {
   const { username, password, inviteToken } = req.body;
   if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
+  // The rules every other password route applies; registration had none, so an account could be
+  // made with a one-character password, and bcrypt ignored anything past 72 bytes.
+  const passwordIssue = passwordProblem(password);
+  if (passwordIssue) return res.status(400).json({ error: passwordIssue });
   const trimmedUsername = username.toLowerCase().trim();
   if (trimmedUsername.length < 1 || trimmedUsername.length > 120) {
     return res.status(400).json({ error: 'Username must be between 1 and 120 characters' });
@@ -484,6 +490,9 @@ router.post('/logout', async (req, res) => {
       .catch(err => console.error('logout: failed to delete trusted device:', err.message));
   }
 
+  // A composer kept across the lock screen belongs to this session only.
+  clearSessionStashes(sessionId).catch(err => console.error('logout: failed to delete compose stash:', err.message));
+
   // A push subscription belongs to the user, not the session, so without this the
   // signed-out user's new-mail notifications keep arriving on this device. Only this
   // browser's endpoint goes; the user's other devices keep theirs.
@@ -568,6 +577,27 @@ router.post('/unlock', async (req, res) => {
   res.json({ ok: true });
 });
 
+// The composer open when the screen locked (services/lockComposeStash.js). PUT is allowed while
+// locked (middleware/screenLock.js) and only writes; GET goes through the lock gate, so the
+// state comes back only after the PIN is verified, not to a page shown a forged unlock answer.
+router.put('/compose-stash', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { token, data } = req.body || {};
+  if (typeof token !== 'string' || !STASH_TOKEN_RE.test(token)) return res.status(400).json({ error: 'Invalid token' });
+  if (data !== null && (typeof data !== 'object' || Array.isArray(data))) return res.status(400).json({ error: 'Invalid data' });
+  await putStash({ sessionId: req.sessionID, userId: req.session.userId, token, data });
+  res.json({ ok: true });
+});
+
+router.get('/compose-stash/:token', async (req, res) => {
+  if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { token } = req.params;
+  if (!STASH_TOKEN_RE.test(token)) return res.status(400).json({ error: 'Invalid token' });
+  const result = await takeStash({ sessionId: req.sessionID, userId: req.session.userId, token });
+  if (!result.found) return res.status(404).json({ error: 'Not found' });
+  res.json({ data: result.data });
+});
+
 router.post('/lock-pin', async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const pin = String(req.body?.pin ?? '');
@@ -598,6 +628,50 @@ router.delete('/lock-pin', async (req, res) => {
   await query('UPDATE users SET lock_pin_hash = NULL WHERE id = $1', [req.session.userId]);
   res.json({ ok: true });
 });
+
+// A signed-in user changes their own password (#816); until now only an admin, or a reset link sent
+// by system email, could. The current password is required: a session alone, perhaps one left
+// open on a shared computer, must not be able to set one its holder does not know. The route sits
+// behind the sign-in rate limit, so the session cannot be used to guess the current password.
+// Every other session ends, and trusted devices and pending reset links and email codes go, as with
+// a reset. API tokens and linked sign-in providers stay: this is also the routine change, and the
+// Security tab lists both for anyone who wants them gone. An account without a password (single
+// sign-on only) has none to change. Exported for auth.changePassword.test.js.
+export async function changeOwnPassword(req, res) {
+  const userId = req.session?.userId;
+  if (!userId) return res.status(401).json({ error: 'Not authenticated' });
+  const { currentPassword, newPassword } = req.body ?? {};
+  if (typeof currentPassword !== 'string' || !currentPassword) {
+    return res.status(400).json({ error: 'Current password required', code: 'current_required' });
+  }
+  const problem = passwordProblem(newPassword);
+  if (problem) return res.status(400).json({ error: problem, code: 'weak_password' });
+
+  const { rows: [user] } = await query('SELECT username, password_hash FROM users WHERE id = $1', [userId]);
+  if (!user) return res.status(401).json({ error: 'Not authenticated' });
+  if (!user.password_hash) {
+    return res.status(400).json({ error: 'This account signs in with single sign-on and has no password to change', code: 'no_password' });
+  }
+  if (!(await bcrypt.compare(currentPassword, user.password_hash))) {
+    logAuthEvent('password_change_fail', { username: user.username, userId, ip: req.ip, success: false });
+    return res.status(403).json({ error: 'Current password is incorrect', code: 'wrong_password' });
+  }
+
+  const hash = await bcrypt.hash(newPassword, 12);
+  await withTransaction(async client => {
+    await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
+    await client.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, userId]);
+    await client.query('DELETE FROM trusted_devices WHERE user_id = $1', [userId]);
+    await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [userId]);
+    await client.query('DELETE FROM email_otp_tokens WHERE user_id = $1', [userId]);
+  });
+  // After the commit, so a rolled-back change leaves the other sessions alone.
+  await destroyUserSessions(userId, { exceptSessionId: req.sessionID });
+  logAuthEvent('password_changed', { username: user.username, userId, ip: req.ip, success: true });
+  res.locals.resetRateLimit?.();
+  res.json({ ok: true });
+}
+router.post('/change-password', authLimiter, changeOwnPassword);
 
 router.patch('/profile', async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
@@ -695,7 +769,10 @@ export async function patchPreferences(req, res) {
           autoLockMinutes, showMobileAvatars, gravatarAvatars, folderSyncInterval,
           folderOrder, senderFavicons, showMessagePreviews, defaultSender,
           conversationMode, hoverActionSet, autoOpenReplyDrafts, afterRemove, darkEmailBodies, listSort,
-          timeFormat, sessionDays, quoteStyle } = req.body;
+          timeFormat, sessionDays, autosaveDrafts, undoSendSeconds, quoteStyle } = req.body;
+  if (autosaveDrafts !== undefined && typeof autosaveDrafts !== 'boolean') {
+    return res.status(400).json({ error: 'autosaveDrafts must be a boolean' });
+  }
   if (autoOpenReplyDrafts !== undefined && typeof autoOpenReplyDrafts !== 'boolean') {
     return res.status(400).json({ error: 'autoOpenReplyDrafts must be a boolean' });
   }
@@ -772,6 +849,10 @@ export async function patchPreferences(req, res) {
   // How long a sign-in lasts without use (D#400): a choice from SESSION_DAY_CHOICES, or 0 for the
   // server default. Anything else is ignored, as for the other choices above.
   const sessionDaysVal = sessionDays !== undefined ? parseSessionDays(sessionDays) : null;
+  // Undo Send delay (#769): 0 (Off) sends straight away, otherwise 5/10/20/30 seconds.
+  // 0 is meaningful, so the check is an includes() on the number, not a truthiness test.
+  const undoSendSecondsVal = undoSendSeconds != null && [0, 5, 10, 20, 30].includes(Number(undoSendSeconds))
+    ? String(Number(undoSendSeconds)) : null;
   // #440: which hover quick actions the message list shows. Same vocabulary and canonical
   // order as frontend/src/utils/hoverActions.js; unknown keys are dropped rather than stored.
   const HOVER_ACTION_KEYS = ['markRead', 'star', 'archive', 'snooze', 'delete', 'move'];
@@ -835,7 +916,9 @@ export async function patchPreferences(req, res) {
       || CASE WHEN $48::jsonb IS NOT NULL THEN jsonb_build_object('listSort', $48::jsonb) ELSE '{}'::jsonb END
       || CASE WHEN $49::text IS NOT NULL THEN jsonb_build_object('timeFormat', $49::text) ELSE '{}'::jsonb END
       || CASE WHEN $50::int IS NOT NULL THEN jsonb_build_object('sessionDays', $50::int) ELSE '{}'::jsonb END
-      || CASE WHEN $51::text IS NOT NULL THEN jsonb_build_object('quoteStyle', $51::text) ELSE '{}'::jsonb END
+      || CASE WHEN $51::boolean IS NOT NULL THEN jsonb_build_object('autosaveDrafts', $51::boolean) ELSE '{}'::jsonb END
+      || CASE WHEN $52::text IS NOT NULL THEN jsonb_build_object('undoSendSeconds', $52::text) ELSE '{}'::jsonb END
+      || CASE WHEN $53::text IS NOT NULL THEN jsonb_build_object('quoteStyle', $53::text) ELSE '{}'::jsonb END
     WHERE id = $1
   `, [req.session.userId, theme ?? null, font ?? null, layout ?? null, notificationSound ?? null,
       pageSize ?? null, scrollMode ?? null, syncInterval ?? null,
@@ -847,7 +930,8 @@ export async function patchPreferences(req, res) {
       rightSidebarWidth, rightSidebarHidden, gtdCollapsedSectionsJson, gtdPetSlug, autoLockMinutesVal,
       showMobileAvatars ?? null, gravatarAvatars ?? null, folderSyncIntervalVal, folderOrderJson, senderFaviconsVal,
       showMessagePreviews ?? null, defaultSenderVal, conversationModeVal, hoverActionSetJson, autoOpenReplyDrafts ?? null,
-      afterRemoveVal, darkEmailBodies ?? null, listSortJson, timeFormatVal, sessionDaysVal, quoteStyleVal]);
+      afterRemoveVal, darkEmailBodies ?? null, listSortJson, timeFormatVal, sessionDaysVal, autosaveDrafts ?? null,
+      undoSendSecondsVal, quoteStyleVal]);
 
   if (sessionDaysVal != null) {
     rememberSessionDays(req.session.userId, sessionDaysVal);

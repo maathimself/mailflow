@@ -2,16 +2,53 @@ import { WebSocketServer } from 'ws';
 import { recordWsConnect, recordWsDisconnect } from './diagnosticsRing.js';
 
 // Derive the expected origin from APP_URL once at startup.
-// If APP_URL is not set, origin validation is skipped — log a warning so operators know.
+// If APP_URL is not set, origin validation is skipped outside production; log a warning so operators know.
 const ALLOWED_ORIGIN = (() => {
   try { return process.env.APP_URL ? new URL(process.env.APP_URL).origin : null; } catch { return null; }
 })();
 if (!ALLOWED_ORIGIN) {
   if (process.env.NODE_ENV === 'production') {
-    console.error('FATAL: APP_URL is not set in production — WebSocket connections with an Origin header will be rejected.');
+    console.error('FATAL: APP_URL is not set in production. Only WebSocket connections from the address the page was loaded from will be accepted.');
   } else {
     console.warn('WARNING: APP_URL is not set — WebSocket origin validation is disabled. Set APP_URL in .env for production.');
   }
+}
+
+// Whether a WebSocket upgrade may proceed, judged by its Origin header. Browsers always send Origin
+// on a WebSocket upgrade, and a page cannot set it or Host itself, so the check stops another site
+// from opening a socket with the user's cookies (cross-site WebSocket hijacking). Accepted:
+//  - no Origin: not a browser, so not a hijack (it still needs a session cookie);
+//  - APP_URL's origin;
+//  - an origin naming the very address the request was sent to (its Host header): the page and the
+//    socket are same-origin. MailFlow reached at a second name or an IP (a LAN address beside the
+//    public name) then keeps its live updates, where it used to be refused while everything else
+//    worked. A site that points its own name at the server (DNS rebinding) passes this too, but
+//    the browser sends it no MailFlow cookie, so the socket is closed as unauthorized.
+// Without APP_URL, outside production, every origin is accepted, as before.
+export function isAllowedWsOrigin(origin, host, { allowedOrigin = ALLOWED_ORIGIN, production = process.env.NODE_ENV === 'production' } = {}) {
+  if (!origin) return true;
+  if (allowedOrigin && origin === allowedOrigin) return true;
+  if (host) {
+    try {
+      if (new URL(origin).host.toLowerCase() === String(host).toLowerCase()) return true;
+    } catch { /* "null" or malformed: not same-origin */ }
+  }
+  return !allowedOrigin && !production;
+}
+
+// A refusal is logged, once per origin per 10 minutes: it closes the socket before the connect and
+// disconnect lines, so the only trace used to be a tab that never got live updates.
+const REFUSAL_LOG_MS = 10 * 60 * 1000;
+const refusalsLogged = new Map();
+function logRefusedOrigin(origin, host, now = Date.now()) {
+  const key = String(origin).slice(0, 200);
+  if (now - (refusalsLogged.get(key) ?? -Infinity) < REFUSAL_LOG_MS) return;
+  if (refusalsLogged.size > 100) refusalsLogged.clear();
+  refusalsLogged.set(key, now);
+  console.warn(
+    `WebSocket refused from ${key}: it matches neither APP_URL (${ALLOWED_ORIGIN ?? 'not set'}) nor the address it was sent to (${String(host ?? 'none').slice(0, 200)}). `
+    + `If MailFlow is opened at ${key}, set APP_URL to it: until then that tab gets no live updates or notification sounds.`
+  );
 }
 
 // Clients only ever send a small ping, in a single frame. ws otherwise buffers
@@ -38,15 +75,10 @@ export function setupWebSocket(wss, sessionMiddleware, imapManager) {
       console.warn('WebSocket transport error:', err.message);
       ws.terminate();
     });
-    // Reject cross-origin WebSocket connections when APP_URL is configured.
-    // Browsers always send Origin on WS upgrades; absence means a non-browser client.
+    // Reject cross-origin WebSocket connections (see isAllowedWsOrigin).
     const origin = req.headers.origin;
-    if (ALLOWED_ORIGIN && origin && origin !== ALLOWED_ORIGIN) {
-      ws.close(1008, 'Forbidden');
-      return;
-    }
-    // In production without APP_URL, reject browser connections (non-browser clients omit Origin)
-    if (!ALLOWED_ORIGIN && process.env.NODE_ENV === 'production' && origin) {
+    if (!isAllowedWsOrigin(origin, req.headers.host)) {
+      logRefusedOrigin(origin, req.headers.host);
       ws.close(1008, 'Forbidden');
       return;
     }

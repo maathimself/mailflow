@@ -4,7 +4,7 @@ import { closeHistory } from '@tiptap/pm/history';
 import DOMPurify from 'dompurify';
 import { useTranslation } from 'react-i18next';
 import { useMobile } from '../hooks/useMobile.js';
-import { createComposeExtensions, createComposeEditorProps, RichToolbar, resizeImageToDataUrl } from './ComposeModal.jsx';
+import { createComposeExtensions, createComposeEditorProps, RichToolbar, prepareEditorImage, editorImageAttrs } from './ComposeModal.jsx';
 
 // Shared composer surface for reusable mail content, without sending or draft side effects.
 export default function ComposeContentEditor({ value, onChange, disabled = false, renderActions }) {
@@ -67,8 +67,9 @@ export default function ComposeContentEditor({ value, onChange, disabled = false
       event.target.value = '';
       if (!file) return;
       try {
-        const src = await resizeImageToDataUrl(file);
-        if (!editor.isDestroyed) editor.chain().focus().setImage({ src }).run();
+        // Templates are saved in a body capped at 1 MB.
+        const image = await prepareEditorImage(file, 800, { maxGifBytes: 512 * 1024 });
+        if (!editor.isDestroyed) editor.chain().focus().setImage(editorImageAttrs(image)).run();
       } catch (failure) { setError(failure.message); }
     }} />
     {error && <p role="alert">{error}</p>}

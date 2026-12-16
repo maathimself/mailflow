@@ -49,10 +49,12 @@ export function mergeCountSnapshots(previous, incoming) {
 
 // Whether the window for account `id` still stands at `now`. Until its backstop, always. Past it,
 // only while the server has not counted the mailbox since the change, and for PENDING_HOLD_MS at
-// most. Without `server` (or a window without a watermark), the backstop alone decides.
+// most. Without `server` (or a window without a watermark), the backstop alone decides. A window
+// whose changes cancel out (an action undone) holds nothing back from the server's count, so it is
+// not held: it kept new mail off the badge until the next periodic count.
 function pendingOpen(id, p, server, now) {
   if (p.expiresAt > now) return true;
-  if (!server || p.sinceRevision == null || !(p.holdUntil > now)) return false;
+  if (!server || p.delta === 0 || p.sinceRevision == null || !(p.holdUntil > now)) return false;
   return countedRevision(server.snapshots?.[id]) <= BigInt(p.sinceRevision);
 }
 

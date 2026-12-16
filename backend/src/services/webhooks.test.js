@@ -6,7 +6,7 @@ vi.mock('./encryption.js', () => ({ isEncrypted: value => value?.startsWith('enc
 import { query } from './db.js';
 import { consume } from './rateLimiter.js';
 import { safeFetch } from './safeFetch.js';
-import { getWebhook, saveWebhook, notifyWebhook, webhookRequest, validateAdminSettings, saveWebhookAdminSettings } from './webhooks.js';
+import { getWebhook, saveWebhook, notifyWebhook, webhookLink, webhookRequest, validateAdminSettings, saveWebhookAdminSettings } from './webhooks.js';
 
 let row, admin;
 beforeEach(async () => {
@@ -219,5 +219,57 @@ describe('delivery policy cache', () => {
     query.mockRejectedValueOnce(new Error('database unavailable'));
     await expect(send()).rejects.toThrow('database unavailable');
     expect(await send()).toEqual({ sent: true });
+  });
+});
+
+// #834: a tap on the notification opens MailFlow, only when the user turned the link on.
+describe('a link back to MailFlow', () => {
+  const ID = '0f1e2d3c-4b5a-4968-8776-655443322110';
+  const details = { accountName: 'Work', count: 1, latest: { id: ID, fromName: 'Alice', subject: 'Hello' } };
+  let appUrl;
+  beforeEach(() => { appUrl = process.env.APP_URL; process.env.APP_URL = 'https://mail.example.com'; });
+  const restore = () => { if (appUrl === undefined) delete process.env.APP_URL; else process.env.APP_URL = appUrl; };
+
+  it('is left out unless the user turned it on', () => {
+    try {
+      const base = { ...row, token: null };
+      expect(webhookRequest({ ...base, format: 'ntfy' }, details).headers.Click).toBeUndefined();
+      expect(JSON.parse(webhookRequest({ ...base, format: 'gotify' }, details).body).extras).toBeUndefined();
+      expect(JSON.parse(webhookRequest(base, details).body)).toEqual({ account: 'Work', count: 1 });
+    } finally { restore(); }
+  });
+
+  it('opens the newest message: ntfy Click, Gotify click URL, generic url', () => {
+    try {
+      const on = { ...row, token: null, include_link: true };
+      const link = `https://mail.example.com/?m=${ID}`;
+      expect(webhookRequest({ ...on, format: 'ntfy' }, details).headers.Click).toBe(link);
+      expect(JSON.parse(webhookRequest({ ...on, format: 'gotify' }, details).body).extras).toEqual({ 'client::notification': { click: { url: link } } });
+      expect(JSON.parse(webhookRequest(on, details).body)).toEqual({ account: 'Work', count: 1, url: link });
+    } finally { restore(); }
+  });
+
+  it('opens the inbox without a message, keeps a path, and is never built from a bad id or address', () => {
+    try {
+      expect(webhookLink({}, 'https://mail.example.com/')).toBe('https://mail.example.com/');
+      expect(webhookLink({ id: ID }, 'https://example.com/mail/')).toBe(`https://example.com/mail/?m=${ID}`);
+      expect(webhookLink({ id: 'x\r\nSet-Cookie: a=b' }, 'https://mail.example.com')).toBe('https://mail.example.com/');
+      for (const bad of [null, '', 'not a url', 'javascript:alert(1)', 'ftp://mail.example.com']) expect(webhookLink({ id: ID }, bad)).toBeNull();
+      delete process.env.APP_URL;
+      expect(webhookRequest({ ...row, token: null, format: 'ntfy', include_link: true }, details).headers.Click).toBeUndefined();
+    } finally { restore(); }
+  });
+
+  it('is saved as a boolean and read back, with whether it can be used', async () => {
+    try {
+      await saveWebhook('user-1', { includeLink: true });
+      const params = query.mock.calls.find(([sql]) => sql.startsWith('INSERT INTO notification_webhooks'))[1];
+      expect(params[10]).toBe(true);
+      await expect(saveWebhook('user-1', { includeLink: 'yes' })).rejects.toThrow();
+      row.include_link = true;
+      expect(await getWebhook('user-1')).toMatchObject({ includeLink: true, linkAvailable: true });
+      delete process.env.APP_URL;
+      expect((await getWebhook('user-1')).linkAvailable).toBe(false);
+    } finally { restore(); }
   });
 });

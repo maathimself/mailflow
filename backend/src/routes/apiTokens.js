@@ -53,7 +53,7 @@ router.post('/', async (req, res) => {
   const { name, error: nameError } = normalizeTokenName(rawName);
   if (nameError) return res.status(400).json({ error: nameError });
   const scopes = normalizeScopes(rawScopes);
-  if (!scopes) return res.status(400).json({ error: 'Choose at least one scope: read, organize or draft' });
+  if (!scopes) return res.status(400).json({ error: 'Choose at least one scope: read, organize, draft or attachments' });
   const reauth = await reauthFor(user);
   const choices = expiryChoicesFor(reauth);
   if (!choices.includes(expiresInDays)) return res.status(400).json({ error: describeExpiry(choices) });

@@ -325,6 +325,8 @@
       "armed": "{{label}} — click again to download anyway"
     },
     "downloadAll": "Download all",
+    "attachmentsShowAll": "Show all {{count}}",
+    "attachmentsShowLess": "Show less",
     "reply": "Reply",
     "replyAll": "Reply All",
     "replyOptions": "Reply options",
@@ -393,6 +395,8 @@
       "button": "Unsubscribe",
       "done": "Unsubscribed successfully.",
       "error": "Unsubscribe failed.",
+      "manual": "Opened the unsubscribe page. Please confirm there.",
+      "manualMailto": "Your mail app opened an unsubscribe message. Send it to finish.",
       "moveToTrash": "Move to trash"
     },
     "aiClassify": {
@@ -407,6 +411,8 @@
       "position": "{{current}} of {{total}}",
       "download": "Download",
       "print": "Print",
+      "printFailed": "Couldn't print",
+      "printLocked": "Password-protected PDFs can't be printed from the app. Download it and print it from another app.",
       "preparingPrint": "Preparing… {{done}}/{{total}}",
       "close": "Close",
       "zoomIn": "Zoom in",
@@ -615,10 +621,17 @@
     "signOut": "Sign out",
     "signingOut": "Signing out…",
     "pinPlaceholder": "Enter PIN",
-    "wrongPin": "Incorrect PIN"
+    "wrongPin": "Incorrect PIN",
+    "composeLostTitle": "Your message could not be restored",
+    "composeLostBody": "The message you were writing when MailFlow locked could not be loaded again. Drafts has the last saved copy.",
+    "unlockRetry": "Could not reach MailFlow. Check your connection and try again."
   },
   "sidebar": {
     "allInboxes": "All Inboxes",
+    "allSent": "All Sent",
+    "allDrafts": "All Drafts",
+    "allArchive": "All Archive",
+    "unifiedViews": "Show inboxes, sent, drafts or archive from all accounts",
     "compose": "Compose",
     "toggleSidebar": "Toggle sidebar",
     "newFolder": "New folder",
@@ -806,6 +819,7 @@
   },
   "contextMenu": {
     "find": "Find",
+    "findAllBy": "Find all mails by",
     "open": "Open",
     "openInNewWindow": "Open in new window",
     "markRead": "Mark as read",
@@ -863,7 +877,7 @@
       "error": "Could not label message",
       "placeholder": "Copy or label selected message…"
     },
-    "placeholder": "Search actions…",
+    "placeholder": "Search actions and folders…",
     "noResults": "No actions found",
     "hint": {
       "navigate": "navigate",
@@ -876,7 +890,8 @@
       "settings": "Open Settings",
       "themes": "Open Themes",
       "switchTheme": "Switch to {{theme}} theme",
-      "accountInbox": "{{name}} — Inbox"
+      "accountInbox": "{{name}} — Inbox",
+      "goToFolder": "Go to {{folder}}"
     }
   },
   "shortcuts": {
@@ -967,6 +982,14 @@
       "delete": {
         "label": "Delete",
         "description": "Delete message / selection"
+      },
+      "markSpam": {
+        "label": "Mark as Spam",
+        "description": "Mark message / selection as spam"
+      },
+      "moveToFolder": {
+        "label": "Move",
+        "description": "Move message / selection to a folder"
       },
       "toggleStar": {
         "label": "Star",
@@ -1174,7 +1197,8 @@
       "running": "Running…",
       "runResult": "Done — {{matched}} of {{processed}} messages matched",
       "runStarted": "Running in the background — you'll be notified when it finishes",
-      "runError": "Failed to run rules"
+      "runError": "Failed to run rules",
+      "subTabServerFilters": "Server Filters"
     },
     "blockList": {
       "description": "Emails from blocked senders are automatically moved to trash.",
@@ -1249,6 +1273,9 @@
       "unifiedInboxSection": "Unified Inbox",
       "unifiedInboxEnabled": "Include in Unified Inbox",
       "unifiedInboxEnabledDesc": "Show messages from this account in All Inboxes, unified search, and category counts.",
+      "notificationsSection": "Notifications",
+      "notificationsEnabled": "New-mail notifications",
+      "notificationsEnabledDesc": "Show push, desktop, and in-app alerts for new mail in this account. A \"Notify me\" rule still alerts when this is off.",
       "categorizationSection": "Email Categorization",
       "categorizationEnabled": "Enable inbox categorization",
       "categorizationEnabledDesc": "Sort incoming emails into category tabs. Disabled by default.",
@@ -1336,6 +1363,8 @@
     },
     "messageList": {
       "autoOpenReplyDrafts": "Automatically open saved replies when selecting inbox messages",
+      "autosaveDrafts": "Save drafts automatically",
+      "autosaveDraftsDesc": "Save the message to Drafts while writing, at each pause and when switching away. When off, a message is saved only with \"Save draft\" or when another message is started. A browser asks before closing a page with unsaved text, but on a phone or in the MailFlow app, an unsaved message can be lost.",
       "title": "Message List",
       "senderFavicons": "Sender favicons",
       "senderFaviconsDesc": "Show website icons for senders without a contact photo. Only the sender's domain, never their full email address, is sent to Twenty Icons.",
@@ -1362,6 +1391,8 @@
       "swipeReplyDesc": "Open a reply composer",
       "swipeReplyAll": "Reply All",
       "swipeReplyAllDesc": "Open a reply-all composer",
+      "swipeSnooze": "Snooze",
+      "swipeSnoozeDesc": "Pick a time to bring the message back",
       "swipeDisabled": "Disabled",
       "swipeDisabledDesc": "Turn this swipe direction off",
       "syncFrequency": "Email Sync Frequency",
@@ -1417,6 +1448,9 @@
       "markReadDelayLabel": "Delay",
       "markReadDelaySeconds": "{{count}} second",
       "markReadDelaySeconds_other": "{{count}} seconds",
+      "undoSend": "Undo Send",
+      "undoSendDesc": "How long a sent message can be undone. Off sends it straight away.",
+      "undoSendOff": "Off",
       "hoverQuickActionsMode": "Quick actions on hover",
       "hoverQuickActionsOff": "Off",
       "hoverQuickActionsOffDesc": "Keep Quick Actions hidden until you use the context menu or shortcuts.",
@@ -1469,7 +1503,15 @@
       "notSupported": "Push notifications are not supported in this browser.",
       "iosHint": "To receive push notifications on iOS, add MailFlow to your Home Screen first: tap the Share button, then \"Add to Home Screen\".",
       "notConfigured": "Push notifications are not configured on this server. Add VAPID keys to the .env file to enable them.",
-      "loading": "Working…"
+      "loading": "Working…",
+      "failed": {
+        "permission": "Notifications weren't allowed. Press Enable again and choose Allow, or allow notifications for this site in your browser's settings.",
+        "brave": "Brave turns off push notifications by default. Open brave://settings/privacy, turn on \"Use Google services for push messaging\", restart Brave, then press Enable again.",
+        "timeout": "Your browser's push service didn't answer within 30 seconds. A VPN, firewall or privacy extension may be blocking it.",
+        "service": "Your browser's push service refused the subscription ({{detail}}). A VPN, firewall or privacy extension may be blocking it, and restarting the browser can help.",
+        "server": "MailFlow couldn't set up the subscription ({{detail}}). Try again in a moment.",
+        "other": "Push notifications couldn't be turned on ({{detail}})."
+      }
     },
     "security": {
       "title": "Security",
@@ -1572,7 +1614,27 @@
       "recoveryConfirmPassword": "Confirm the change with your password",
       "recoveryConfirmTotp": "Confirm the change with your current two-factor code",
       "recoveryConfirmOidc": "Confirm the change through single sign-on first. The button sends you to the provider to sign in again, then back here to save.",
-      "recoveryLoadFailed": "Your recovery email could not be loaded. Reload the page to change it."
+      "recoveryLoadFailed": "Your recovery email could not be loaded. Reload the page to change it.",
+      "password": {
+        "title": "Password",
+        "description": "Changing your password signs you out everywhere else. API tokens and linked single sign-on providers keep working: remove them if you think someone else knows your password.",
+        "ssoOnly": "You sign in with single sign-on, so there is no MailFlow password to change.",
+        "current": "Current password",
+        "new": "New password",
+        "confirm": "Confirm new password",
+        "save": "Change password",
+        "saving": "Changing…",
+        "changed": "Password changed. Your other sessions were signed out.",
+        "tooShort": "The new password must be at least 8 characters.",
+        "tooLong": "The new password is too long (at most 72 bytes).",
+        "mismatch": "The new passwords do not match.",
+        "wrongCurrent": "The current password is incorrect.",
+        "tooMany": "Too many attempts. Try again in a few minutes.",
+        "failed": "The password could not be changed."
+      },
+      "eventAdminUserCreate": "User added",
+      "eventPasswordChanged": "Password changed",
+      "eventPasswordChangeFail": "Failed password change"
     },
     "apiTokens": {
       "title": "API tokens",
@@ -1592,7 +1654,9 @@
       "scopeOrganizeDesc": "Mark read, star, archive, move, snooze and set categories. Nothing can be moved into Trash or Junk.",
       "scopeDraftLabel": "Draft",
       "scopeDraftDesc": "Save new drafts for you to review and send.",
-      "readLocked": "Organize and Draft need Read to find messages, so Read stays on.",
+      "scopeAttachmentsLabel": "Attachments",
+      "scopeAttachmentsDesc": "Download the files attached to your mail, one at a time, up to 50 MB each.",
+      "readLocked": "Organize, Draft and Attachments need Read to find messages, so Read stays on.",
       "readWarning": "Read can see every message in full, including password-reset links and sign-in codes from other services. Only give a token to tools you trust.",
       "expiryLabel": "Expires after",
       "totpLabel": "Confirm with the code from your authenticator app",
@@ -1714,7 +1778,14 @@
       "usernameTaken": "That username is already taken.",
       "invalidEmail": "That email address is not valid.",
       "saveFailed": "Could not save: {{message}}",
-      "passwordNotSet": "The other changes were saved, but the password was not set: {{message}}"
+      "passwordNotSet": "The other changes were saved, but the password was not set: {{message}}",
+      "addUserTitle": "Add a user",
+      "addUserDescription": "Create an account with a username and password, without an invite. They can change the password in Settings > Security.",
+      "addUserUsername": "Username",
+      "addUserPassword": "Password (at least 8 characters)",
+      "addUserButton": "Add user",
+      "addUserSaving": "Adding…",
+      "addUserDone": "Added {{username}}. They can sign in now."
     },
     "ai": {
       "title": "AI Assistant",
@@ -1888,6 +1959,7 @@
       "slug": "Slug (URL identifier)",
       "slugPh": "e.g. acme",
       "slugRedirectUri": "Redirect URI: {{uri}}",
+      "appUrlMismatch": "This page is open at {{here}}, but sign-in sends providers callback addresses under APP_URL ({{appUrl}}). The redirect URIs below use APP_URL. Register those with your provider, or set APP_URL to the address people use.",
       "issuerUrl": "Issuer URL",
       "issuerUrlPh": "https://accounts.google.com",
       "clientId": "Client ID",
@@ -2117,6 +2189,10 @@
       "empty": "No plugins are available in this build.",
       "error": "Couldn't update the plugin. Please try again.",
       "configureIn": "Configure options in {{location}}"
+    },
+    "adminOnly": {
+      "badge": "Admin",
+      "hint": "Only admins see this. It applies to everyone on this server."
     }
   },
   "blockList": {
@@ -2553,6 +2629,8 @@
     "secretKept": "Configured •••••••• — leave blank to keep",
     "sender": "Send the sender to the endpoint",
     "subject": "Send the subject to the endpoint",
+    "link": "Send a link that opens MailFlow",
+    "linkDesc": "A tap on the notification opens the message. Sends this MailFlow's address and the message's ID.",
     "testHelp": "Save changes before testing. Test sends use the saved configuration and share the limit of 10 attempts per minute.",
     "test": "Send test notification",
     "testSent": "Test notification sent.",
@@ -2560,5 +2638,67 @@
     "adminEnable": "Allow notification webhooks for users",
     "origins": "Allowed private origins (one per line)",
     "originsHelp": "Enter exact origins including scheme, host and port, without a path. Public endpoints require HTTPS. Allowed private destinations may use HTTP; loopback, link-local and reserved addresses remain blocked."
+  },
+  "downloads": {
+    "saved": "Saved to Downloads",
+    "failed": "Download failed"
+  },
+  "sieve": {
+    "description": "Sieve scripts that your mail server runs as mail arrives, managed over ManageSieve. They run on the server even when MailFlow is closed, separately from MailFlow's own rules.",
+    "account": "Account",
+    "connecting": "Connecting to the mail server…",
+    "server": "Server: {{name}}",
+    "activeOnly": "Only the active script runs. A server runs at most one script at a time.",
+    "none": "No scripts on this server yet.",
+    "newScript": "New script",
+    "activate": "Activate",
+    "deactivate": "Deactivate",
+    "rename": "Rename",
+    "active": "Active",
+    "deleteActiveHint": "Deactivate this script before deleting it.",
+    "deleteTitle": "Delete \"{{name}}\"?",
+    "deleteMessage": "The script is removed from the mail server. This can't be undone.",
+    "nameLabel": "Script name",
+    "namePlaceholder": "For example: filters",
+    "nameTaken": "A script with this name already exists.",
+    "scriptLabel": "Script",
+    "loadingScript": "Loading script…",
+    "loadFailed": "Couldn't load the script: {{message}}",
+    "check": "Check",
+    "checking": "Checking…",
+    "checkOk": "The server accepted this script.",
+    "checkUnsupported": "This server can't check a script without saving it. Save to find out if it's valid.",
+    "warnings": "The server accepted this script with warnings:",
+    "serverError": "The server rejected this script:",
+    "saveActivate": "Save and activate",
+    "saved": "Saved \"{{name}}\".",
+    "savedWithWarnings": "Saved, with warnings from the server:",
+    "savedNotActivated": "Saved, but the server didn't make it the active script:",
+    "discardTitle": "Discard changes?",
+    "discardMessage": "Your edits to this script haven't been saved.",
+    "discard": "Discard",
+    "unavailableTitle": "Server filters aren't available for this account",
+    "connection": "Connection",
+    "connectionHelp": "MailFlow connects to the account's IMAP server on port 4190 with the same username and password. Change this if your provider uses a different ManageSieve server.",
+    "host": "Server",
+    "port": "Port",
+    "saveConnection": "Save connection",
+    "useDefault": "Use default",
+    "connectionSaved": "Connection saved.",
+    "noAccounts": "Add an email account first.",
+    "reason": {
+      "oauth": "Accounts signed in with Microsoft or Google can't use ManageSieve. Manage their filters on the provider's website.",
+      "notImap": "Server filters work only with IMAP accounts.",
+      "noPassword": "This account has no saved password, so MailFlow can't sign in to ManageSieve.",
+      "host": "This server address isn't allowed. Your administrator may block private network addresses.",
+      "port": "This port isn't allowed. ManageSieve uses port 4190 unless your administrator allows other ports.",
+      "connect": "Couldn't reach a ManageSieve server. Your provider may not offer one, or it may use a different server or port.",
+      "timeout": "The ManageSieve server didn't respond in time.",
+      "tls": "The ManageSieve server's certificate couldn't be verified.",
+      "noTls": "The ManageSieve server doesn't offer an encrypted connection, so MailFlow won't send your password to it.",
+      "auth": "The ManageSieve server rejected the username or password.",
+      "noPlain": "The ManageSieve server doesn't offer password sign-in.",
+      "protocol": "The ManageSieve server sent a response MailFlow couldn't understand."
+    }
   }
 }

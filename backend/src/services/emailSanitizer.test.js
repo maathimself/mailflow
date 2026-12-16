@@ -1070,3 +1070,21 @@ describe('sanitizeEmail data: backgrounds', () => {
       .toContain('background="https://example.com/bg.jpg"');
   });
 });
+
+// #782: AI actions find Apple Mail and Thunderbird quoted history by blockquote[type=cite], and
+// bodies are stored sanitized, so the marker has to survive. Only that value is kept.
+describe('sanitizeEmail — quoted history marker (#782)', () => {
+  it('keeps type="cite" on blockquote (Apple Mail)', () => {
+    const out = sanitizeEmail('<div>Sounds good.</div><blockquote type="cite"><div>On Nov 10, Sam wrote:</div><div>Thursday?</div></blockquote>');
+    expect(out).toMatch(/<blockquote type="cite">/);
+  });
+  it('keeps it in Thunderbird form, with the prefix div', () => {
+    const out = sanitizeEmail('<p>Yes.</p><div class="moz-cite-prefix">On 11/10/26 Sam wrote:<br></div><blockquote type="cite" cite="mid:abc@example.test">old</blockquote>');
+    expect(out).toMatch(/<blockquote type="cite">old<\/blockquote>/);
+    expect(out).not.toMatch(/cite="mid:/);
+  });
+  it('drops any other type value, and type on other elements', () => {
+    expect(sanitizeEmail('<blockquote type="text/javascript">x</blockquote>')).toBe('<blockquote>x</blockquote>');
+    expect(sanitizeEmail('<div type="cite">x</div>')).toBe('<div>x</div>');
+  });
+});

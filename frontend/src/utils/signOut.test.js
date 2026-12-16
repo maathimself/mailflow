@@ -36,12 +36,19 @@ describe('signOut (#523, #310)', () => {
   });
 
   it('clears the reading and reply-draft preferences, which the next sign-in would otherwise start from', async () => {
-    const storage = memoryStorage({ mailflow_after_remove: 'previous', mailflow_auto_open_reply_drafts: 'true', mailflow_dark_email_bodies: 'true', mailflow_theme: 'light' });
+    const storage = memoryStorage({ mailflow_after_remove: 'previous', mailflow_auto_open_reply_drafts: 'true', mailflow_dark_email_bodies: 'true', mailflow_autosave_drafts: 'false', mailflow_theme: 'light' });
     await signOut({ setUser: () => {}, storage, logout: async () => ({ ok: true }), navigate: () => {} });
     assert.equal(storage.getItem('mailflow_after_remove'), null);
     assert.equal(storage.getItem('mailflow_dark_email_bodies'), null);
     assert.equal(storage.getItem('mailflow_auto_open_reply_drafts'), null);
+    assert.equal(storage.getItem('mailflow_autosave_drafts'), null);
     assert.equal(storage.getItem('mailflow_theme'), 'light');
+  });
+
+  it('clears the Undo Send setting, so the next user on this browser does not send with Undo off (#769)', async () => {
+    const storage = memoryStorage({ mailflow_undo_send_seconds: '0' });
+    await signOut({ setUser: () => {}, storage, logout: async () => ({ ok: true }), navigate: () => {} });
+    assert.equal(storage.getItem('mailflow_undo_send_seconds'), null);
   });
 
   it("clears folder shortcuts and the sender to use, which name the previous user's accounts", async () => {

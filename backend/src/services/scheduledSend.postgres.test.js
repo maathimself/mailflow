@@ -37,6 +37,10 @@ import { renderRawMessage } from './outgoingMail.js';
 import { imapManager } from '../index.js';
 import { sendPushToUser } from './pushNotifications.js';
 
+// Runs every migration against PostgreSQL. Well under a second here, but over the 5 s default on a
+// busy CI runner sharing one database service, and every new migration adds to it.
+const MIGRATIONS_TIMEOUT_MS = 30_000;
+
 const ADMIN_URL = process.env.MAILFLOW_TEST_DATABASE_URL;
 const MiB = 1024 * 1024;
 
@@ -65,7 +69,7 @@ describe.skipIf(!ADMIN_URL)('scheduled sender on PostgreSQL (#543)', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     await runMigrations();
     ({ rows: [user] } = await h.pool.query("INSERT INTO users (username) VALUES ('ann') RETURNING id"));
-  });
+  }, MIGRATIONS_TIMEOUT_MS);
 
   afterAll(async () => {
     await h.pool?.end();

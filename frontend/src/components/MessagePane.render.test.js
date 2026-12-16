@@ -78,6 +78,7 @@ const { useStore } = await import('../store/index.js');
 const { aiRuns } = await import('../utils/aiRunRegistry.js');
 const { api } = await import('../utils/api.js');
 const { shortcutBus } = await import('../utils/shortcutBus.js');
+const { flushUndoables } = await import('../utils/undoableAction.js');
 const MessagePane = (await import('./MessagePane.jsx')).default;
 
 const MSG_A = { id: 'a1', account_id: 'acct', folder: 'INBOX', uid: 1, subject: 'First', from_email: 'x@y.z', from_name: 'X', date: new Date().toISOString(), is_read: true, to_addresses: [], cc_addresses: [] };
@@ -794,6 +795,30 @@ describe('selected-message body shortcuts', () => {
     await React.act(async () => { shortcutBus.emit('unsubscribe'); useStore.getState().setSelectedMessage(null); shortcutBus.emit('unsubscribe'); });
     assert.equal(unsubscribe.mock.callCount(), 1);
   });
+
+  // #841: a URL or mailto unsubscribe is finished by the user, so it is not reported as done. And
+  // window.open with noopener returns null even when the page opened, so that is not a failure.
+  for (const [type, target, key] of [
+    ['url', 'https://example.invalid/unsub', 'message.unsubscribe.manual'],
+    ['mailto', 'mailto:off@example.invalid', 'message.unsubscribe.manualMailto'],
+  ]) {
+    test(`a ${type} unsubscribe opens it and says to finish there, not that it is done`, async (t) => {
+      const msg = { ...MSG_A, id: `unsub-${type}`, uid: 43, list_unsubscribe: `<${target}>` };
+      t.mock.method(api, 'unsubscribeMessage', async () => ({ ok: true, type, url: type === 'url' ? target : null, mailto: type === 'mailto' ? target : null }));
+      const opened = [];
+      t.mock.method(window, 'open', (...args) => { opened.push(args); return null; });
+      await React.act(async () => {
+        useStore.getState().setMessages([msg]);
+        useStore.getState().setSelectedMessage(msg.id);
+        root.render(React.createElement(MessagePane));
+      });
+      useStore.setState({ notifications: [] });
+      await React.act(async () => { shortcutBus.emit('unsubscribe'); await new Promise(r => setTimeout(r, 10)); });
+      assert.deepEqual(opened.map(a => a[0]), [target]);
+      const shown = useStore.getState().notifications.map(n => [n.title, n.type ?? null]);
+      assert.deepEqual(shown, [[key, null]], 'one notice, saying where to finish; not "Unsubscribed"');
+    });
+  }
 });
 
 // The move picker lists favorites under the name the user gave them in the sidebar, not the raw
@@ -982,6 +1007,79 @@ describe('the next message opens after the pane removes the open one', () => {
     await click(paneButton('message.delete'));
     assert.equal(useStore.getState().selectedMessageId, null);
     useStore.setState({ afterRemove: 'next' });
+  });
+});
+
+// #793: the spam shortcut with nothing selected in the list (markSpamOpen) is the toolbar's Mark as
+// spam: only where the toolbar offers it, and not while a message window is on top.
+describe('the spam shortcut in the reading pane', () => {
+  const MSG_S = { ...MSG_A, id: 'spam-1', uid: 51, subject: 'Prize' };
+  const show = async (message) => {
+    useStore.setState({ afterRemove: 'next', searchQuery: '', notifications: [], messageWindows: [] });
+    useStore.getState().setFolders('acct', [{ path: 'INBOX', name: 'INBOX' }, { path: 'Junk', name: 'Junk', special_use: '\\Junk' }]);
+    useStore.getState().setMessages([{ ...message }, { ...MSG_B }]);
+    await React.act(async () => { useStore.getState().setSelectedMessage(message.id); });
+    await React.act(async () => { root.render(React.createElement(MessagePane)); await new Promise(r => setTimeout(r, 20)); });
+  };
+  const reported = () => useStore.getState().notifications.some(n => typeof n.onUndo === 'function');
+
+  test('reports the open message, and sends it once the undo window closes', async (t) => {
+    const markSpam = t.mock.method(api, 'markSpam', async () => ({}));
+    await show(MSG_S);
+    await React.act(async () => { shortcutBus.emit('markSpamOpen'); });
+    assert.ok(reported(), 'the undo toast, as for the toolbar button');
+    assert.ok(!useStore.getState().messages.some(m => m.id === MSG_S.id), 'it leaves the list');
+    await React.act(async () => { await flushUndoables(); });
+    assert.deepEqual(markSpam.mock.calls.map(call => call.arguments[0]), [MSG_S.id]);
+  });
+
+  test('does nothing in Junk, where the toolbar offers Not spam instead', async (t) => {
+    const markSpam = t.mock.method(api, 'markSpam', async () => ({}));
+    const markHam = t.mock.method(api, 'markHam', async () => ({}));
+    await show({ ...MSG_S, id: 'spam-2', folder: 'Junk' });
+    await React.act(async () => { shortcutBus.emit('markSpamOpen'); });
+    await React.act(async () => { await flushUndoables(); });
+    assert.equal(reported(), false);
+    assert.equal(markSpam.mock.callCount() + markHam.mock.callCount(), 0);
+  });
+
+  test('the move shortcut opens the toolbar\'s Move picker, and pressed again leaves it open (#849)', async (t) => {
+    const getFolders = t.mock.method(api, 'getFolders', async () => [{ path: 'INBOX', name: 'INBOX' }, { path: 'Projects', name: 'Projects' }]);
+    await show({ ...MSG_S, id: 'move-1' });
+    const filter = () => document.querySelector('input[placeholder="contextMenu.folders.search"]');
+    assert.equal(filter(), null);
+    await React.act(async () => { shortcutBus.emit('moveToFolderOpen'); await new Promise(r => setTimeout(r, 20)); });
+    assert.ok(filter(), 'the picker is open');
+    assert.equal(getFolders.mock.callCount(), 1);
+    await React.act(async () => { shortcutBus.emit('moveToFolderOpen'); await new Promise(r => setTimeout(r, 20)); });
+    assert.ok(filter(), 'still open');
+    await React.act(async () => { root.render(null); });
+  });
+
+  test('Escape closes the Move picker the move shortcut opened', async (t) => {
+    t.mock.method(api, 'getFolders', async () => [{ path: 'INBOX', name: 'INBOX' }, { path: 'Projects', name: 'Projects' }]);
+    await show({ ...MSG_S, id: 'move-2' });
+    t.after(() => React.act(async () => { root.render(null); }));
+    const filter = () => document.querySelector('input[placeholder="contextMenu.folders.search"]');
+    await React.act(async () => { shortcutBus.emit('moveToFolderOpen'); await new Promise(r => setTimeout(r, 20)); });
+    assert.ok(filter(), 'the picker is open');
+    // List first, MailApp closes the open message on Escape unless a dialog is open. The picker
+    // has to count as one, or a single Escape closed both it and the message.
+    assert.ok(filter().closest('[role="dialog"]'), 'the picker is a dialog');
+    await React.act(async () => {
+      filter().dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    assert.ok(!filter(), 'Escape closes it');
+  });
+
+  test('leaves it to a message window on top', async (t) => {
+    const markSpam = t.mock.method(api, 'markSpam', async () => ({}));
+    await show({ ...MSG_S, id: 'spam-3' });
+    await React.act(async () => { useStore.setState({ messageWindows: [{ messageId: 'b2', z: 1, minimized: false }] }); });
+    t.after(() => { useStore.setState({ messageWindows: [] }); });
+    await React.act(async () => { shortcutBus.emit('markSpamOpen'); });
+    await React.act(async () => { await flushUndoables(); });
+    assert.equal(markSpam.mock.callCount(), 0);
   });
 });
 

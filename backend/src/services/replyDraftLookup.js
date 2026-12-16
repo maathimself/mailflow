@@ -83,10 +83,15 @@ export function chooseReplyDraft(selected, conversation, candidates, paths) {
     .get(selected.account_id)?.get(selected.message_id) || null;
 }
 
+// Each header is read once per candidate: drafts are paged by the thousand, and the direct index
+// (#794) shares the In-Reply-To read here rather than reading it again.
 function eligibleDrafts(candidates, pathsByAccount) {
   const folders = new Map([...pathsByAccount].map(([id, paths]) => [id, new Set(paths)]));
   return candidates.filter(row => !row.is_deleted && folders.get(row.account_id)?.has(row.folder))
-    .map(row => ({ row, refs: references(row) })).filter(candidate => candidate.refs.length);
+    .map(row => {
+      const replyTo = headerIds(row.in_reply_to);
+      return { row, replyTo, refs: [...headerIds(row.thread_references), ...replyTo] };
+    }).filter(candidate => candidate.refs.length);
 }
 
 function preferredDraft(a, b) {
@@ -170,6 +175,37 @@ function componentIndex(graph) {
   };
 }
 
+// Drafts by the message they reply to, their In-Reply-To (#794). A single message's row and its
+// reading pane, with conversations off, look only here: the conversation index above gives a
+// draft to every message of the reply chain, so one reply put the marker on the whole chain,
+// messages that came after the draft included. Each message keeps its own newest reply.
+function directReplyIndex() {
+  const accounts = new Map();
+  return {
+    add(eligible) {
+      for (const { row, replyTo } of eligible) {
+        for (const id of replyTo) {
+          if (!accounts.has(row.account_id)) accounts.set(row.account_id, new Map());
+          const ids = accounts.get(row.account_id);
+          ids.set(id, preferredDraft(ids.get(id) || null, row));
+        }
+      }
+    },
+    result(members) {
+      if (!members) return accounts;
+      const index = new Map();
+      for (const member of members) {
+        if (!validId(member) || member.is_deleted) continue;
+        const draft = accounts.get(member.account_id)?.get(member.message_id);
+        if (!draft) continue;
+        if (!index.has(member.account_id)) index.set(member.account_id, new Map());
+        index.get(member.account_id).set(member.message_id, draft);
+      }
+      return index;
+    },
+  };
+}
+
 function draftIndex(graph, eligible) {
   const index = componentIndex(graph);
   index.add(eligible);
@@ -180,14 +216,27 @@ function draftIndex(graph, eligible) {
 // Keep each component's best candidate as later pages add connections.
 export function createReplyDraftIndex(graph, pathsByAccount) {
   const index = componentIndex(graph);
+  const direct = directReplyIndex();
   return {
-    add: candidates => index.add(eligibleDrafts(candidates, pathsByAccount)),
+    add: candidates => {
+      const eligible = eligibleDrafts(candidates, pathsByAccount);
+      index.add(eligible);
+      direct.add(eligible);
+    },
     result: members => index.result(members),
+    // Per message, by In-Reply-To (#794).
+    replies: members => direct.result(members),
   };
 }
 
 export function indexReplyDrafts(graph, candidates, pathsByAccount) {
   return draftIndex(graph, eligibleDrafts(candidates, pathsByAccount));
+}
+
+export function indexDirectReplyDrafts(candidates, pathsByAccount) {
+  const direct = directReplyIndex();
+  direct.add(eligibleDrafts(candidates, pathsByAccount));
+  return direct.result();
 }
 
 export async function searchReplyDraftUids(client, paths, messageIds) {

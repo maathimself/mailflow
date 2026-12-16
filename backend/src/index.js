@@ -25,6 +25,7 @@ import adminRoutes from './routes/admin.js';
 import totpRoutes from './routes/totp.js';
 import oidcApiRouter, { oidcBrowserRouter } from './routes/oidc.js';
 import rulesRoutes from './routes/rules.js';
+import sieveRoutes from './routes/sieve.js';
 import blockListRoutes from './routes/blockList.js';
 import contactsRoutes from './routes/contacts.js';
 import todoistRoutes from './routes/todoist.js';
@@ -94,9 +95,8 @@ if (!process.env.ENCRYPTION_KEY || process.env.ENCRYPTION_KEY.length !== 64) {
   console.error('FATAL: ENCRYPTION_KEY must be set and exactly 64 hex characters (32 bytes). Generate one with: openssl rand -hex 32');
   process.exit(1);
 }
-// APP_URL is required in production: without it every browser WebSocket connection
-// is rejected (websocket.js closes connections that send an Origin header when
-// ALLOWED_ORIGIN is null), and OIDC redirect URIs become malformed.
+// APP_URL is required in production: OIDC redirect URIs, password reset and invite links are
+// built from it, and the WebSocket accepts its origin (and the address each page was loaded from).
 if (process.env.NODE_ENV === 'production' && !process.env.APP_URL) {
   console.error('FATAL: APP_URL must be set in production (e.g. https://mail.example.com). WebSocket connections and OIDC depend on it.');
   process.exit(1);
@@ -175,6 +175,7 @@ app.use('/api/totp', totpRoutes);
 app.use('/api/api-tokens', apiTokenRoutes);
 app.use('/api/webhooks', webhookRoutes);
 app.use('/api/rules', rulesRoutes);
+app.use('/api/sieve', sieveRoutes);
 app.use('/api/block-list', blockListRoutes);
 app.use('/api/contacts', contactsRoutes);
 app.use('/api/todoist', todoistRoutes);
@@ -300,8 +301,9 @@ try {
 }
 
 const PORT = process.env.PORT || 3000;
-httpServer.listen(PORT, () => {
-  console.log(`MailFlow backend running on port ${PORT}`);
+const HOST = process.env.HOST || undefined;
+httpServer.listen(PORT, HOST, () => {
+  console.log(`MailFlow backend running on ${HOST ? `${HOST} ` : ''}port ${PORT}`);
 });
 
 function exitAfterClose(code, { wsCode = 1001, wsReason = 'Shutting down' } = {}) {

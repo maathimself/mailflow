@@ -99,6 +99,7 @@ const { bodyCache } = await import('../utils/bodyCache.js');
 beforeEach(() => bodyCache.clear());
 const { shortcutBus } = await import('../utils/shortcutBus.js');
 const { api } = await import('../utils/api.js');
+const { UNDO_COMMIT_DELAY_MS } = await import('../utils/undoableAction.js');
 const { useGtdTriage } = await import('../hooks/useGtdTriage.js');
 
 let root;
@@ -141,6 +142,14 @@ describe('conversation pane', () => {
     assert.equal(pane.style.flexGrow, '1', 'the pane grows to fill the reading area');
     assert.equal(pane.style.minWidth, '0px', 'and a wide email cannot stretch it');
     assert.equal(pane.style.overflow, 'hidden', 'and it shrinks to its share of a column');
+  });
+
+  test('the conversation\'s subject heads the pane, below the thread actions', () => {
+    const heading = document.querySelector('#root h2');
+    assert.equal(heading?.textContent, 'Re: Welcome', 'the newest message\'s subject, as the phone\'s back bar shows');
+    assert.ok(
+      document.querySelector('#root button[aria-label="message.archive"]').compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      'under the toolbar, pinned above the cards');
   });
 
   test('the opened message actually renders its body, not a permanent skeleton', async () => {
@@ -710,6 +719,60 @@ describe('conversation actions', () => {
     assert.doesNotMatch(printWin.writes.join(''), /body of m3/);
   });
 
+  // The single-message pane is not mounted while conversations are shown, so the selected card
+  // answers these itself (#867).
+  test('the reply, reply all and star shortcuts act on the selected message', async (t) => {
+    t.after(() => React.act(async () => { useStore.setState({ replyDefault: 'reply' }); useStore.getState().closeCompose(); }));
+    await React.act(async () => { shortcutBus.emit('reply'); });
+    let data = useStore.getState().composeData;
+    assert.equal(data?.inReplyTo, '<1@x>', 'r replies to the selected message');
+    assert.equal(data.isReplyAll, false);
+    assert.equal(data.aiReply, undefined);
+    await React.act(async () => { useStore.getState().closeCompose(); });
+
+    await React.act(async () => { shortcutBus.emit('replyAll'); });
+    data = useStore.getState().composeData;
+    assert.equal(data?.inReplyTo, '<1@x>');
+    assert.equal(data.isReplyAll, true, 'a replies to all');
+    await React.act(async () => { useStore.getState().closeCompose(); });
+
+    await React.act(async () => { useStore.setState({ replyDefault: 'replyAll' }); });
+    await React.act(async () => { shortcutBus.emit('reply'); });
+    assert.equal(useStore.getState().composeData?.isReplyAll, true, 'r follows the reply default, as the button does');
+    await React.act(async () => { useStore.getState().closeCompose(); });
+
+    const wasStarred = starred('m1');
+    requests.length = 0;
+    await React.act(async () => { shortcutBus.emit('toggleStar'); await new Promise(r => setTimeout(r, 50)); });
+    const stars = requests.filter(r => r.url.endsWith('/star'));
+    assert.deepEqual(stars.map(r => [r.url.split('/messages/')[1], JSON.parse(r.body)]), [['m1/star', { starred: !wasStarred }]],
+      's stars the selected message only, once');
+    assert.equal(starred('m1'), !wasStarred);
+  });
+
+  // A message window on top answers these itself; the card behind it must not act as well, or r
+  // would open a reply to the wrong message and s would star both.
+  test('with a message window on top, the selected card leaves reply, star and print to it', async (t) => {
+    t.after(() => React.act(async () => { useStore.setState({ messageWindows: [] }); useStore.getState().closeCompose(); }));
+    await React.act(async () => { useStore.setState({ messageWindows: [{ messageId: 'w1', z: 1, minimized: false }] }); });
+    const wasStarred = starred('m1');
+    requests.length = 0;
+    printWin = null;
+    await React.act(async () => {
+      shortcutBus.emit('reply'); shortcutBus.emit('replyAll'); shortcutBus.emit('toggleStar'); shortcutBus.emit('printMessage');
+      await new Promise(r => setTimeout(r, 50));
+    });
+    assert.equal(useStore.getState().composeData, null, 'no reply to the conversation behind the window');
+    assert.equal(requests.filter(r => r.url.endsWith('/star')).length, 0, 'no star sent for the card');
+    assert.equal(starred('m1'), wasStarred);
+    assert.equal(printWin, null, 'nothing printed');
+
+    // A minimized window is not on top: the card answers again.
+    await React.act(async () => { useStore.setState({ messageWindows: [{ messageId: 'w1', z: 1, minimized: true }] }); });
+    await React.act(async () => { shortcutBus.emit('reply'); });
+    assert.equal(useStore.getState().composeData?.inReplyTo, '<1@x>');
+  });
+
   // Archive takes the conversation out of the folder it is shown from, as the list's archive does:
   // the reply in Sent stays put.
   test('archive moves the Inbox copies and leaves the Sent reply', async () => {
@@ -734,6 +797,57 @@ describe('conversation actions', () => {
     const deleteButton = document.querySelector('button[aria-label="message.delete"]');
     await click(deleteButton);
     assert.equal(useStore.getState().selectedMessageId, 'n1');
+  });
+
+  // #849: the move shortcut with nothing selected in the list opens this bar's Move picker, its
+  // filter ready for typing; pressed again it stays open.
+  test('the move shortcut opens the conversation\'s Move picker', async () => {
+    await React.act(async () => {
+      root.render(React.createElement(ConversationPane, { key: 'move', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm1' }));
+    });
+    await React.act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    const filter = () => document.querySelector('input[placeholder="contextMenu.folders.search"]');
+    assert.equal(filter(), null);
+    await React.act(async () => { shortcutBus.emit('moveToFolderOpen'); await new Promise(r => setTimeout(r, 30)); });
+    assert.ok(filter(), 'the Move picker is open');
+    await React.act(async () => { shortcutBus.emit('moveToFolderOpen'); await new Promise(r => setTimeout(r, 10)); });
+    assert.ok(filter(), 'and stays open');
+    await React.act(async () => { document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    assert.equal(filter(), null, 'Escape closes it');
+  });
+
+  // #793: the spam shortcut with nothing selected in the list runs this bar's Spam, for the
+  // correspondent's messages, as the button does; a message window on top takes the key instead.
+  test('the spam shortcut reports the open conversation, unless a message window is on top', async (t) => {
+    // The delete just before this is still in its undo window: taken back, so waiting out this
+    // test's window does not commit it (see the before() of the cross-account tests below).
+    await React.act(async () => { useStore.getState().notifications.forEach(n => n.onUndo?.()); useStore.setState({ notifications: [] }); });
+    // m2 is the reader's reply, sent from this account; reporting spam leaves it out.
+    const accounts = useStore.getState().accounts;
+    t.after(() => React.act(async () => { useStore.setState({ messageWindows: [], accounts }); }));
+    useStore.setState({ accounts: [{ id: 'acct', email_address: 'me@x.z', folder_mappings: { sent: '[Gmail]/Sent Mail' } }] });
+    useStore.getState().setSelectedMessage('m1');
+    await React.act(async () => {
+      root.render(React.createElement(ConversationPane, { key: 'spam', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm1' }));
+    });
+    await React.act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    const spamSent = () => requests.filter(r => /\/mail\/messages\/[^/]+\/spam$/.test(r.url)).map(r => r.url.split('/messages/')[1]).sort();
+    requests.length = 0;
+
+    // Past the undo window, after which an action commits.
+    const settle = () => React.act(async () => { await new Promise(r => setTimeout(r, UNDO_COMMIT_DELAY_MS + 300)); });
+
+    await React.act(async () => { useStore.setState({ messageWindows: [{ messageId: 'w1', z: 1, minimized: false }] }); });
+    await React.act(async () => { shortcutBus.emit('markSpamOpen'); });
+    assert.equal(useStore.getState().notifications.some(n => n.title === 'spam.conversationMovedToSpam'), false, 'left to the window on top');
+    await settle();
+    assert.deepEqual(spamSent(), []);
+
+    await React.act(async () => { useStore.setState({ messageWindows: [] }); });
+    await React.act(async () => { shortcutBus.emit('markSpamOpen'); });
+    assert.ok(useStore.getState().notifications.some(n => n.title === 'spam.conversationMovedToSpam'), 'the undo toast, as for the button');
+    await settle();
+    assert.deepEqual(spamSent(), ['m1/spam', 'm3/spam'], "Ana's messages, not the reader's own reply");
   });
 });
 
@@ -854,6 +968,7 @@ describe('conversation pane on a phone', () => {
       assert.ok(
         back.parentElement.compareDocumentPosition(actionsRow) & Node.DOCUMENT_POSITION_FOLLOWING,
         'and they sit below the bar, not under the status bar');
+      assert.equal(container.querySelector('h2'), null, 'the back bar carries the subject, so no second heading');
     } finally {
       await React.act(async () => mobileRoot.unmount());
       container.remove();

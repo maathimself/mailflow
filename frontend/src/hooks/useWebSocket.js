@@ -9,6 +9,12 @@ import { dispatchPluginWsMessage, dispatchPluginReconnect } from '../plugins/eve
 import { recordDiagEvent } from '../utils/diagEvents.js';
 import { scheduledFeed } from '../utils/scheduledFeed.js';
 import { SOCKET_CAUGHT_UP_EVENT } from '../utils/resumeRefresh.js';
+import { isRoleView, roleViewShowsFolder } from '../utils/roleViews.js';
+import { requestNotificationReconcile } from '../utils/notificationReconcile.js';
+
+const NOTIFICATION_RECONCILE_EVENTS = new Set([
+  'message_flags', 'flags_synced', 'folder_updated', 'folder_counts', 'folder_emptied', 'sync_complete',
+]);
 import { invalidateTags, refreshAllTags, bumpTagDefinitions } from '../tags/tagStore.js';
 
 function _applyServerCounts(counts) {
@@ -140,6 +146,10 @@ export function useWebSocket() {
   }, []);
 
   const handleMessage = useCallback((data) => {
+    // Mail read, moved or deleted here or on another device: a new-mail notification standing for
+    // it may need to come down (#865). Not only when the unread total moves, which a read and an
+    // arrival at once leave unchanged.
+    if (NOTIFICATION_RECONCILE_EVENTS.has(data.type)) requestNotificationReconcile();
     switch (data.type) {
       case 'new_messages': {
         // Blip the sync icon — a real change just synced in, so show background activity
@@ -190,7 +200,10 @@ export function useWebSocket() {
           const isRelevant =
             (store.selectedAccountId === null && accountAffectsUnifiedInbox(store.accounts, accountId)) ||
             store.selectedAccountId === accountId;
-          const folderVisible = store.selectedFolder === (folder || 'INBOX');
+          // A Sent, Drafts or Archive view across accounts (#856) shows each account's own folder.
+          const folderVisible = store.selectedAccountId === null && isRoleView(store.selectedFolder)
+            ? roleViewShowsFolder(store.roleViewFolders, accountId, folder || 'INBOX')
+            : store.selectedFolder === (folder || 'INBOX');
 
           if (isRelevant && folderVisible) {
             window.dispatchEvent(new CustomEvent('mailflow:refresh'));

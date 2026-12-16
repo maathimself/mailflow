@@ -1,4 +1,5 @@
 import { useCallback, useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
+import { settingsEscapeAction } from '../utils/settingsEscape.js';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/index.js';
 import { getPluginMeta } from '../plugins/registry.js';
@@ -55,8 +56,16 @@ import PasswordInput from './PasswordInput.jsx';
 import ApiTokensSection from './ApiTokensSection.jsx';
 import WebhookSettings, { AdminWebhookSettings } from './WebhookSettings.jsx';
 import ToggleRow from './SettingsToggleRow.jsx';
+import ConfirmOverlay from './ConfirmOverlay.jsx';
+import SieveFiltersTab from './SieveFiltersTab.jsx';
 
 // ─── Shared field component ───────────────────────────────────────────────────
+// The origin of an address an admin configured, or the text itself when it does not parse, so a
+// malformed APP_URL still shows as different from where the panel is open.
+function originOf(url) {
+  try { return new URL(url).origin; } catch { return url; }
+}
+
 function Field({ label, required, children }) {
   return (
     <div style={{ marginBottom: 14 }}>
@@ -603,6 +612,37 @@ function AccountForm({ initial, onSave, onCancel, prefill, onMicrosoftSignIn, on
 
           <div style={{ height: 1, background: 'var(--border-subtle)', margin: '16px 0' }} />
           <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 10, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+            {t('admin.accounts.notificationsSection')}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+            <button
+              type="button"
+              aria-pressed={form.notifications_enabled !== false}
+              onClick={() => set('notifications_enabled', form.notifications_enabled === false)}
+              style={{
+                width: 36, height: 20, borderRadius: 10, border: 'none',
+                cursor: 'pointer', padding: 0,
+                background: form.notifications_enabled !== false ? 'var(--accent)' : TOGGLE_OFF_BACKGROUND,
+                position: 'relative', transition: 'background 0.2s', flexShrink: 0, marginTop: 1,
+              }}
+            >
+              <span style={{
+                position: 'absolute', top: 2,
+                left: form.notifications_enabled !== false ? 18 : 2,
+                width: 16, height: 16,
+                borderRadius: '50%', background: 'white', transition: 'left 0.2s',
+              }} />
+            </button>
+            <div>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{t('admin.accounts.notificationsEnabled')}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>
+                {t('admin.accounts.notificationsEnabledDesc')}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ height: 1, background: 'var(--border-subtle)', margin: '16px 0' }} />
+          <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 10, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase' }}>
             {t('admin.accounts.categorizationSection')}
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, opacity: categorizationEnabled ? 0.5 : 1 }}>
@@ -828,7 +868,7 @@ function AccountsTab() {
 
   const handleEdit = async (form) => {
     const updates = { name: form.name, sender_name: form.sender_name || null, color: form.color, icon: form.icon || null, imap_host: form.imap_host, imap_port: form.imap_port, imap_skip_tls_verify: !!form.imap_skip_tls_verify, smtp_host: form.smtp_host, smtp_port: form.smtp_port, smtp_tls: form.smtp_tls, signature: form.signature || null, categorization_enabled: !!form.categorization_enabled, antispam_enabled: !!form.antispam_enabled, trusted_authserv_id: (form.trusted_authserv_id || '').trim() || null, include_in_unified_inbox: form.include_in_unified_inbox !== false };
-    Object.assign(updates, autoRecipientFields(form), { signature_enabled: form.signature_enabled !== false });
+    Object.assign(updates, autoRecipientFields(form), { signature_enabled: form.signature_enabled !== false, notifications_enabled: form.notifications_enabled !== false });
     if (form.auth_pass) updates.auth_pass = form.auth_pass;
     if (OAUTH_PROVIDERS.has(editTarget.oauth_provider)) {
       // Sent only when it changed: a new login reconnects the account, and a cosmetic save
@@ -2229,7 +2269,7 @@ function LayoutsTab() {
 function BehaviorTab() {
   const { t } = useTranslation();
   const isMobile = useMobile();
-  const { swipeActions, setSwipeAction, syncInterval, setSyncInterval, folderSyncInterval, setFolderSyncInterval, autoOpenReplyDrafts, setAutoOpenReplyDrafts, plaintextEmail, setPlaintextEmail, replyDefault, setReplyDefault, quoteStyle, setQuoteStyle, afterRemove, setAfterRemove, markReadBehavior, setMarkReadBehavior, markReadDelay, setMarkReadDelay, accounts, defaultSender, setDefaultSender } = useStore();
+  const { swipeActions, setSwipeAction, syncInterval, setSyncInterval, folderSyncInterval, setFolderSyncInterval, autoOpenReplyDrafts, setAutoOpenReplyDrafts, autosaveDrafts, setAutosaveDrafts, plaintextEmail, setPlaintextEmail, replyDefault, setReplyDefault, quoteStyle, setQuoteStyle, afterRemove, setAfterRemove, markReadBehavior, setMarkReadBehavior, markReadDelay, setMarkReadDelay, undoSendSeconds, setUndoSendSeconds, accounts, defaultSender, setDefaultSender } = useStore();
 
   // "Set MailFlow as your default email app": registerProtocolHandler is the
   // cross-browser path (works in Firefox and non-installed Chromium) and must be
@@ -2253,6 +2293,7 @@ function BehaviorTab() {
     { id: 'markRead', label: t('admin.messageList.swipeMarkRead'), desc: t('admin.messageList.swipeMarkReadDesc') },
     { id: 'reply', label: t('admin.messageList.swipeReply'), desc: t('admin.messageList.swipeReplyDesc') },
     { id: 'replyAll', label: t('admin.messageList.swipeReplyAll'), desc: t('admin.messageList.swipeReplyAllDesc') },
+    { id: 'snooze', label: t('admin.messageList.swipeSnooze'), desc: t('admin.messageList.swipeSnoozeDesc') },
     { id: 'disabled', label: t('admin.messageList.swipeDisabled'), desc: t('admin.messageList.swipeDisabledDesc') },
   ];
 
@@ -2362,6 +2403,21 @@ function BehaviorTab() {
           ]} />
         </SettingRow>
 
+        {/* Undo Send delay (#769): Off sends straight away, with no Undo toast. */}
+        <SettingRow label={t('admin.messageList.undoSend')} desc={t('admin.messageList.undoSendDesc')}>
+          <ChoiceChips
+            isActive={v => undoSendSeconds === v}
+            onSelect={setUndoSendSeconds}
+            options={[
+              { value: 0,  label: t('admin.messageList.undoSendOff') },
+              { value: 5,  label: '5s' },
+              { value: 10, label: '10s' },
+              { value: 20, label: '20s' },
+              { value: 30, label: '30s' },
+            ]}
+          />
+        </SettingRow>
+
         {/* Default sender (#417) */}
         <SettingRow label={t('admin.messageList.defaultSender')} desc={t('admin.messageList.defaultSenderDesc')}>
           <select
@@ -2390,6 +2446,14 @@ function BehaviorTab() {
           label={t('admin.messageList.autoOpenReplyDrafts', 'Automatically open saved replies when selecting inbox messages')}
           checked={autoOpenReplyDrafts}
           onChange={setAutoOpenReplyDrafts}
+        />
+
+        {/* #810: saved only on request when off; the composer's runAutosave reads it. */}
+        <ToggleRow
+          label={t('admin.messageList.autosaveDrafts')}
+          desc={t('admin.messageList.autosaveDraftsDesc')}
+          checked={autosaveDrafts}
+          onChange={setAutosaveDrafts}
         />
       </SettingGroup>
 
@@ -3195,13 +3259,17 @@ function SSOTab() {
   const [internalAuthSaving, setInternalAuthSaving] = useState(false);
   const [internalAuthError, setInternalAuthError] = useState('');
   const [loadError, setLoadError] = useState('');
+  // APP_URL as the backend sees it: every callback it sends to a provider starts with it (#893).
+  const [redirectBase, setRedirectBase] = useState(null);
+  const callbackBase = redirectBase || window.location.origin;
+  const callbackUri = (slug) => `${callbackBase}/auth/oidc/${slug}/callback`;
 
   useEffect(() => {
     // A failed load must never render as an empty list. Reporting only to console.error
     // made a broken fetch indistinguishable from "no providers configured", which can
     // hide a live SSO provider from the admin who believes it is gone.
     const fetchProviders = api.admin.oidc.getProviders()
-      .then(d => setProviders(d.providers))
+      .then(d => { setProviders(d.providers); setRedirectBase(d.redirectBase || null); })
       .catch(err => setLoadError(err.message));
     const fetchSettings = api.admin.getSettings()
       .then(d => setInternalAuthDisabled(d.settings.internal_auth_disabled === 'true'))
@@ -3310,7 +3378,7 @@ function SSOTab() {
   };
 
   const copyRedirectUri = async (slug, id) => {
-    const uri = `${window.location.origin}/auth/oidc/${slug}/callback`;
+    const uri = callbackUri(slug);
     const { ok } = await copyToClipboard(uri);
     setCopiedId(ok ? id : null);
     setUriCopyFailedId(ok ? null : id);
@@ -3386,6 +3454,14 @@ function SSOTab() {
         }}>{t('common.error', { message: loadError })}</div>
       )}
 
+      {!loadError && redirectBase && originOf(redirectBase) !== window.location.origin && (
+        <div data-testid="sso-app-url-mismatch" style={{
+          padding: '10px 14px', marginBottom: 16, borderRadius: 8,
+          background: 'var(--bg-tertiary)', border: '1px solid var(--border)',
+          color: 'var(--text-secondary)', fontSize: 12, lineHeight: 1.5,
+        }}>{t('admin.sso.appUrlMismatch', { appUrl: redirectBase, here: window.location.origin })}</div>
+      )}
+
       {!loadError && providers.length === 0 && !editing && (
         <div style={{
           padding: '24px', borderRadius: 8, border: '1px dashed var(--border)',
@@ -3419,7 +3495,7 @@ function SSOTab() {
                 <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span style={{ fontSize: 11, color: 'var(--text-tertiary)', flexShrink: 0 }}>{t('admin.integrations.microsoft.redirectUri')}:</span>
                   <span style={{ fontSize: 11, fontFamily: 'monospace', color: 'var(--text-secondary)', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {`${window.location.origin}/auth/oidc/${p.slug}/callback`}
+                    {callbackUri(p.slug)}
                   </span>
                   <button
                     onClick={() => copyRedirectUri(p.slug, p.id)}
@@ -3541,7 +3617,7 @@ function SSOTab() {
               style={inputStyle}
             />
             <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 4 }}>
-              {t('admin.sso.slugRedirectUri', { uri: `${window.location.origin}/auth/oidc/${form.slug || '<slug>'}/callback` })}
+              {t('admin.sso.slugRedirectUri', { uri: callbackUri(form.slug || '<slug>') })}
             </div>
           </Field>
 
@@ -4796,6 +4872,80 @@ function UsersTab() {
   );
 }
 
+// An admin adds a user with a username and password, for someone they set up themselves rather than
+// invite (#816). The new user is not an admin and can change the password in Settings > Security.
+function AddUserSection({ onAdded }) {
+  const { t } = useTranslation();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState(null); // { type: 'ok'|'error', text }
+  const ready = username.trim() && password.length >= 8;
+
+  const add = async (e) => {
+    e.preventDefault();
+    if (!ready || saving) return;
+    setSaving(true);
+    setMsg(null);
+    try {
+      const { user } = await api.admin.createUser(username, password);
+      setUsername('');
+      setPassword('');
+      setMsg({ type: 'ok', text: t('admin.users.addUserDone', { username: user.username }) });
+      onAdded?.();
+    } catch (err) {
+      setMsg({ type: 'error', text: err.status === 409 && err.code !== 'password_sign_in_off'
+        ? t('admin.users.usernameTaken') : err.message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={add} data-testid="add-user" style={{ marginBottom: 20 }}>
+      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>
+        {t('admin.users.addUserTitle')}
+      </div>
+      <div style={{ fontSize: 13, color: 'var(--text-tertiary)', marginBottom: 12 }}>
+        {t('admin.users.addUserDescription')}
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+        <input
+          id="add-user-username" aria-label={t('admin.users.addUserUsername')} autoComplete="off"
+          value={username} onChange={e => setUsername(e.target.value)}
+          placeholder={t('admin.users.addUserUsername')}
+          style={{ ...inputStyle, flex: '1 1 160px', minWidth: 0 }}
+          onFocus={e => e.target.style.borderColor = 'var(--accent)'}
+          onBlur={e => e.target.style.borderColor = 'var(--border)'}
+        />
+        <input
+          id="add-user-password" type="password" aria-label={t('admin.users.addUserPassword')} autoComplete="new-password"
+          value={password} onChange={e => setPassword(e.target.value)}
+          placeholder={t('admin.users.addUserPassword')}
+          style={{ ...inputStyle, flex: '1 1 160px', minWidth: 0 }}
+          onFocus={e => e.target.style.borderColor = 'var(--accent)'}
+          onBlur={e => e.target.style.borderColor = 'var(--border)'}
+        />
+        <button
+          type="submit" disabled={!ready || saving}
+          style={{
+            padding: '9px 16px', background: 'var(--accent)', border: 'none', borderRadius: 7,
+            color: 'var(--accent-text)', fontSize: 13, fontWeight: 500, flexShrink: 0,
+            cursor: !ready || saving ? 'not-allowed' : 'pointer', opacity: !ready || saving ? 0.6 : 1,
+          }}
+        >
+          {saving ? t('admin.users.addUserSaving') : t('admin.users.addUserButton')}
+        </button>
+      </div>
+      {msg && (
+        <div role={msg.type === 'error' ? 'alert' : 'status'} style={{ fontSize: 12, color: msg.type === 'error' ? 'var(--red)' : '#22c55e' }}>
+          {msg.text}
+        </div>
+      )}
+    </form>
+  );
+}
+
 function UsersAndInvitesPanel() {
   const { t, i18n } = useTranslation();
   const { user: currentUser, addNotification } = useStore();
@@ -5143,6 +5293,12 @@ function UsersAndInvitesPanel() {
         </button>
       </div>
 
+      {/* ── Add a user directly (#816) ── */}
+      <div style={{ height: 1, background: 'var(--border-subtle)', marginBottom: 20 }} />
+      <AddUserSection onAdded={() => {
+        api.admin.getUsers({ limit: 100, offset: 0 }).then(d => { setUsers(d.users); setUserTotal(d.total); }).catch(() => {});
+      }} />
+
       {/* ── Invite ── */}
       <div style={{ height: 1, background: 'var(--border-subtle)', marginBottom: 20 }} />
       <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>
@@ -5335,10 +5491,20 @@ function UsersAndInvitesPanel() {
 }
 
 // ─── Push Notifications Section (inside NotificationsTab) ─────────────────────
+// Why Enable failed (utils/pushFailure.js kinds), each with what to do about it.
+const PUSH_FAILURE_KEYS = {
+  permission: 'admin.push.failed.permission',
+  brave:      'admin.push.failed.brave',
+  timeout:    'admin.push.failed.timeout',
+  service:    'admin.push.failed.service',
+  server:     'admin.push.failed.server',
+  other:      'admin.push.failed.other',
+};
+
 function PushNotificationsSection() {
   const { t } = useTranslation();
   const {
-    supported, permission, subscribed, serverConfigured, loading,
+    supported, permission, subscribed, serverConfigured, loading, error,
     subscribe, unsubscribe,
   } = usePushNotifications();
 
@@ -5456,6 +5622,18 @@ function PushNotificationsSection() {
                   : t('admin.push.enable')}
             </button>
           )}
+        </div>
+      )}
+
+      {/* Why the last Enable failed */}
+      {error && !subscribed && !loading && (
+        <div role="alert" data-testid="push-error" style={{
+          marginTop: 12, padding: '12px 16px', borderRadius: 8,
+          background: 'var(--bg-secondary)', border: '1px solid var(--border)',
+          borderLeft: '3px solid var(--red)',
+          fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5,
+        }}>
+          {t(PUSH_FAILURE_KEYS[error.kind] || PUSH_FAILURE_KEYS.other, { detail: error.detail })}
         </div>
       )}
     </div>
@@ -5685,82 +5863,6 @@ function NotificationsTab() {
       {/* Push Notifications */}
       <PushNotificationsSection />
       <WebhookSettings />
-    </div>
-  );
-}
-
-// ─── Shared confirm overlay (replaces window.confirm everywhere) ──────────────
-function ConfirmOverlay({ dialog, onClose }) {
-  const { t } = useTranslation();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  // Clear transient state whenever a different dialog is opened, so a previous
-  // failure never leaks into the next confirmation.
-  useEffect(() => { setBusy(false); setError(''); }, [dialog]);
-
-  if (!dialog) return null;
-
-  // Await the action rather than firing it into the void. This previously closed the
-  // overlay and then called onConfirm() unawaited with no catch, so a rejected request
-  // left no trace at all: the dialog was already gone and the rejection was unhandled.
-  // Every destructive action here (delete account, delete alias, delete user, disable
-  // a user's 2FA, delete an SSO provider, unlink an identity) therefore looked like it
-  // had succeeded while the server had refused it. Keep the dialog open on failure so
-  // the error is shown where the user is already looking; close only on success.
-  const runConfirm = async () => {
-    setError('');
-    setBusy(true);
-    try {
-      await dialog.onConfirm();
-      onClose();
-    } catch (err) {
-      setError(err?.message || String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div style={{
-      position: 'fixed', inset: 0, zIndex: 9100,
-      background: 'rgba(0,0,0,0.55)',
-      backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: 24,
-      animation: 'backdrop-enter var(--motion-fast) var(--ease-standard) both',
-    }} onClick={busy ? undefined : onClose}>
-      <div style={{
-        background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)',
-        borderRadius: 12, padding: '24px 24px 20px', maxWidth: 360, width: '100%',
-        boxShadow: 'var(--shadow-modal)',
-        animation: 'modal-enter var(--motion-normal) var(--ease-emphasized) backwards',
-      }} onClick={e => e.stopPropagation()}>
-        <p style={{ margin: '0 0 8px', fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
-          {dialog.title}
-        </p>
-        <p style={{ margin: '0 0 20px', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-          {dialog.message}
-        </p>
-        {error && (
-          <div style={{
-            marginBottom: 14, padding: '8px 10px',
-            background: 'rgba(248,113,113,0.1)', border: '1px solid rgba(248,113,113,0.3)',
-            borderRadius: 7, color: 'var(--red)', fontSize: 12,
-          }}>{t('common.error', { message: error })}</div>
-        )}
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button onClick={onClose} disabled={busy} className="btn-press" style={{
-            padding: '7px 16px', borderRadius: 7, border: '1px solid var(--border-subtle)',
-            background: 'transparent', color: 'var(--text-secondary)',
-            cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.5 : 1, fontSize: 13,
-          }}>{t('common.cancel')}</button>
-          <button onClick={runConfirm} disabled={busy} className="btn-press" style={{
-            padding: '7px 16px', borderRadius: 7, border: 'none',
-            background: '#dc2626', color: 'white',
-            cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.7 : 1, fontSize: 13, fontWeight: 500,
-          }}>{busy ? t('common.loading') : (dialog.confirmLabel || t('common.delete'))}</button>
-        </div>
-      </div>
     </div>
   );
 }
@@ -6864,6 +6966,7 @@ function RulesAndBlockListTab({ initialSubTab }) {
     <SubTabs initialTab={initialSubTab} tabs={[
       { id: 'rules',      label: t('admin.rules.subTabRules'),     content: <RulesTab /> },
       { id: 'block-list', label: t('admin.rules.subTabBlockList'), content: <BlockListTab /> },
+      { id: 'server-filters', label: t('admin.rules.subTabServerFilters'), content: <SieveFiltersTab /> },
     ]} />
   );
 }
@@ -7113,6 +7216,11 @@ const TAB_GROUPS = [
   { id: 'ai-extensions', labelKey: 'admin.tabs.groupAiExtensions', tabIds: ['ai-actions', 'ai', 'integrations', 'plugins'] },
   { id: 'admin', labelKey: 'admin.tabs.groupAdmin', tabIds: ['users', 'sso', 'mail-signin', 'webhooks', 'backup'] },
 ];
+
+// An admin-only tab outside the Administration group gets the Admin badge, so it is not taken for
+// one of the user's own settings (#816).
+const ADMIN_GROUP_TAB_IDS = new Set(TAB_GROUPS.find(group => group.id === 'admin').tabIds);
+const showsAdminBadge = tab => Boolean(tab.adminOnly) && !ADMIN_GROUP_TAB_IDS.has(tab.id);
 
 const TABS = [
   // Mail
@@ -7639,6 +7747,108 @@ function PrivacyTab() {
 // ─── Security Tab (TOTP 2FA) ──────────────────────────────────────────────────
 // Screen lock — personal PIN + auto-lock (#235). Self-contained so it doesn't touch
 // SecurityTab's existing state/logic.
+// Marks a setting only admins see, which applies to everyone on the server, not just to the admin
+// (#816): the AI provider tab sat among each user's own tabs with nothing to say so.
+function AdminOnlyBadge({ inverted = false }) {
+  const { t } = useTranslation();
+  return (
+    <span title={t('admin.adminOnly.hint')} style={{
+      fontSize: 9, fontWeight: 700, letterSpacing: '0.06em', padding: '1px 4px', borderRadius: 3, flexShrink: 0,
+      textTransform: 'uppercase',
+      background: inverted ? 'rgba(255,255,255,0.25)' : 'var(--bg-tertiary)',
+      color: inverted ? '#fff' : 'var(--text-tertiary)',
+      border: inverted ? 'none' : '1px solid var(--border)',
+    }}>{t('admin.adminOnly.badge')}</span>
+  );
+}
+
+// The signed-in user's own password (#816). Until now only an admin, or a reset link sent by system
+// email, could change it. An account that signs in only with single sign-on has none.
+function PasswordSection() {
+  const { t } = useTranslation();
+  const { user } = useStore();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(false);
+  if (!user) return null;
+  const hasPassword = user.hasPassword !== false;
+
+  const save = async (e) => {
+    e.preventDefault();
+    setError('');
+    setDone(false);
+    if (next.length < 8) return setError(t('admin.security.password.tooShort'));
+    if (new TextEncoder().encode(next).length > 72) return setError(t('admin.security.password.tooLong'));
+    if (next !== confirm) return setError(t('admin.security.password.mismatch'));
+    setSaving(true);
+    try {
+      await api.changePassword(current, next);
+      setCurrent('');
+      setNext('');
+      setConfirm('');
+      setDone(true);
+    } catch (err) {
+      setError(err.code === 'wrong_password' ? t('admin.security.password.wrongCurrent')
+        : err.status === 429 ? t('admin.security.password.tooMany')
+          : err.message || t('admin.security.password.failed'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const field = (id, label, value, set, autoComplete) => (
+    <div style={{ marginBottom: 10 }}>
+      <label htmlFor={id} style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 5 }}>{label}</label>
+      <input
+        id={id} type="password" value={value} autoComplete={autoComplete}
+        onChange={e => { set(e.target.value); setDone(false); }}
+        style={{ ...inputStyle, width: '100%' }}
+        onFocus={e => e.target.style.borderColor = 'var(--accent)'}
+        onBlur={e => e.target.style.borderColor = 'var(--border)'}
+      />
+    </div>
+  );
+
+  return (
+    <div data-testid="password-section" style={{
+      background: 'var(--bg-secondary)', border: '1px solid var(--border)',
+      borderRadius: 12, padding: '20px 24px', marginBottom: 20,
+    }}>
+      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>
+        {t('admin.security.password.title')}
+      </div>
+      {!hasPassword ? (
+        <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{t('admin.security.password.ssoOnly')}</div>
+      ) : (
+        <form onSubmit={save}>
+          <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 16 }}>
+            {t('admin.security.password.description')}
+          </div>
+          {field('password-current', t('admin.security.password.current'), current, setCurrent, 'current-password')}
+          {field('password-new', t('admin.security.password.new'), next, setNext, 'new-password')}
+          {field('password-confirm', t('admin.security.password.confirm'), confirm, setConfirm, 'new-password')}
+          {error && <div role="alert" style={{ fontSize: 12, color: 'var(--red)', marginBottom: 8 }}>{error}</div>}
+          {done && <div role="status" style={{ fontSize: 12, color: '#22c55e', marginBottom: 8 }}>{t('admin.security.password.changed')}</div>}
+          <button
+            type="submit"
+            disabled={saving || !current || !next || !confirm}
+            style={{
+              padding: '8px 18px', background: 'var(--accent)', border: 'none', borderRadius: 7,
+              color: 'white', fontSize: 13, fontWeight: 500,
+              cursor: saving ? 'not-allowed' : 'pointer', opacity: (saving || !current || !next || !confirm) ? 0.6 : 1,
+            }}
+          >
+            {saving ? t('admin.security.password.saving') : t('admin.security.password.save')}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
 function ScreenLockSection() {
   const { t } = useTranslation();
   const { user, setUser, autoLockMinutes, setAutoLockMinutes } = useStore();
@@ -7951,6 +8161,9 @@ function SecurityTab() {
       totp_fail:     t('admin.security.eventTotpFail'),
       sso_login:     t('admin.security.eventSsoLogin'),
       admin_password_set: t('admin.security.eventAdminPasswordSet'),
+      admin_user_create:  t('admin.security.eventAdminUserCreate'),
+      password_changed:     t('admin.security.eventPasswordChanged'),
+      password_change_fail: t('admin.security.eventPasswordChangeFail'),
       admin_user_update:  t('admin.security.eventAdminUserUpdate'),
       admin_totp_disable: t('admin.security.eventAdminTotpDisable'),
       admin_user_delete:  t('admin.security.eventAdminUserDelete'),
@@ -8033,6 +8246,8 @@ function SecurityTab() {
         {t('admin.security.description')}
       </p>
 
+      <PasswordSection />
+
       <ScreenLockSection />
 
       <SessionLengthSection />
@@ -8043,8 +8258,9 @@ function SecurityTab() {
           background: 'var(--bg-secondary)', border: '1px solid var(--border)',
           borderRadius: 12, padding: '20px 24px', marginBottom: 20,
         }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>
-            {t('admin.security.loginProtectionTitle')}
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span>{t('admin.security.loginProtectionTitle')}</span>
+            <AdminOnlyBadge />
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 16 }}>
             {t('admin.security.loginProtectionDesc')}
@@ -8104,8 +8320,9 @@ function SecurityTab() {
           background: 'var(--bg-secondary)', border: '1px solid var(--border)',
           borderRadius: 12, padding: '20px 24px', marginBottom: 20,
         }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>
-            {t('admin.security.mailPolicyTitle')}
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span>{t('admin.security.mailPolicyTitle')}</span>
+            <AdminOnlyBadge />
           </div>
           <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 16 }}>
             {t('admin.security.mailPolicyDesc')}
@@ -8364,8 +8581,9 @@ function SecurityTab() {
           background: 'var(--bg-secondary)', border: '1px solid var(--border)',
           borderRadius: 12, padding: '20px 24px', marginBottom: 20,
         }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>
-            {t('admin.security.mfaEnforcementTitle')}
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span>{t('admin.security.mfaEnforcementTitle')}</span>
+            <AdminOnlyBadge />
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 12 }}>
             {t('admin.security.mfaEnforcementDesc')}
@@ -8559,8 +8777,9 @@ function SecurityTab() {
       {user?.isAdmin && (
         <div style={{ marginTop: 24 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
-              {t('admin.security.activityTitle')}
+            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span>{t('admin.security.activityTitle')}</span>
+              <AdminOnlyBadge />
             </div>
             <button
               onClick={loadAuthEvents}
@@ -8931,6 +9150,7 @@ function makeSearchIndex(t) {
     // Rules
     { label: t('admin.rules.title'), keywords: ['rule', 'filter', 'condition', 'action', 'move', 'auto', 'automate', 'inbox rule', 'sort'], tab: 'rules', subtab: 'rules', breadcrumb: `${tabLabel('rules')} › ${t('admin.rules.subTabRules')}` },
     { label: t('admin.rules.subTabBlockList'), keywords: ['block', 'blocked', 'sender', 'blacklist', 'spam', 'domain'], tab: 'rules', subtab: 'block-list', breadcrumb: `${tabLabel('rules')} › ${t('admin.rules.subTabBlockList')}` },
+    { label: t('admin.rules.subTabServerFilters'), keywords: ['sieve', 'managesieve', 'server filter', 'server rule', 'script', 'vacation', 'dovecot'], tab: 'rules', subtab: 'server-filters', breadcrumb: `${tabLabel('rules')} › ${t('admin.rules.subTabServerFilters')}` },
     // Appearance > Theme
     { label: tabLabel('theme'), keywords: ['theme', 'dark', 'light', 'color', 'colour', 'dark mode', 'light mode'], tab: 'appearance', subtab: 'theme', breadcrumb: `${tabLabel('appearance')} › ${tabLabel('theme')}` },
     { label: t('admin.appearance.darkEmailBodies'), keywords: ['dark email', 'email body', 'dark mode', 'dark message', 'white background'], tab: 'appearance', subtab: 'theme', breadcrumb: `${tabLabel('appearance')} › ${tabLabel('theme')}` },
@@ -8953,7 +9173,9 @@ function makeSearchIndex(t) {
     { label: t('admin.messageList.defaultReplyAction'), keywords: ['reply', 'reply all', 'default reply'], tab: 'behavior', breadcrumb: behaviorCrumb },
     { label: t('admin.messageList.afterRemove'), keywords: ['next message', 'auto advance', 'after delete', 'after archive', 'open next', 'previous message'], tab: 'behavior', breadcrumb: behaviorCrumb },
     { label: t('admin.messageList.markReadBehavior'), keywords: ['mark read', 'mark as read', 'read delay', 'auto read', 'manual read', 'unread'], tab: 'behavior', breadcrumb: behaviorCrumb },
+    { label: t('admin.messageList.undoSend'), keywords: ['undo send', 'undo', 'unsend', 'send delay', 'recall sent', 'off'], tab: 'behavior', breadcrumb: behaviorCrumb },
     { label: t('admin.messageList.defaultSender'), keywords: ['from', 'sender', 'default sender', 'send from', 'alias', 'identity'], tab: 'behavior', breadcrumb: behaviorCrumb },
+    { label: t('admin.messageList.autosaveDrafts'), keywords: ['autosave', 'auto save', 'save draft', 'drafts', 'automatic save'], tab: 'behavior', breadcrumb: behaviorCrumb },
     { label: t('admin.messageList.defaultMailApp'), keywords: ['mailto', 'default app', 'default email', 'protocol handler', 'links'], tab: 'behavior', breadcrumb: behaviorCrumb },
     // Appearance > Fonts & Language
     { label: t('admin.appearance.language'), keywords: ['language', 'locale', 'french', 'english', 'spanish', 'german', 'deutsch', 'russian', 'chinese', 'italian', 'czech', 'čeština', 'portuguese', 'português', 'brasil', 'korean', '한국어', 'français', 'español'], tab: 'appearance', subtab: 'fonts', breadcrumb: fontsCrumb },
@@ -8970,6 +9192,7 @@ function makeSearchIndex(t) {
     { label: t('admin.categories.title'), keywords: ['categories', 'categorize', 'newsletter', 'promotion', 'social', 'automated', 'inbox tabs', 'sort emails', 'classify'], tab: 'categories', breadcrumb: tabLabel('categories') },
     { label: t('admin.categories.gtdReveal'), keywords: ['gtd', 'todo', 'getting things done', 'watch', 'delegated', 'someday', 'reference', 'next action', 'waiting', 'inbox zero', 'pet'], tab: 'categories', subtab: 'gtd', breadcrumb: `${tabLabel('categories')} › ${t('admin.categories.gtdReveal')}` },
     // Security
+    { label: t('admin.security.password.title'), keywords: ['password', 'change password', 'new password', 'reset password', 'credentials'], tab: 'security', subtab: 'security', breadcrumb: secCrumb },
     { label: t('admin.security.totpTitle'), keywords: ['2fa', 'totp', 'authenticator', 'two factor', 'otp', 'two-factor', 'mfa', 'security code'], tab: 'security', subtab: 'security', breadcrumb: secCrumb },
     { label: t('admin.apiTokens.title'), keywords: ['api', 'token', 'api token', 'access token', 'personal access token', 'bearer', 'mcp', 'script', 'revoke'], tab: 'security', subtab: 'security', breadcrumb: secCrumb },
     { label: t('admin.security.ssoTitle'), keywords: ['sso', 'linked', 'identity', 'provider', 'link', 'unlink', 'oidc', 'connect identity'], tab: 'security', subtab: 'security', breadcrumb: secCrumb },
@@ -8988,7 +9211,8 @@ function makeSearchIndex(t) {
     // Shortcuts (desktop only)
     { label: tabLabel('shortcuts'), keywords: ['shortcut', 'keyboard', 'hotkey', 'keybind', 'key binding', 'compose shortcut', 'reply shortcut'], tab: 'shortcuts', mobileHidden: true, breadcrumb: tabLabel('shortcuts') },
     // Admin-only
-    { label: t('admin.systemEmail.tabUsers'), keywords: ['user', 'invite', 'admin', 'role', 'manage users', 'add user'], tab: 'users', adminOnly: true, breadcrumb: tabLabel('users') },
+    { label: t('admin.systemEmail.tabUsers'), keywords: ['user', 'invite', 'admin', 'role', 'manage users'], tab: 'users', adminOnly: true, breadcrumb: tabLabel('users') },
+    { label: t('admin.users.addUserTitle'), keywords: ['add user', 'new user', 'create user', 'create account', 'without invite'], tab: 'users', adminOnly: true, breadcrumb: tabLabel('users') },
     { label: t('admin.systemEmail.tabEmail'), keywords: ['system email', 'smtp', 'admin email', 'invite email', 'outgoing email'], tab: 'users', adminOnly: true, breadcrumb: tabLabel('users') },
     { label: t('admin.sso.title'), keywords: ['sso', 'oidc', 'single sign on', 'single sign-on', 'oauth', 'provider', 'identity provider', 'log in to mailflow'], tab: 'sso', adminOnly: true, breadcrumb: tabLabel('sso') },
     { label: t('admin.backup.title'), keywords: ['backup', 'restore', 'export', 'import', 'migrate', 'move server', 'transfer', 'download settings'], tab: 'backup', adminOnly: true, breadcrumb: tabLabel('backup') },
@@ -9047,6 +9271,23 @@ export default function AdminPanel() {
   const [searchQuery, setSearchQuery] = useState('');
   const [pendingSubTab, setPendingSubTab] = useState(null);
 
+  // Escape leaves a text field, or else closes Settings (#866). Decided after the key has gone
+  // everywhere, so a handler that uses it (recording a shortcut, a dialog closing) comes first.
+  useEffect(() => {
+    let timer = null;
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const action = settingsEscapeAction(e);
+        if (action === 'blur') e.target.blur?.();
+        else if (action === 'close') setShowAdmin(false);
+      }, 0);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('keydown', onKey); clearTimeout(timer); };
+  }, [setShowAdmin]);
+
   const searchIndex = useMemo(() => makeSearchIndex(t), [t]);
 
   const navigateTo = (tab, subtab) => {
@@ -9076,7 +9317,7 @@ export default function AdminPanel() {
       <input
         value={searchQuery}
         onChange={e => setSearchQuery(e.target.value)}
-        onKeyDown={e => e.key === 'Escape' && setSearchQuery('')}
+        onKeyDown={e => { if (e.key === 'Escape' && searchQuery) { e.preventDefault(); setSearchQuery(''); } }}
         placeholder={t('admin.search.placeholder')}
         style={{
           width: '100%', boxSizing: 'border-box',
@@ -9190,6 +9431,7 @@ export default function AdminPanel() {
                 <span style={{ display: 'flex', opacity: adminTab === tab.id && !searchResults ? 1 : 0.7 }}>{tab.icon}</span>
                 {t(tab.labelKey)}
                 {tab.beta && <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: '0.06em', padding: '1px 4px', borderRadius: 3, background: adminTab === tab.id && !searchResults ? 'rgba(255,255,255,0.25)' : 'color-mix(in srgb, var(--accent) 15%, transparent)', color: adminTab === tab.id && !searchResults ? '#fff' : 'var(--accent)' }}>BETA</span>}
+                {showsAdminBadge(tab) && <AdminOnlyBadge inverted={adminTab === tab.id && !searchResults} />}
               </button>
             ))}
           </div>
@@ -9286,6 +9528,7 @@ export default function AdminPanel() {
                       </span>
                       <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{t(tab.labelKey)}</span>
                       {tab.beta && <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: '0.06em', padding: '1px 4px', borderRadius: 3, background: 'color-mix(in srgb, var(--accent) 15%, transparent)', color: 'var(--accent)', flexShrink: 0 }}>BETA</span>}
+                      {showsAdminBadge(tab) && <AdminOnlyBadge />}
                     </button>
                   );
                 })}

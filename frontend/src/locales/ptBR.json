@@ -325,6 +325,8 @@
       "armed": "{{label}} — clique de novo para baixar mesmo assim"
     },
     "downloadAll": "Baixar todos",
+    "attachmentsShowAll": "Mostrar todos ({{count}})",
+    "attachmentsShowLess": "Mostrar menos",
     "reply": "Responder",
     "replyAll": "Responder a todos",
     "replyOptions": "Opções de resposta",
@@ -393,6 +395,8 @@
       "button": "Cancelar inscrição",
       "done": "Inscrição cancelada com sucesso.",
       "error": "Falha ao cancelar a inscrição.",
+      "manual": "Página de cancelamento aberta. Confirme por lá.",
+      "manualMailto": "Seu aplicativo de e-mail abriu uma mensagem de cancelamento. Envie-a para concluir.",
       "moveToTrash": "Mover para a lixeira"
     },
     "aiClassify": {
@@ -407,6 +411,8 @@
       "position": "{{current}} de {{total}}",
       "download": "Baixar",
       "print": "Imprimir",
+      "printFailed": "Não foi possível imprimir",
+      "printLocked": "PDFs protegidos por senha não podem ser impressos pelo app. Baixe o arquivo e imprima por outro app.",
       "preparingPrint": "Preparando… {{done}}/{{total}}",
       "close": "Fechar",
       "zoomIn": "Aumentar zoom",
@@ -615,10 +621,17 @@
     "signOut": "Sair",
     "signingOut": "Saindo…",
     "pinPlaceholder": "Digite o PIN",
-    "wrongPin": "PIN incorreto"
+    "wrongPin": "PIN incorreto",
+    "composeLostTitle": "Não foi possível restaurar sua mensagem",
+    "composeLostBody": "A mensagem que você estava escrevendo quando o MailFlow foi bloqueado não pôde ser carregada novamente. Rascunhos tem a última cópia salva.",
+    "unlockRetry": "Não foi possível conectar ao MailFlow. Verifique sua conexão e tente novamente."
   },
   "sidebar": {
     "allInboxes": "Todas as caixas de entrada",
+    "allSent": "Todos os enviados",
+    "allDrafts": "Todos os rascunhos",
+    "allArchive": "Todo o arquivo",
+    "unifiedViews": "Mostrar caixas de entrada, enviados, rascunhos ou arquivo de todas as contas",
     "compose": "Escrever",
     "toggleSidebar": "Alternar barra lateral",
     "newFolder": "Nova pasta",
@@ -806,6 +819,7 @@
   },
   "contextMenu": {
     "find": "Localizar",
+    "findAllBy": "Encontrar todos os e-mails por",
     "open": "Abrir",
     "openInNewWindow": "Abrir em nova janela",
     "markRead": "Marcar como lida",
@@ -863,7 +877,7 @@
       "error": "Não foi possível rotular a mensagem",
       "placeholder": "Copiar ou rotular a mensagem selecionada…"
     },
-    "placeholder": "Pesquisar ações…",
+    "placeholder": "Pesquisar ações e pastas…",
     "noResults": "Nenhuma ação encontrada",
     "hint": {
       "navigate": "navegar",
@@ -876,7 +890,8 @@
       "settings": "Abrir Configurações",
       "themes": "Abrir Temas",
       "switchTheme": "Mudar para o tema {{theme}}",
-      "accountInbox": "{{name}} — Caixa de entrada"
+      "accountInbox": "{{name}} — Caixa de entrada",
+      "goToFolder": "Ir para {{folder}}"
     }
   },
   "shortcuts": {
@@ -967,6 +982,14 @@
       "delete": {
         "label": "Excluir",
         "description": "Excluir a mensagem / seleção"
+      },
+      "markSpam": {
+        "label": "Marcar como spam",
+        "description": "Marcar a mensagem / seleção como spam"
+      },
+      "moveToFolder": {
+        "label": "Mover",
+        "description": "Mover a mensagem / seleção para uma pasta"
       },
       "toggleStar": {
         "label": "Estrela",
@@ -1174,7 +1197,8 @@
       "running": "Executando…",
       "runResult": "Concluído — {{matched}} de {{processed}} mensagens corresponderam",
       "runStarted": "Executando em segundo plano — você será notificado quando terminar",
-      "runError": "Falha ao executar as regras"
+      "runError": "Falha ao executar as regras",
+      "subTabServerFilters": "Filtros do servidor"
     },
     "blockList": {
       "description": "E-mails de remetentes bloqueados são movidos automaticamente para a lixeira.",
@@ -1249,6 +1273,9 @@
       "unifiedInboxSection": "Caixa de entrada unificada",
       "unifiedInboxEnabled": "Incluir na Caixa de entrada unificada",
       "unifiedInboxEnabledDesc": "Mostrar mensagens desta conta em Todas as caixas de entrada, na pesquisa unificada e nas contagens por categoria.",
+      "notificationsSection": "Notificações",
+      "notificationsEnabled": "Notificações de novas mensagens",
+      "notificationsEnabledDesc": "Mostrar alertas push, na área de trabalho e no aplicativo para novas mensagens desta conta. Uma regra \"Avise-me\" continua avisando mesmo quando isto está desativado.",
       "categorizationSection": "Categorização de e-mails",
       "categorizationEnabled": "Ativar categorização da caixa de entrada",
       "categorizationEnabledDesc": "Organizar e-mails recebidos em abas de categoria. Desativado por padrão.",
@@ -1336,6 +1363,8 @@
     },
     "messageList": {
       "autoOpenReplyDrafts": "Abrir automaticamente as respostas salvas ao selecionar mensagens na caixa de entrada",
+      "autosaveDrafts": "Salvar rascunhos automaticamente",
+      "autosaveDraftsDesc": "Salva a mensagem em Rascunhos durante a escrita, a cada pausa e ao mudar para outra coisa. Desativado, uma mensagem só é salva com “Salvar rascunho” ou ao começar outra mensagem. Um navegador pergunta antes de fechar uma página com texto não salvo, mas em um celular ou no app MailFlow uma mensagem não salva pode ser perdida.",
       "title": "Lista de mensagens",
       "senderFavicons": "Favicons dos remetentes",
       "senderFaviconsDesc": "Mostrar ícones de sites para remetentes sem foto de contato. Apenas o domínio do remetente, nunca o endereço de e-mail completo, é enviado ao Twenty Icons.",
@@ -1362,6 +1391,8 @@
       "swipeReplyDesc": "Abrir uma janela de resposta",
       "swipeReplyAll": "Responder a todos",
       "swipeReplyAllDesc": "Abrir uma janela de resposta a todos",
+      "swipeSnooze": "Adiar",
+      "swipeSnoozeDesc": "Escolher quando a mensagem volta",
       "swipeDisabled": "Desativado",
       "swipeDisabledDesc": "Desativar esta direção de deslize",
       "syncFrequency": "Frequência de sincronização de e-mails",
@@ -1417,6 +1448,9 @@
       "markReadDelayLabel": "Intervalo",
       "markReadDelaySeconds": "{{count}} segundo",
       "markReadDelaySeconds_other": "{{count}} segundos",
+      "undoSend": "Desfazer envio",
+      "undoSendDesc": "Por quanto tempo uma mensagem enviada pode ser desfeita. Desativado a envia imediatamente.",
+      "undoSendOff": "Desativado",
       "hoverQuickActionsMode": "Ações rápidas ao passar o mouse",
       "hoverQuickActionsOff": "Desativado",
       "hoverQuickActionsOffDesc": "Manter as Ações rápidas ocultas até você usar o menu de contexto ou os atalhos.",
@@ -1469,7 +1503,15 @@
       "notSupported": "Notificações push não são suportadas neste navegador.",
       "iosHint": "Para receber notificações push no iOS, adicione o MailFlow à Tela de Início primeiro: toque no botão Compartilhar e depois em \"Adicionar à Tela de Início\".",
       "notConfigured": "As notificações push não estão configuradas neste servidor. Adicione as chaves VAPID ao arquivo .env para ativá-las.",
-      "loading": "Processando…"
+      "loading": "Processando…",
+      "failed": {
+        "permission": "As notificações não foram permitidas. Clique em Ativar novamente e escolha Permitir, ou permita as notificações deste site nas configurações do navegador.",
+        "brave": "O Brave desativa as notificações push por padrão. Abra brave://settings/privacy, ative o uso dos serviços do Google para mensagens push, reinicie o Brave e clique em Ativar novamente.",
+        "timeout": "O serviço push do navegador não respondeu em 30 segundos. Uma VPN, um firewall ou uma extensão de privacidade pode estar bloqueando-o.",
+        "service": "O serviço push do navegador recusou a inscrição ({{detail}}). Uma VPN, um firewall ou uma extensão de privacidade pode estar bloqueando-o. Reiniciar o navegador também pode ajudar.",
+        "server": "O MailFlow não conseguiu configurar a inscrição ({{detail}}). Tente novamente em instantes.",
+        "other": "Não foi possível ativar as notificações push ({{detail}})."
+      }
     },
     "security": {
       "title": "Segurança",
@@ -1572,7 +1614,27 @@
       "recoveryConfirmPassword": "Confirme a alteração com sua senha",
       "recoveryConfirmTotp": "Confirme a alteração com seu código de dois fatores atual",
       "recoveryConfirmOidc": "Confirme primeiro a alteração pelo login único. O botão leva você ao provedor para entrar novamente e depois de volta aqui para salvar.",
-      "recoveryLoadFailed": "Não foi possível carregar seu e-mail de recuperação. Recarregue a página para alterá-lo."
+      "recoveryLoadFailed": "Não foi possível carregar seu e-mail de recuperação. Recarregue a página para alterá-lo.",
+      "password": {
+        "title": "Senha",
+        "description": "Trocar a senha encerra suas sessões em todos os outros lugares. Tokens de API e provedores de login único vinculados continuam funcionando: remova-os se achar que outra pessoa conhece sua senha.",
+        "ssoOnly": "Você entra com login único (SSO), então não há senha do MailFlow para trocar.",
+        "current": "Senha atual",
+        "new": "Nova senha",
+        "confirm": "Confirme a nova senha",
+        "save": "Trocar senha",
+        "saving": "Trocando…",
+        "changed": "Senha trocada. Suas outras sessões foram encerradas.",
+        "tooShort": "A nova senha precisa ter pelo menos 8 caracteres.",
+        "tooLong": "A nova senha é longa demais (no máximo 72 bytes).",
+        "mismatch": "As novas senhas não coincidem.",
+        "wrongCurrent": "A senha atual está incorreta.",
+        "tooMany": "Tentativas demais. Tente novamente em alguns minutos.",
+        "failed": "Não foi possível trocar a senha."
+      },
+      "eventAdminUserCreate": "Usuário adicionado",
+      "eventPasswordChanged": "Senha trocada",
+      "eventPasswordChangeFail": "Falha ao trocar a senha"
     },
     "apiTokens": {
       "title": "Tokens de API",
@@ -1592,7 +1654,9 @@
       "scopeOrganizeDesc": "Marcar como lido, marcar com estrela, arquivar, mover, adiar e definir categorias. Nada pode ser movido para a Lixeira ou o Spam.",
       "scopeDraftLabel": "Rascunhos",
       "scopeDraftDesc": "Salvar novos rascunhos para você revisar e enviar.",
-      "readLocked": "Organização e Rascunhos precisam de Leitura para encontrar mensagens, então Leitura continua marcada.",
+      "scopeAttachmentsLabel": "Anexos",
+      "scopeAttachmentsDesc": "Baixar os arquivos anexados aos seus e-mails, um de cada vez, com até 50 MB cada.",
+      "readLocked": "Organização, Rascunhos e Anexos precisam de Leitura para encontrar mensagens, então Leitura continua marcada.",
       "readWarning": "Leitura vê cada mensagem por inteiro, inclusive links de redefinição de senha e códigos de acesso de outros serviços. Só dê um token a ferramentas em que você confia.",
       "expiryLabel": "Expira após",
       "totpLabel": "Confirme com o código do seu aplicativo autenticador",
@@ -1714,7 +1778,14 @@
       "usernameTaken": "Esse nome de usuário já está em uso.",
       "invalidEmail": "Esse endereço de e-mail não é válido.",
       "saveFailed": "Não foi possível salvar: {{message}}",
-      "passwordNotSet": "As outras alterações foram salvas, mas a senha não foi definida: {{message}}"
+      "passwordNotSet": "As outras alterações foram salvas, mas a senha não foi definida: {{message}}",
+      "addUserTitle": "Adicionar um usuário",
+      "addUserDescription": "Crie uma conta com nome de usuário e senha, sem convite. A senha pode ser trocada em Configurações > Segurança.",
+      "addUserUsername": "Nome de usuário",
+      "addUserPassword": "Senha (pelo menos 8 caracteres)",
+      "addUserButton": "Adicionar usuário",
+      "addUserSaving": "Adicionando…",
+      "addUserDone": "{{username}} adicionado. Já pode entrar."
     },
     "ai": {
       "title": "Assistente de IA",
@@ -1888,6 +1959,7 @@
       "slug": "Slug (identificador na URL)",
       "slugPh": "ex.: acme",
       "slugRedirectUri": "URI de redirecionamento: {{uri}}",
+      "appUrlMismatch": "Esta página está aberta em {{here}}, mas o login envia aos provedores endereços de retorno sob APP_URL ({{appUrl}}). As URIs de redirecionamento abaixo usam APP_URL. Registre-as no provedor ou defina APP_URL como o endereço usado.",
       "issuerUrl": "URL do emissor (issuer)",
       "issuerUrlPh": "https://accounts.google.com",
       "clientId": "Client ID",
@@ -2117,6 +2189,10 @@
       "empty": "Nenhum plugin disponível nesta build.",
       "error": "Não foi possível atualizar o plugin. Tente novamente.",
       "configureIn": "Configure as opções em {{location}}"
+    },
+    "adminOnly": {
+      "badge": "Admin",
+      "hint": "Só administradores veem isto. Vale para todos neste servidor."
     }
   },
   "blockList": {
@@ -2553,6 +2629,8 @@
     "secretKept": "Configurado •••••••• — deixe em branco para manter",
     "sender": "Enviar o remetente ao destino",
     "subject": "Enviar o assunto ao destino",
+    "link": "Enviar um link que abre o MailFlow",
+    "linkDesc": "Tocar na notificação abre a mensagem. Envia o endereço deste MailFlow e o ID da mensagem.",
     "testHelp": "Salve as alterações antes de testar. Os testes usam a configuração salva e compartilham o limite de 10 tentativas por minuto.",
     "test": "Enviar notificação de teste",
     "testSent": "Notificação de teste enviada.",
@@ -2560,5 +2638,67 @@
     "adminEnable": "Permitir webhooks de notificação para usuários",
     "origins": "Origens privadas permitidas (uma por linha)",
     "originsHelp": "Informe origens exatas com protocolo, host e porta, sem caminho. Destinos públicos exigem HTTPS. Destinos privados permitidos podem usar HTTP; endereços de loopback, link-local e reservados continuam bloqueados."
+  },
+  "downloads": {
+    "saved": "Salvo em Downloads",
+    "failed": "Falha no download"
+  },
+  "sieve": {
+    "description": "Scripts Sieve que seu servidor de e-mail executa quando as mensagens chegam, gerenciados via ManageSieve. Eles rodam no servidor mesmo com o MailFlow fechado, separados das regras do MailFlow.",
+    "account": "Conta",
+    "connecting": "Conectando ao servidor de e-mail…",
+    "server": "Servidor: {{name}}",
+    "activeOnly": "Somente o script ativo é executado. Um servidor executa no máximo um script por vez.",
+    "none": "Ainda não há scripts neste servidor.",
+    "newScript": "Novo script",
+    "activate": "Ativar",
+    "deactivate": "Desativar",
+    "rename": "Renomear",
+    "active": "Ativo",
+    "deleteActiveHint": "Desative este script antes de excluí-lo.",
+    "deleteTitle": "Excluir \"{{name}}\"?",
+    "deleteMessage": "O script será removido do servidor de e-mail. Isso não pode ser desfeito.",
+    "nameLabel": "Nome do script",
+    "namePlaceholder": "Por exemplo: filtros-email",
+    "nameTaken": "Já existe um script com este nome.",
+    "scriptLabel": "Conteúdo do script",
+    "loadingScript": "Carregando script…",
+    "loadFailed": "Não foi possível carregar o script: {{message}}",
+    "check": "Verificar",
+    "checking": "Verificando…",
+    "checkOk": "O servidor aceitou este script.",
+    "checkUnsupported": "Este servidor não consegue verificar um script sem salvá-lo. Salve para saber se ele é válido.",
+    "warnings": "O servidor aceitou este script com avisos:",
+    "serverError": "O servidor rejeitou este script:",
+    "saveActivate": "Salvar e ativar",
+    "saved": "\"{{name}}\" salvo.",
+    "savedWithWarnings": "Salvo, com avisos do servidor:",
+    "savedNotActivated": "Salvo, mas o servidor não o ativou:",
+    "discardTitle": "Descartar alterações?",
+    "discardMessage": "Suas alterações neste script não foram salvas.",
+    "discard": "Descartar alterações",
+    "unavailableTitle": "Os filtros do servidor não estão disponíveis para esta conta",
+    "connection": "Conexão",
+    "connectionHelp": "O MailFlow se conecta ao servidor IMAP da conta na porta 4190, com o mesmo usuário e senha. Altere isso se o seu provedor usar outro servidor ManageSieve.",
+    "host": "Servidor",
+    "port": "Porta",
+    "saveConnection": "Salvar conexão",
+    "useDefault": "Usar padrão",
+    "connectionSaved": "Conexão salva.",
+    "noAccounts": "Adicione primeiro uma conta de e-mail.",
+    "reason": {
+      "oauth": "Contas conectadas com Microsoft ou Google não podem usar o ManageSieve. Gerencie os filtros delas no site do provedor.",
+      "notImap": "Os filtros do servidor funcionam apenas com contas IMAP.",
+      "noPassword": "Esta conta não tem senha salva, então o MailFlow não consegue entrar no ManageSieve.",
+      "host": "Este endereço de servidor não é permitido. Seu administrador pode bloquear endereços de rede privada.",
+      "port": "Esta porta não é permitida. O ManageSieve usa a porta 4190, a menos que seu administrador permita outras portas.",
+      "connect": "Não foi possível alcançar um servidor ManageSieve. Seu provedor pode não oferecer um, ou usar outro servidor ou porta.",
+      "timeout": "O servidor ManageSieve não respondeu a tempo.",
+      "tls": "Não foi possível verificar o certificado do servidor ManageSieve.",
+      "noTls": "O servidor ManageSieve não oferece conexão criptografada, então o MailFlow não enviará sua senha a ele.",
+      "auth": "O servidor ManageSieve rejeitou o usuário ou a senha.",
+      "noPlain": "O servidor ManageSieve não oferece login com senha.",
+      "protocol": "O servidor ManageSieve enviou uma resposta que o MailFlow não entende."
+    }
   }
 }

@@ -153,6 +153,31 @@ describe('aiMessageText', () => {
     assert.doesNotMatch(out, /previous message/);
   });
 
+  // #872: Outlook in Japanese, Chinese and Korean, with an ASCII or a full-width colon, and the
+  // "Original Message" separator above the block goes with it.
+  it('cuts a Japanese, Chinese or Korean Outlook header quote, and its separator', () => {
+    const ja = 'ご連絡ありがとうございます。明日発送します。\n\n--------------- Original Message ---------------\n'
+      + '送信者: Test Sender <sender@example.test>\n送信: 2026年12月1日 10:00\n宛先: Test Recipient <recipient@example.test>\n'
+      + '件名: Re: 配送について\n\n発送日を教えてください。';
+    assert.equal(stripQuotedHistory(ja, { subject: 'Re: 配送について' }).trim(), 'ご連絡ありがとうございます。明日発送します。');
+    const jaWide = '了解しました。\n\n差出人：田中\n送信日時：2026年12月1日 10:00\n件名：RE: 見積もり\n\n見積もりを送ります。';
+    assert.equal(stripQuotedHistory(jaWide, { subject: 'RE: 見積もり' }).trim(), '了解しました。');
+    const zh = '好的，明天发货。\n\n发件人: 王伟\n发送时间: 2026年12月1日 10:00\n收件人: 李娜\n主题: 回复: 发货\n\n请告诉我发货日期。';
+    assert.equal(stripQuotedHistory(zh, { subject: 'Re: 发货' }).trim(), '好的，明天发货。');
+    const ko = '네, 내일 보내겠습니다.\n\n보낸 사람: 김민수\n보낸 날짜: 2026년 12월 1일 10:00\n받는 사람: 이지은\n제목: RE: 배송\n\n배송일을 알려주세요.';
+    assert.equal(stripQuotedHistory(ko, { subject: 'RE: 배송' }).trim(), '네, 내일 보내겠습니다.');
+    // A Chinese forward (转发:) keeps the mail it forwards.
+    assert.match(stripQuotedHistory(zh.replace('回复: 发货', '发货'), { subject: '转发: 发货' }), /请告诉我发货日期/);
+    const en = 'Will do.\n\n-----Original Message-----\nFrom: Anna\nSent: Monday, October 19, 2026 10:00 AM\nSubject: RE: Invoice 42\n\nPlease pay.';
+    assert.equal(stripQuotedHistory(en, { subject: 'RE: Invoice 42' }).trim(), 'Will do.');
+  });
+
+  it('keeps a Japanese notice whose labels are not a full quote header', () => {
+    // From + Date, no Subject: an order notice, not a quote.
+    const notice = 'ご注文ありがとうございます。\n差出人: ショップ\n日付: 2026年12月1日\n\nお届け予定は12月3日です。';
+    assert.match(stripQuotedHistory(notice, { subject: 'ご注文確認' }), /お届け予定は12月3日です/);
+  });
+
   it('needs a full header run (From + Sent/Date + Subject) to cut (#647 review 5)', () => {
     // From + To + Date, no Subject: a structured shipping notice, not a quote header.
     const kept = stripQuotedHistory('Booking confirmed.\nFrom: Berlin\nTo: Paris\nDate: 12 Nov 2026\n\nDeparture 08:40, gate B2.');

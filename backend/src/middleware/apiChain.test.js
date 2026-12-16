@@ -103,6 +103,7 @@ function buildApp() {
   mail.post('/messages/bulk-read', who);
   mail.post('/messages/bulk-move', who);
   mail.post('/messages/:id/snooze', who);
+  mail.get('/messages/:id/attachments/:part', (req, res) => res.json({ userId: req.session.userId, part: req.params.part }));
   mail.post('/send', who);
   mail.post('/draft', (req, res) => res.json({ received: req.body.body.length, bodyIsHtml: req.body.bodyIsHtml }));
   app.use('/api/mail', mail);
@@ -223,6 +224,19 @@ describe('what a valid token may not do', () => {
     // Not a failed credential.
     expect(failures()).toBe(0);
     expect(failEvents()).toEqual([]);
+  });
+
+  // #822: an attached file needs the attachments scope; read alone lists them but cannot fetch them.
+  it('download an attachment without the attachments scope', async () => {
+    const path = `/api/mail/messages/${ID1}/attachments/2`;
+    const refused = await get(path, bearer('reader'));
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: 'This API token does not have the attachments scope' });
+    addToken('files', { scopes: ['read', 'attachments'] });
+    const allowed = await get(path, bearer('files'));
+    expect(allowed.status).toBe(200);
+    expect(await allowed.json()).toEqual({ userId: 'u1', part: '2' });
+    expect((await get(`/api/mail/messages/${ID1}/attachments.zip`, bearer('files'))).status).toBe(403);
   });
 
   it('use a route its scopes do not cover', async () => {

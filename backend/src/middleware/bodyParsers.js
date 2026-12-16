@@ -18,14 +18,20 @@ export function mountBodyParsers(app, sessionMiddleware) {
   app.use('/api/mail/draft', signedIn, largeUnlessToken(express.json({ limit: '35mb' })), reloadSession);
   // A scheduled message carries what a send does (#543); this covers /api/mail/scheduled/:id too.
   app.use('/api/mail/scheduled', signedIn, express.json({ limit: '35mb' }), reloadSession);
+  // The composer kept across the lock screen carries what a draft with attachments does.
+  app.use('/api/auth/compose-stash', signedIn, express.json({ limit: '35mb' }), reloadSession);
   // A pet-import body carries a base64 spritesheet (~33% larger than the 5 MB sheet cap
   // enforced after decode in gtdPet.importPet), so it needs more than the global 1 MB.
   app.use('/api/gtd/pet/import', signedIn, express.json({ limit: '8mb' }), reloadSession);
+  // A Sieve script can be 1 MB (manageSieve.js MAX_SCRIPT_BYTES), more than that once JSON-escaped;
+  // the route holds the script itself to 1 MB.
+  app.use('/api/sieve', signedIn, express.json({ limit: '3mb' }), reloadSession);
   app.use(express.json({ limit: '1mb' }));
   // Return a clean JSON error when the body parser rejects an oversized payload.
   app.use((err, req, res, next) => {
     if (err.type === 'entity.too.large') {
       if (req.apiToken) return res.status(413).json({ error: TOKEN_BODY_TOO_LARGE });
+      if (req.originalUrl.startsWith('/api/sieve')) return res.status(413).json({ error: 'Request too large. A Sieve script can be at most 1 MB.' });
       return res.status(413).json({ error: 'Request too large. Total attachment size must not exceed 25 MB.' });
     }
     next(err);

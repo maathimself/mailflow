@@ -227,11 +227,21 @@ const QUOTE_HEADER_LINE_RE = new RegExp(
   + '|enviada|assunto'
   + '|van|aan|verzonden|onderwerp'
   + '|od|do|wysłano|temat|komu|odesláno|předmět'
-  + ')\\s*:', 'i');
+  // Japanese, Chinese and Korean Outlook (#872), whose colon can be full-width.
+  + '|差出人|送信者|送信日時|送信|日付|宛先|件名'
+  + '|发件人|發件人|寄件者|发送时间|發送時間|寄件日期|日期|收件人|收件者|抄送|副本|主题|主題|主旨'
+  + '|보낸\\s?사람|보낸\\s?날짜|날짜|받는\\s?사람|참조|제목'
+  + ')\\s*[:：]', 'i');
 
-const HEADER_FROM_RE = /^\s{0,8}(?:from|von|de|da|od|van|lähettäjä|от)\s*:/i;
-const HEADER_DATE_RE = /^\s{0,8}(?:sent|date|gesendet|datum|envoyé|enviado|inviato|wysłano|odesláno|verzonden|enviada|lähetetty|päiväys|дата|отправлено)\s*:/i;
-const HEADER_SUBJECT_RE = /^\s{0,8}(?:subject|betreff|objet|asunto|oggetto|onderwerp|aihe|тема|temat|předmět|assunto)\s*:/i;
+const HEADER_FROM_RE = /^\s{0,8}(?:from|von|de|da|od|van|lähettäjä|от|差出人|送信者|发件人|發件人|寄件者|보낸\s?사람)\s*[:：]/i;
+const HEADER_DATE_RE = /^\s{0,8}(?:sent|date|gesendet|datum|envoyé|enviado|inviato|wysłano|odesláno|verzonden|enviada|lähetetty|päiväys|дата|отправлено|送信日時|送信|日付|发送时间|發送時間|寄件日期|日期|보낸\s?날짜|날짜)\s*[:：]/i;
+const HEADER_SUBJECT_RE = /^\s{0,8}(?:subject|betreff|objet|asunto|oggetto|onderwerp|aihe|тема|temat|předmět|assunto|件名|主题|主題|主旨|제목)\s*[:：]/i;
+
+// The separator Outlook puts above a quoted header block ("-----Original Message-----"), in the
+// languages above. Cut together with the block, so the model is not left a dangling rule (#872).
+const ORIGINAL_MESSAGE_RE = new RegExp('^\\s*[-_=]{2,}\\s*(?:original message|ursprüngliche nachricht|message d\'origine'
+  + '|mensaje original|messaggio originale|oorspronkelijk bericht|wiadomość oryginalna|původní zpráva'
+  + '|исходное сообщение|alkuperäinen viesti|mensagem original|元のメッセージ|原始邮件|原始郵件|원본 메시지)\\s*[-_=]{2,}\\s*$', 'i');
 
 // A quote header is a tight block of label lines naming a From, a Sent/Date and a
 // Subject; any ordinary line ends it. Bounded, so hostile input stays linear. Returns
@@ -261,7 +271,9 @@ function quoteHeaderRunSubject(lines, from) {
 // else — a list digest whose first message is a reply, a contact form, a delivery
 // report — starts content, not history, whatever sits above (#647 review). With no
 // envelope subject to compare, a reply prefix on the run's own Subject has to do.
-const REPLY_SUBJECT_VALUE_RE = /^\s*(?:re|aw|sv|vs|odp|odw|antw|r|ref|ответ)\s*:/i;
+// Chinese and Korean Outlook write their own words for Re and Fwd (#872): 回复, 答复, 回覆 and
+// 회신, 답장; 转发, 轉寄, 轉發 and 전달.
+const REPLY_SUBJECT_VALUE_RE = /^\s*(?:re|aw|sv|vs|odp|odw|antw|r|ref|ответ|回复|答复|回覆|회신|답장)\s*[:：]/i;
 
 // Outlook forwards carry no marker of their own — their header block is shaped exactly
 // like a reply's — so the envelope subject is the tell: a forward prefix there says the
@@ -270,11 +282,11 @@ const REPLY_SUBJECT_VALUE_RE = /^\s*(?:re|aw|sv|vs|odp|odw|antw|r|ref|ответ
 // in Finnish Outlook and a forward's elsewhere, and the subject alone cannot tell them
 // apart — a reply that keeps its quoted history costs redundancy, while a forward cut
 // as a reply loses the forwarded mail (#647 review).
-const FORWARD_SUBJECT_PREFIX_RE = /^\s*(?:fwd|fw|wg|tr|rv|i|vs)\s*:/i;
+const FORWARD_SUBJECT_PREFIX_RE = /^\s*(?:fwd|fw|wg|tr|rv|i|vs|转发|轉寄|轉發|전달)\s*[:：]/i;
 
 // A subject without its reply/forward prefixes and [list] tags, for comparing two of
 // them: "RE: [team] Fwd: Invoice 42" and "Invoice 42" name the same thread.
-const SUBJECT_PREFIXES_RE = /^(?:\s*(?:(?:re|aw|sv|vs|odp|odw|antw|r|ref|ответ|fwd|fw|wg|tr|rv|i)(?:\[\d+\])?\s*[:：]|\[[^\]]{0,60}\]))+/i;
+const SUBJECT_PREFIXES_RE = /^(?:\s*(?:(?:re|aw|sv|vs|odp|odw|antw|r|ref|ответ|回复|答复|回覆|회신|답장|fwd|fw|wg|tr|rv|i|转发|轉寄|轉發|전달)(?:\[\d+\])?\s*[:：]|\[[^\]]{0,60}\]))+/i;
 const baseSubject = s => s.replace(SUBJECT_PREFIXES_RE, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
 // Cut the message at the line that opens trailing quoted history — the previous turn,
@@ -324,7 +336,13 @@ export function stripQuotedHistory(text, { subject = '' } = {}) {
         ? REPLY_SUBJECT_VALUE_RE.test(subject) && baseSubject(runSubject) === baseSubject(subject)
         : REPLY_SUBJECT_VALUE_RE.test(runSubject);
       if (envelopeForward || !quotesThread) return text;
-      if (sawContent) return lines.slice(0, i).join('\n');
+      if (sawContent) {
+        let end = i;
+        let above = end - 1;
+        while (above >= 0 && !lines[above].trim()) above--;
+        if (above >= 0 && ORIGINAL_MESSAGE_RE.test(lines[above])) end = above;
+        return lines.slice(0, end).join('\n');
+      }
     } else {
       sawContent = true;
     }

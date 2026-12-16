@@ -4,7 +4,12 @@ import { decrypt } from './encryption.js';
 import { getConnectionPolicy } from './connectionPolicy.js';
 import { resolveForConnection } from './hostValidation.js';
 
+// An address with another one after it gets a short wait, so a dead one fails over quickly. The
+// last address (for most servers the only one) gets as long as the budget allows, up to 30s, which
+// is nodemailer's own greeting default: some servers greet a new connection only after looking up
+// the client's reverse DNS, which a slow resolver can take well over 10s to answer (#858).
 const SMTP_ATTEMPT_TIMEOUT_MS = 10_000;
+const SMTP_LAST_ATTEMPT_TIMEOUT_MS = 30_000;
 const SMTP_FAILOVER_BUDGET_MS = 45_000;
 
 // EHLO/HELO client identity (#492). nodemailer's default is os.hostname(), and when that
@@ -112,7 +117,10 @@ async function runWithAddressFallback({
   for (let i = 0; i < candidates.length; i++) {
     const remaining = SMTP_FAILOVER_BUDGET_MS - (now() - startedAt);
     if (remaining < 2000 && lastError) throw lastError;
-    const attemptTimeout = Math.max(1000, Math.min(SMTP_ATTEMPT_TIMEOUT_MS, Math.floor(remaining / 2)));
+    const failoverTimeout = Math.max(1000, Math.min(SMTP_ATTEMPT_TIMEOUT_MS, Math.floor(remaining / 2)));
+    const attemptTimeout = i === candidates.length - 1
+      ? Math.max(failoverTimeout, Math.min(SMTP_LAST_ATTEMPT_TIMEOUT_MS, remaining))
+      : failoverTimeout;
     const tracker = createStageTracker();
     const transport = createTransport({
       // Before the spread so an explicit transportOptions.name would still win.

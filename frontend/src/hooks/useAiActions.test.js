@@ -82,6 +82,21 @@ test('an HTML-only body reaches the model without CSS, and only Summarize loses 
   assert.doesNotMatch(custom, /margin/);
 });
 
+// #872: the seeded Translate translates the newest message. Older quotes in another language
+// made small models answer in that language; other custom actions still read the whole mail.
+test('the seeded Translate leaves out the quoted history; another custom action keeps it', async () => {
+  const text = 'ご連絡ありがとうございます。明日発送します。\n\n'
+    + '--------------- Original Message ---------------\n'
+    + '送信者: Test Sender <sender@example.test>\n送信: 2026年12月1日 10:00\n'
+    + '宛先: Test Recipient <recipient@example.test>\n件名: Re: 配送について\n\n発送日を教えてください。';
+  const translate = { id: 'seed-translate-en', label: 'Translate to English', prompt: 'Translate this email into English.' };
+  const translated = (await runWith('m11', { text }, translate, 'Re: 配送について')).content;
+  assert.match(translated, /明日発送します/);
+  assert.doesNotMatch(translated, /発送日を教えてください|Original Message|送信者/);
+  const custom = (await runWith('m12', { text }, { id: 'mine', label: 'Thread', prompt: 'Summarize the thread.' }, 'Re: 配送について')).content;
+  assert.match(custom, /発送日を教えてください/);
+});
+
 test('the subject reaches the extraction: an Outlook forward keeps the mail it forwards', async () => {
   const text = 'Please handle this.\n\nFrom: Anna\nSent: Monday, October 19, 2026 10:00 AM\nTo: Bob\n'
     + 'Subject: RE: Invoice 42\n\nInvoice 42 is attached, please pay before Friday.';

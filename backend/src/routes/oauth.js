@@ -28,6 +28,18 @@ function getMsJwks(tenantId) {
 
 const router = Router();
 
+// The screen lock gate (middleware/screenLock.js) covers /api only. A locked session must not
+// start or finish connecting a mailbox here either: the browser redirects (the provider's
+// callbacks) go back to the app with an error, shown after unlock; the rest are refused as /api is.
+export function refuseLockedSession(req, res, next) {
+  if (!req.session?.locked) return next();
+  if (req.method === 'GET' && /\/callback$/.test(req.path)) {
+    return res.redirect(`/?oauth_error=${encodeURIComponent('MailFlow locked during sign-in. Please try again.')}`);
+  }
+  return res.status(423).json({ error: 'Locked', locked: true });
+}
+router.use(refuseLockedSession);
+
 // Signing in again to repair an account (a "Sign in again" action) names that account. If the
 // person signs in to the provider as someone else, nothing is stored: the sign-in would
 // otherwise quietly add a second account and leave the broken one as it was.

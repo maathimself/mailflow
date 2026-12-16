@@ -253,3 +253,25 @@ describe('archiveInChunks', () => {
     assert.equal(call, 2);
   });
 });
+
+// #856: in Sent, Drafts or Archive across accounts a conversation's listed copies are each account's
+// own folder for the role, so the folder is a test on the copy rather than one path.
+describe('archiveTargetsForFolder in a view across accounts', () => {
+  const inRoleFolders = message => (message.account_id === 'a' && message.folder === 'Sent')
+    || (message.account_id === 'b' && message.folder === 'Sent Items');
+  const row = { id: 's-a', account_id: 'a', folder: 'Sent', thread_id: 't' };
+  const thread = [
+    row,
+    { id: 'in-a', account_id: 'a', folder: 'INBOX', thread_id: 't' },
+    { id: 's-b', account_id: 'b', folder: 'Sent Items', thread_id: 't' },
+    { id: 'other-b', account_id: 'b', folder: 'Sent', thread_id: 't' },
+  ];
+
+  it("takes each account's copies in its own folder for the role, not the INBOX ones", () => {
+    assert.deepEqual(archiveTargetsForFolder(row, thread, inRoleFolders, true).map(m => m.id), ['s-a', 's-b']);
+  });
+
+  it('with no folder matching, takes the row itself', () => {
+    assert.deepEqual(archiveTargetsForFolder(row, thread, () => false, true).map(m => m.id), ['s-a']);
+  });
+});

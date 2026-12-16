@@ -24,10 +24,13 @@ const SCOPES = [
   { id: 'read', label: 'admin.apiTokens.scopeReadLabel', desc: 'admin.apiTokens.scopeReadDesc' },
   { id: 'organize', label: 'admin.apiTokens.scopeOrganizeLabel', desc: 'admin.apiTokens.scopeOrganizeDesc' },
   { id: 'draft', label: 'admin.apiTokens.scopeDraftLabel', desc: 'admin.apiTokens.scopeDraftDesc' },
+  { id: 'attachments', label: 'admin.apiTokens.scopeAttachmentsLabel', desc: 'admin.apiTokens.scopeAttachmentsDesc' },
 ];
+// Organize, draft and attachments find their messages through read, so each brings read along.
+const NEEDS_READ = ['organize', 'draft', 'attachments'];
 const SCOPE_LABELS = Object.fromEntries(SCOPES.map(s => [s.id, s.label]));
 
-const NEW_FORM = { name: '', picked: { read: true, organize: false, draft: false }, expiry: undefined, code: '', password: '' };
+const NEW_FORM = { name: '', picked: { read: true, organize: false, draft: false, attachments: false }, expiry: undefined, code: '', password: '' };
 
 // The server says which expiries it offers (fewer when single sign-on confirms the token), so the
 // list is shown as given.
@@ -158,8 +161,7 @@ export default function ApiTokensSection() {
   const choices = Array.isArray(data?.expiryChoices) ? data.expiryChoices : [];
   const expiry = choices.includes(form.expiry) ? form.expiry : defaultExpiry(choices);
   const reauth = data?.reauth;
-  // Organize and draft find their messages through read, so either one brings read along.
-  const readLocked = form.picked.organize || form.picked.draft;
+  const readLocked = NEEDS_READ.some(id => form.picked[id]);
   const scopes = SCOPES.map(s => s.id).filter(id => form.picked[id] || (id === 'read' && readLocked));
   const tokens = data?.tokens || [];
   const atLimit = Number.isFinite(data?.maxTokens) && tokens.length >= data.maxTokens;
@@ -179,9 +181,9 @@ export default function ApiTokensSection() {
 
   const setField = (field, value) => setForm(f => ({ ...f, [field]: value }));
   const toggleScope = (id) => setForm(f => {
-    if (id === 'read' && (f.picked.organize || f.picked.draft)) return f;
+    if (id === 'read' && NEEDS_READ.some(other => f.picked[other])) return f;
     const picked = { ...f.picked, [id]: !f.picked[id] };
-    if (picked.organize || picked.draft) picked.read = true;
+    if (NEEDS_READ.some(other => picked[other])) picked.read = true;
     return { ...f, picked };
   });
   const cancelForm = () => {

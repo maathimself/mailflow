@@ -47,10 +47,17 @@ describe('send failure semantics', () => {
     expect(response.status).toBe(200);
     expect(sendMail.mock.calls[0][0].references).toBe('<parent@example.test>');
   });
-  it('declares the sending software, which strict outbound filters require (#492)', async () => {
+  it('names no sending software unless SMTP_X_MAILER sets one (#877)', async () => {
     expect((await post()).status).toBe(200);
-    const opts = sendMail.mock.calls[0][0];
-    expect(opts.xMailer).toMatch(/^MailFlow \d+\.\d+\.\d+$/);
+    expect(sendMail.mock.calls[0][0].xMailer).toBeUndefined();
+    const saved = process.env.SMTP_X_MAILER;
+    process.env.SMTP_X_MAILER = 'Example Mailer 1.0';
+    try {
+      expect((await post()).status).toBe(200);
+      expect(sendMail.mock.calls.at(-1)[0].xMailer).toBe('Example Mailer 1.0');
+    } finally {
+      if (saved === undefined) delete process.env.SMTP_X_MAILER; else process.env.SMTP_X_MAILER = saved;
+    }
   });
 
   it('does not deliver when idempotency lookup fails', async () => {

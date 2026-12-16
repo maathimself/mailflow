@@ -61,6 +61,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { useStore } = await import('../store/index.js');
 const Sidebar = (await import('./Sidebar.jsx')).default;
+const { applyDeleteGuard, clearDeleteGuard } = await import('../utils/pendingDeletes.js');
 
 const ACCOUNT = { id: 'acct-1', email_address: 'a@example.com', name: 'A', color: '#6366f1', enabled: true, include_in_unified_inbox: true };
 // The issue's example: Investments holds no mail itself, its subfolders hold three unread.
@@ -401,6 +402,47 @@ describe('Sidebar: dropping mail on a folder of another account (#785)', () => {
   });
 });
 
+// #883: a reload while the Undo bar counted down (a sync, another action's refresh) still found the
+// dropped message in its folder on the server and showed it again, as #860 was for the list's own
+// moves. The drop holds it out of every reload until the move commits, and gives it back on Undo.
+describe('Sidebar: a dropped message stays out of reloads during Undo (#883)', () => {
+  const projectFolders = [{ path: 'INBOX', name: 'INBOX' }, { path: 'Projects', name: 'Projects' }];
+  const row = { id: 'msg-883', account_id: 'acct-1', folder: 'INBOX', is_read: true, subject: 'Dropped' };
+  const other = { id: 'msg-883b', account_id: 'acct-1', folder: 'INBOX', is_read: true, subject: 'Stays' };
+
+  async function dropOnProjects(payload) {
+    const target = [...dom.window.document.querySelectorAll('span')].find(s => s.textContent === 'Projects');
+    assert.ok(target, 'expected the Projects folder');
+    const data = { 'application/x-mailflow-message': JSON.stringify(payload) };
+    const event = new dom.window.Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { types: Object.keys(data), getData: type => data[type] ?? '' } });
+    await React.act(async () => { target.dispatchEvent(event); });
+  }
+  // What a reload of INBOX from the server would show: both rows are still there until the move commits.
+  const reloaded = () => applyDeleteGuard([{ ...row }, { ...other }]).map(m => m.id);
+
+  test('a reload during Undo keeps it hidden; Undo shows it again', async () => {
+    await mount({ state: {
+      folders: { 'acct-1': projectFolders }, expandedAccounts: { 'acct-1': true },
+      selectedAccountId: 'acct-1', selectedFolder: 'INBOX',
+      messages: [row, other], searchResults: [], notifications: [],
+    } });
+    try {
+      await dropOnProjects({ messageId: row.id, accountId: 'acct-1' });
+      assert.deepEqual(useStore.getState().messages.map(m => m.id), [other.id]);
+      assert.deepEqual(reloaded(), [other.id], 'a reload in the Undo window does not bring it back');
+      assert.deepEqual(applyDeleteGuard([{ ...row, folder: 'Projects' }]).map(m => m.id), [row.id], 'it shows at once in the folder it went to');
+      const undo = useStore.getState().notifications.find(n => n.onUndo);
+      assert.ok(undo, 'the move offers Undo');
+      await React.act(async () => { undo.onUndo(); });
+      assert.deepEqual(reloaded(), [row.id, other.id], 'after Undo a reload shows it');
+    } finally {
+      for (const n of useStore.getState().notifications) n.onUndo?.();
+      clearDeleteGuard(row.id);
+    }
+  });
+});
+
 // #784: a favorite whose folder was deleted had no menu at all, so it could not be removed.
 describe('Sidebar: a favorite whose folder is gone', () => {
   const rightClick = async el => {
@@ -438,5 +480,68 @@ describe('Sidebar: a favorite whose folder is gone', () => {
     const label = rowLabel('Bank');
     if (label) await rightClick(label);
     assert.ok(!menuEntries().includes('Remove from Favorites'));
+  });
+});
+
+// #856: the All Inboxes row's menu switches it between All Inboxes and Sent, Drafts or Archive
+// across the same accounts. The row then names and opens that view.
+describe('Sidebar: the All Inboxes view menu', () => {
+  const SECOND = { ...ACCOUNT, id: 'acct-2', email_address: 'b@example.com', name: 'B' };
+  const unifiedRow = () => [...dom.window.document.querySelectorAll('[data-mailbox-row]')]
+    .find(el => /^sidebar\.all/.test(el.textContent));
+  const trigger = () => dom.window.document.querySelector('[data-unified-view-menu]');
+  const mountTwo = (state = {}) => mount({ state: {
+    accounts: [ACCOUNT, SECOND], folders: { 'acct-1': FOLDERS, 'acct-2': [] },
+    unreadCounts: { total: 4, byAccount: { 'acct-1': 4 }, complete: true }, ...state,
+  } });
+
+  test('no menu with a single account, which has no All Inboxes row', async () => {
+    await mount({});
+    assert.equal(trigger(), null);
+  });
+
+  test('the menu offers the four views, the current one checked', async () => {
+    await mountTwo({ selectedAccountId: null, selectedFolder: 'INBOX' });
+    assert.equal(trigger().getAttribute('aria-expanded'), 'false');
+    await React.act(async () => { trigger().click(); });
+    assert.equal(trigger().getAttribute('aria-expanded'), 'true');
+    const items = [...dom.window.document.querySelectorAll('[role="menuitemradio"]')];
+    assert.deepEqual(items.map(i => i.dataset.unifiedView), ['INBOX', 'role:sent', 'role:drafts', 'role:archive']);
+    assert.deepEqual(items.map(i => i.getAttribute('aria-checked')), ['true', 'false', 'false', 'false']);
+    assert.equal(dom.window.document.activeElement, items[0], 'focus moves into the menu');
+  });
+
+  test('picking Sent opens it with no account selected, and the row then names it, without the inbox badge', async () => {
+    await mountTwo({ selectedAccountId: null, selectedFolder: 'INBOX' });
+    assert.equal(unifiedRow().textContent, 'sidebar.allInboxes4');
+    await React.act(async () => { trigger().click(); });
+    await React.act(async () => { dom.window.document.querySelector('[data-unified-view="role:sent"]').click(); });
+    assert.equal(useStore.getState().selectedAccountId, null);
+    assert.equal(useStore.getState().selectedFolder, 'role:sent');
+    assert.equal(dom.window.document.querySelector('[role="menu"]'), null, 'the menu closes');
+    assert.equal(unifiedRow().textContent, 'sidebar.allSent');
+    assert.ok(unifiedRow().className.includes('nav-item-active'));
+    assert.equal(dom.window.document.activeElement, trigger(), 'focus goes back to the button');
+  });
+
+  test('the row reopens the view it names, and leaving for a folder puts it back to All Inboxes', async () => {
+    await mountTwo({ selectedAccountId: null, selectedFolder: 'role:archive' });
+    assert.equal(unifiedRow().textContent, 'sidebar.allArchive');
+    await React.act(async () => { unifiedRow().click(); });
+    assert.equal(useStore.getState().selectedFolder, 'role:archive');
+    await React.act(async () => { useStore.getState().setSelectedAccount('acct-1', 'INBOX'); });
+    assert.equal(unifiedRow().textContent, 'sidebar.allInboxes4');
+    assert.ok(!unifiedRow().className.includes('nav-item-active'));
+  });
+
+  test('Escape closes the menu and puts focus back on the button', async () => {
+    await mountTwo({ selectedAccountId: null, selectedFolder: 'INBOX' });
+    await React.act(async () => { trigger().click(); });
+    const menu = dom.window.document.querySelector('[role="menu"]');
+    await React.act(async () => {
+      menu.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    assert.equal(dom.window.document.querySelector('[role="menu"]'), null);
+    assert.equal(dom.window.document.activeElement, trigger());
   });
 });

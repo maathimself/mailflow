@@ -184,6 +184,19 @@ test('a window the server has not counted since holds the change, for PENDING_HO
   assert.ok(PENDING_HOLD_MS > PENDING_COUNT_MS);
 });
 
+test('an undone change is not held past its backstop, so new mail reaches the badge', () => {
+  // Undo sends nothing, so no count follows it; held, the window showed the count from before the
+  // action until the next periodic count, up to a minute, whatever arrived meanwhile.
+  const initial = sample(10, 20);
+  let pending = adjustCountPending({}, initial, 'a', -1, 0, { commitDelayMs: UNDO_COMMIT_DELAY_MS });
+  pending = adjustCountPending(pending, initial, 'a', 1, 2000);
+  const end = UNDO_COMMIT_DELAY_MS + PENDING_COUNT_MS;
+  const arrived = { ...initial, byAccount: { ...initial.byAccount, a: 11 } };
+  assert.equal(displayCountSnapshot(arrived, pending, accounts, end - 1).byAccount.a, 10, 'until its backstop, as before');
+  assert.deepEqual(expireCountPending(pending, end, arrived), {});
+  assert.equal(displayCountSnapshot(arrived, pending, accounts, end).byAccount.a, 11);
+});
+
 test('past the backstop, a window the server has counted since retires', () => {
   const initial = sample(10, 20);
   const pending = adjustCountPending({}, initial, 'a', -1, 0);

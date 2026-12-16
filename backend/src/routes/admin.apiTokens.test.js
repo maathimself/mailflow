@@ -231,3 +231,20 @@ describe('sign-in policy changes and API tokens', () => {
     });
   });
 });
+
+// The SSO tab shows the callback the backend sends providers, which starts with APP_URL (#893).
+describe('the provider list reports where callbacks go', () => {
+  it('sends APP_URL as the redirect base, or null when it is unset', async () => {
+    const saved = process.env.APP_URL;
+    try {
+      process.env.APP_URL = 'http://umbrel.local:3395';
+      let body = await (await fetch(`${base}/api/admin/oidc`)).json();
+      expect(body).toEqual({ providers: [], redirectBase: 'http://umbrel.local:3395' });
+      delete process.env.APP_URL;
+      body = await (await fetch(`${base}/api/admin/oidc`)).json();
+      expect(body.redirectBase).toBeNull();
+    } finally {
+      if (saved === undefined) delete process.env.APP_URL; else process.env.APP_URL = saved;
+    }
+  });
+});

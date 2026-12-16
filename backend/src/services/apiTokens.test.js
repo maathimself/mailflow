@@ -70,6 +70,8 @@ describe('scopes', () => {
     expect(normalizeScopes(['draft', 'read'])).toEqual(['read', 'draft']);
     expect(normalizeScopes(['organize'])).toEqual(['organize']);
     expect(normalizeScopes(['read', 'organize', 'draft'])).toEqual(['read', 'organize', 'draft']);
+    // #822: attachments, in its place after the others whatever order it is sent in.
+    expect(normalizeScopes(['attachments', 'read'])).toEqual(['read', 'attachments']);
   });
 
   it('refuse anything else', () => {

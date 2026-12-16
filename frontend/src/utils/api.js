@@ -213,6 +213,9 @@ export const api = {
     return request('POST', '/auth/logout', pushEndpoint ? { pushEndpoint } : undefined);
   },
   lock: () => request('POST', '/auth/lock'),
+  // The composer open at lock time, kept on the server while locked (GHSA-9gm3-4jrr-28mw).
+  putComposeStash: (token, data) => request('PUT', '/auth/compose-stash', { token, data }),
+  takeComposeStash: (token) => request('GET', `/auth/compose-stash/${encodeURIComponent(token)}`),
   unlock: async (pin) => {
     // Custom (not request()) so we can read the lockout flag on failure: after too many
     // attempts the server destroys the session and returns { signedOut: true }; route to
@@ -254,6 +257,8 @@ export const api = {
     body: JSON.stringify(prefs),
   }),
   updateProfile: (data) => request('PATCH', '/auth/profile', data),
+  // The signed-in user's own password (#816): the current one is required.
+  changePassword: (currentPassword, newPassword) => request('POST', '/auth/change-password', { currentPassword, newPassword }),
   uploadAvatar: (avatar) => request('POST', '/auth/avatar', { avatar }),
   deleteAvatar: () => request('DELETE', '/auth/avatar'),
   getRegistrationStatus: () => request('GET', '/auth/registration-status'),
@@ -294,6 +299,8 @@ export const api = {
     deleteUser: (id) => request('DELETE', `/admin/users/${id}`),
     disableUserTotp: (id) => request('POST', `/admin/users/${id}/totp/disable`),
     setUserPassword: (id, password) => request('POST', `/admin/users/${id}/password`, { password }),
+    // A user added directly, with a username and password, without an invite (#816).
+    createUser: (username, password) => request('POST', '/admin/users', { username, password }),
     getUserIdentities: (id) => request('GET', `/admin/users/${id}/identities`),
     unlinkUserIdentity: (id, identityId) => request('DELETE', `/admin/users/${id}/identities/${identityId}`),
     getSettings: () => request('GET', '/admin/settings'),
@@ -498,8 +505,9 @@ export const api = {
   emptyFolder: (accountId, path) => request('POST', '/mail/folders/empty', { accountId, path }),
 
   // Search
-  search: (q, accountId, { offset = 0, limit, folder } = {}) => {
-    const params = new URLSearchParams({ q });
+  // unreadOnly is the list's Unread filter: the server already reads is:unread in the query.
+  search: (q, accountId, { offset = 0, limit, folder, unreadOnly } = {}) => {
+    const params = new URLSearchParams({ q: unreadOnly ? `${q} is:unread` : q });
     if (accountId) params.set('accountId', accountId);
     if (limit) params.set('limit', limit);
     if (folder) params.set('folder', folder);
@@ -547,6 +555,17 @@ export const api = {
   deleteRule:  (id)       => request('DELETE', `/rules/${id}`),
   reorderRules:(ids)      => request('PATCH',  '/rules/reorder', { ids }),
   runRules:    (accountId) => request('POST',  '/rules/run', accountId ? { accountId } : {}),
+  // Server filters (#374): the Sieve scripts on an account's mail server, over ManageSieve.
+  sieve: {
+    status:      (accountId)               => request('GET',    `/sieve/${accountId}`),
+    saveSettings:(accountId, host, port)   => request('PUT',    `/sieve/${accountId}/settings`, { host, port }),
+    getScript:   (accountId, name)         => request('GET',    `/sieve/${accountId}/script?name=${encodeURIComponent(name)}`),
+    saveScript:  (accountId, name, content, activate = false) => request('PUT', `/sieve/${accountId}/script`, { name, content, activate }),
+    check:       (accountId, content)      => request('POST',   `/sieve/${accountId}/check`, { content }),
+    setActive:   (accountId, name)         => request('POST',   `/sieve/${accountId}/active`, { name: name || null }),
+    rename:      (accountId, from, to)     => request('POST',   `/sieve/${accountId}/rename`, { from, to }),
+    remove:      (accountId, name)         => request('DELETE', `/sieve/${accountId}/script?name=${encodeURIComponent(name)}`),
+  },
 
   // Undo send: a send held on the server for the undo window (backend/src/services/sendHold.js)
   getSendStatus: (id) => request('GET',  `/mail/send/${encodeURIComponent(id)}`),

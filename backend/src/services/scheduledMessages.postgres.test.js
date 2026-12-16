@@ -25,6 +25,10 @@ import { runMigrations } from './migrations.js';
 import { restoreBackup, writeBackup } from './backup.js';
 import { decryptBytes, encryptBytes } from './encryption.js';
 
+// Runs every migration against PostgreSQL. Well under a second here, but over the 5 s default on a
+// busy CI runner sharing one database service, and every new migration adds to it.
+const MIGRATIONS_TIMEOUT_MS = 30_000;
+
 const ADMIN_URL = process.env.MAILFLOW_TEST_DATABASE_URL;
 const KEY = '3c'.repeat(32);
 const TABLES = ['scheduled_messages', 'scheduled_message_attachments'];
@@ -73,7 +77,7 @@ describe.skipIf(!ADMIN_URL)('scheduled messages schema on PostgreSQL (#543)', ()
     vi.restoreAllMocks();
   });
 
-  it('applies on a fresh database and on one at 0070, to the same schema, and again as a no-op', async () => {
+  it('applies on a fresh database and on one at 0070, to the same schema, and again as a no-op', { timeout: MIGRATIONS_TIMEOUT_MS }, async () => {
     use(freshDb);
     h.upTo = null;
     await runMigrations();

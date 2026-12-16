@@ -56,8 +56,8 @@ export function UserWebhookSettings() {
   async function save() {
     setBusy(true); setError(''); setMessage('');
     try {
-      const { enabled, format, includeSender, includeSubject } = config;
-      await api.webhooks.save({ enabled, format, includeSender, includeSubject, ...(url ? { url } : {}), ...(format === 'generic' ? {} : !useToken ? { token: '' } : token ? { token } : {}) });
+      const { enabled, format, includeSender, includeSubject, includeLink } = config;
+      await api.webhooks.save({ enabled, format, includeSender, includeSubject, ...(config.linkAvailable ? { includeLink: !!includeLink } : {}), ...(url ? { url } : {}), ...(format === 'generic' ? {} : !useToken ? { token: '' } : token ? { token } : {}) });
       // Clear secrets immediately after a successful write, even if the refresh fails.
       setUrl(''); setToken('');
       const saved = await api.webhooks.get();
@@ -108,6 +108,8 @@ export function UserWebhookSettings() {
           </>}
           <Check label={t('webhooks.sender')} checked={!!config.includeSender} onChange={v => edit('includeSender', v)} />
           <Check label={t('webhooks.subject')} checked={!!config.includeSubject} onChange={v => edit('includeSubject', v)} />
+          {/* #834: opt-in, since it names this instance and the message to the notification server. */}
+          {config.linkAvailable && <Check label={t('webhooks.link')} desc={t('webhooks.linkDesc')} checked={!!config.includeLink} onChange={v => edit('includeLink', v)} />}
           <p style={helpStyle}>{t('webhooks.testHelp')}</p>
         </>}
         {(config.enabled || dirty || config.urlConfigured) && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

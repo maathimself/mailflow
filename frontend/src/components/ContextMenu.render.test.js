@@ -119,6 +119,38 @@ describe('ContextMenu — Forward as attachment (#466)', () => {
   });
 });
 
+describe('ContextMenu — find all mails by (#673)', () => {
+  test('searches all folders in the message account and escapes quotes in the subject', async () => {
+    await React.act(async () => {
+      useStore.setState({ selectedAccountId: null, selectedFolder: 'INBOX', searchQuery: '' });
+    });
+    await openMenu({
+      id: 'm673', account_id: 'acct-1', folder: 'INBOX',
+      from_email: 'sender@example.com', subject: 'A "quoted" subject', is_read: true,
+    });
+    await click('contextMenu.findAllBy');
+    assert.ok(byText('messageList.sortSender'));
+    assert.ok(byText('messageList.sortSubject'));
+    await click('messageList.sortSubject');
+    assert.equal(useStore.getState().selectedAccountId, 'acct-1');
+    assert.equal(useStore.getState().searchQuery, 'in:all subject:"A \\"quoted\\" subject"');
+  });
+
+  test('searches by sender and escapes quotes and backslashes', async () => {
+    await React.act(async () => {
+      useStore.setState({ selectedAccountId: null, selectedFolder: 'INBOX', searchQuery: '' });
+    });
+    await openMenu({
+      id: 'm673', account_id: 'acct-1', folder: 'INBOX',
+      from_email: 'odd"sender\\box@example.com', subject: 'Subject', is_read: true,
+    });
+    await click('contextMenu.findAllBy');
+    await click('messageList.sortSender');
+    assert.equal(useStore.getState().selectedAccountId, 'acct-1');
+    assert.equal(useStore.getState().searchQuery, 'in:all from:"odd\\"sender\\\\box@example.com"');
+  });
+});
+
 describe('ContextMenu — a snoozed message (#269)', () => {
   // Picker rows are an icon and their text: matched by their own text, not their whole content.
   const ownText = text => [...dom.window.document.querySelectorAll('div, span')].find(el =>
@@ -230,4 +262,28 @@ describe('ContextMenu — fits the window at a larger font size (#777)', () => {
     assert.equal(menu.style.left, '650px');
     assert.equal(menu.style.top, '300px');
   });
+});
+
+// In All Inboxes the sidebar has loaded no folder list for a collapsed account, which hid
+// "Mark as spam" for its messages: the menu loads the list itself.
+test('Mark as spam shows for an account whose folder list the sidebar has not loaded', async () => {
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    const body = String(url).includes('/accounts/acct-1/folders')
+      ? [{ path: 'INBOX', name: 'INBOX' }, { path: 'Junk', name: 'Junk', special_use: '\\Junk' }]
+      : {};
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) };
+  };
+  try {
+    await openMenu({ id: 'm-spam', account_id: 'acct-1', folder: 'INBOX', is_read: true, subject: 'Offer' });
+    await React.act(async () => { await new Promise(resolve => globalThis.setTimeout(resolve, 0)); });
+    assert.ok(asked.some(u => u.includes('/accounts/acct-1/folders')), 'the folder list was requested');
+    assert.ok(byText('contextMenu.markAsSpam'), 'Mark as spam is offered');
+  } finally {
+    globalThis.fetch = realFetch;
+    if (root) await React.act(async () => root.unmount());
+    root = null;
+  }
 });

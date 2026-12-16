@@ -308,6 +308,7 @@ export async function applyInboxRules(messages, account, imapManager) {
 
     const executeNonForwardAction = async (action, ruleId, isDest) => {
       try {
+        const wasUnread = !(msg.isRead ?? msg.is_read);
         const acted = await applyAction(
           action,
           msg,
@@ -316,8 +317,10 @@ export async function applyInboxRules(messages, account, imapManager) {
           ruleId,
           resolverCache
         );
-        // Moved, archived, deleted or marked read: the folder it left and the one it is in.
-        if (action.type !== 'star' && action.type !== 'set_category') {
+        // Moved, archived or deleted, or unread mail marked read: the folder it left and the one
+        // it is in. Only a real change, so a run over mail the rules already handled (mail already
+        // read, already moved) asks for no count check; a label's folder is added in apply_label.
+        if (acted === true || (action.type === 'mark_read' && wasUnread)) {
           if (startFolder) countFolders.add(startFolder);
           if (msg.folder) countFolders.add(msg.folder);
         }
@@ -449,8 +452,15 @@ export async function applyInboxRules(messages, account, imapManager) {
 // What a sync alerts for (push, toast, sound) after the rules ran: new Inbox mail no rule silenced
 // with mark_read, and mail a "Notify me" rule filed elsewhere (#588). `send` is whether there is
 // anything to tell the client at all: new Inbox mail to list, or an alert.
-export function newMailAlerts({ remaining, mutedIds = new Set(), notifyMessages = [] }) {
-  const alertMessages = [...remaining.filter(m => !mutedIds.has(m.id)), ...notifyMessages];
+//
+// notificationsEnabled is the account's own toggle. When it is off, the account's new mail raises
+// no alert on any channel — push, desktop and in-app toast all read this one list — while the
+// inbox list, unread counts and rules keep working: `send` still fires so the client updates. An
+// explicit "Notify me" rule still alerts (its matches arrive as notifyMessages), so a muted work
+// account can still surface one specific sender.
+export function newMailAlerts({ remaining, mutedIds = new Set(), notifyMessages = [], notificationsEnabled = true }) {
+  const unmuted = notificationsEnabled ? remaining.filter(m => !mutedIds.has(m.id)) : [];
+  const alertMessages = [...unmuted, ...notifyMessages];
   return { alertMessages, alertCount: alertMessages.length, send: remaining.length > 0 || notifyMessages.length > 0 };
 }
 
@@ -460,15 +470,36 @@ export function newMailAlerts({ remaining, mutedIds = new Set(), notifyMessages 
 export function newMailPushPayload(alertMessages, alertCount) {
   const latest = alertMessages[alertMessages.length - 1];
   const payload = {
-    title: latest.fromName || latest.fromEmail || 'New mail',
-    body: alertCount === 1 ? (latest.subject || '(no subject)') : `${alertCount} new messages`,
+    title: clip(latest.fromName || latest.fromEmail || 'New mail', PUSH_TITLE_CHARS),
+    body: alertCount === 1 ? clip(latest.subject || '(no subject)', PUSH_BODY_CHARS) : `${alertCount} new messages`,
     icon: '/icon-512.png',
     badge: '/badge-96.png',
     // Fall back to the inbox if the id is somehow absent.
     url: latest.id ? `/?m=${latest.id}` : '/',
   };
   if (alertCount === 1 && latest.id) payload.messageId = latest.id;
+  // Each message announced, with the folder it arrived in, so the service worker can tell when
+  // they have all been read, archived or deleted and take the card down (#865). The newest last;
+  // the oldest dropped first to keep the push well under the 4 KB push services accept. Measured
+  // in UTF-8 bytes over the whole payload: a non-ASCII folder name or sender takes up to 3 bytes a
+  // character, and a push over the limit is refused (413) and lost.
+  const messages = alertMessages.filter(m => m.id && m.folder).map(m => ({ id: m.id, folder: m.folder }));
+  const size = () => Buffer.byteLength(JSON.stringify({ ...payload, messages }), 'utf8');
+  while (messages.length && size() > PUSH_PAYLOAD_BYTES) messages.shift();
+  if (messages.length) payload.messages = messages;
   return payload;
+}
+
+// UTF-8 bytes the payload may take before the sender adds unreadCount; push services accept about
+// 4 KB after encryption overhead. The title and body are clipped so they alone always fit with room.
+const PUSH_PAYLOAD_BYTES = 3000;
+const PUSH_TITLE_CHARS = 200;
+const PUSH_BODY_CHARS = 300;
+
+// Cuts by code point, so a clipped emoji or CJK character is never split in half.
+function clip(text, max) {
+  const chars = Array.from(String(text));
+  return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join('');
 }
 
 // Moves messages from blocked senders to trash before inbox rules run.

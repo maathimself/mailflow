@@ -7,6 +7,7 @@ import { buildFrameDoc, DARK_DEFAULTS, SCALE_WRAPPER } from '../utils/emailFrame
 import { applyDarkBody, restoreBody } from '../utils/darkBody.js';
 import { loadImagesNearView } from '../utils/frameLazyImages.js';
 import { fitEmailToFrame, contentOverflows, createFitGuard, FIT_TOLERANCE_PX } from '../utils/emailFrameFit.js';
+import { titleLinks } from '../utils/linkTitles.js';
 
 // The theme's colors for a body shown dark (#228). They come from CSS variables that an admin's
 // custom CSS can redefine, and they are written into the frame's stylesheet, so only a plain
@@ -291,6 +292,9 @@ function MessageBodyView({ body, messageId, emailScaleRef, hasNativeContextTarge
       };
       clickDoc = doc;
       doc.addEventListener('click', iframeClickHandler);
+      // Each link says where it goes on hover (#827). Set from here, so it also shows in WebKit,
+      // where no listener runs inside the frame.
+      titleLinks(doc);
 
       if (contextMenuDoc && iframeContextMenuHandler) {
         contextMenuDoc.removeEventListener('contextmenu', iframeContextMenuHandler);
