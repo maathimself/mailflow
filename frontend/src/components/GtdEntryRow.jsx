@@ -20,7 +20,7 @@ import { formatDate } from '../utils/formatDate.js';
 const ROW_VARIANTS = {
   // GTD tab browse list: roomier rows, an unread dot, and an unread-aware subject.
   list: {
-    padding: '9px 14px',
+    padding: 'var(--layout-inline-row-padding, 9px 14px)',
     borderBottom: '1px solid var(--border-subtle)',
     headerGap: 7,
     senderSize: 12.5,

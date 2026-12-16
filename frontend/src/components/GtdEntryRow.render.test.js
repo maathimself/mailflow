@@ -296,6 +296,7 @@ test('GTD browse rows expose inline parts while sidebar rows stay outside the li
     })));
     const row = container.querySelector('.mail-gtd-row');
     assert.ok(row);
+    assert.match(row.getAttribute('style'), /padding: var\(--layout-inline-row-padding, 9px 14px\)/);
     for (const part of ['sender', 'subject', 'snippet', 'date']) assert.ok(row.querySelector(`.mail-row-${part}`));
     await React.act(async () => row.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })));
     assert.equal(clicked, true);
@@ -303,6 +304,7 @@ test('GTD browse rows expose inline parts while sidebar rows stay outside the li
       thread: ROW, sectionKey: 'todo', variant: 'sidebar', selected: false, t: key => key,
     })));
     assert.equal(container.querySelector('.mail-gtd-row'), null);
+    assert.doesNotMatch(container.firstElementChild.getAttribute('style'), /layout-inline-row-padding/);
   } finally {
     await React.act(async () => root.unmount());
   }

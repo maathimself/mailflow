@@ -2564,12 +2564,15 @@ test('Superhuman rows are inline only on desktop and retain native row interacti
       }
       assert.ok(container.querySelector('.mail-inline-rows [style*="--layout-row-align"]'), 'the avatar and text share a centre line');
       if (row === THREAD) {
-        assert.match(draggable.getAttribute('style'), /padding: var\(--layout-thread-row-py, 11px\) 14px/);
-        assert.match(
-          readFileSync(new URL('../index.css', import.meta.url), 'utf8'),
-          /\[data-mailflow-layout="superhuman"\] \.mail-inline-rows \{[^}]*--layout-thread-row-py: 6px/,
-        );
+        assert.match(draggable.getAttribute('style'), /padding: var\(--layout-inline-row-padding, 11px 14px\)/);
+      } else {
+        assert.match(draggable.getAttribute('style'), /padding: var\(--layout-row-py, 11px\) var\(--layout-row-px, 14px\)/);
       }
+      const scope = readFileSync(new URL('../index.css', import.meta.url), 'utf8')
+        .match(/\[data-mailflow-layout="superhuman"\] \.mail-inline-rows \{([^}]*)\}/)[1];
+      assert.match(scope, /--layout-inline-row-padding: 6px 14px/);
+      assert.match(scope, /--layout-row-py: 6px/);
+      assert.match(scope, /--layout-row-px: 14px/);
       assert.equal(draggable.draggable, true);
       await React.act(async () => {
         draggable.dispatchEvent(new window.MouseEvent('click', { bubbles: true, ctrlKey: true }));
