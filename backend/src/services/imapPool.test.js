@@ -408,13 +408,16 @@ describe('a pooled Microsoft session is retired before its login token expires',
   const inMinutes = (m) => new Date(Date.now() + m * 60_000).toISOString();
   afterEach(() => { evictPool(MS.id); evictPool(GMAIL.id); });
 
-  it('only a Microsoft login with a known expiry is stamped', () => {
+  it('only a Microsoft login with a known expiry, outside the margin, is stamped', () => {
     const at = '2026-12-16T12:00:00Z';
-    expect(loginTokenExpiry({ oauth_provider: 'microsoft', oauth_token_expiry: at })).toBe(Date.parse(at));
-    expect(loginTokenExpiry({ oauth_provider: 'google', oauth_token_expiry: at })).toBeNull();
-    expect(loginTokenExpiry({ oauth_provider: 'microsoft', oauth_token_expiry: null })).toBeNull();
-    expect(loginTokenExpiry({ oauth_provider: 'microsoft', oauth_token_expiry: 'not a date' })).toBeNull();
-    expect(loginTokenExpiry({})).toBeNull();
+    const before = Date.parse(at) - 30 * 60_000;
+    expect(loginTokenExpiry({ oauth_provider: 'microsoft', oauth_token_expiry: at }, before)).toBe(Date.parse(at));
+    expect(loginTokenExpiry({ oauth_provider: 'google', oauth_token_expiry: at }, before)).toBeNull();
+    expect(loginTokenExpiry({ oauth_provider: 'microsoft', oauth_token_expiry: null }, before)).toBeNull();
+    expect(loginTokenExpiry({ oauth_provider: 'microsoft', oauth_token_expiry: 'not a date' }, before)).toBeNull();
+    expect(loginTokenExpiry({}, before)).toBeNull();
+    // A token in its last minute (its refresh failed) is not stamped, or every request would log in.
+    expect(loginTokenExpiry({ oauth_provider: 'microsoft', oauth_token_expiry: at }, Date.parse(at) - 30_000)).toBeNull();
   });
 
   it('counts a session as expired from a minute before its token expires', () => {
@@ -423,7 +426,8 @@ describe('a pooled Microsoft session is retired before its login token expires',
     expect(pooledClientTokenExpired(client, expiry - POOL_TOKEN_MARGIN_MS - 1)).toBe(false);
     expect(pooledClientTokenExpired(client, expiry - POOL_TOKEN_MARGIN_MS)).toBe(true);
     expect(pooledClientTokenExpired({}, expiry)).toBe(false);
-    expect(isPooledClientDead({ mfLoginTokenExpiry: Date.now() - 1 })).toBe(true);
+    // Not dead: it still works, and reconcile must not give up its folders over it.
+    expect(isPooledClientDead({ mfLoginTokenExpiry: Date.now() - 1 })).toBe(false);
   });
 
   it('reuses the session while its token lasts, then logs in again with the refreshed one', async () => {
@@ -451,12 +455,46 @@ describe('a pooled Microsoft session is retired before its login token expires',
     releasePooledClient(account, next);
   });
 
-  it('a session in use when its token runs out is closed when it comes back, not pooled', async () => {
+  it('a session in use when its token runs out goes back to the pool and is retired by the next acquisition', async () => {
     const account = { ...MS, oauth_token_expiry: inMinutes(10) };
     const client = await acquirePooledClient(account);
     vi.advanceTimersByTime(9 * 60_000 + 30_000);
     releasePooledClient(account, client);
+    expect(client.close).not.toHaveBeenCalled();
+    refreshMicrosoftToken.mockResolvedValue({ oauth_access_token: 'enc2', oauth_token_expiry: inMinutes(60) });
+    const next = await acquirePooledClient(account);
+    expect(next).not.toBe(client);
     expect(client.close).toHaveBeenCalled();
+    releasePooledClient(account, next);
+  });
+
+  it('a queued request takes a session whose token is running out rather than wait for one', async () => {
+    const account = { ...MS, oauth_token_expiry: inMinutes(10) };
+    const held = [];
+    for (let i = 0; i < POOL_SIZE; i++) held.push(await acquirePooledClient(account));
+    vi.advanceTimersByTime(9 * 60_000 + 30_000);
+    const queued = acquirePooledClient(account);
+    await vi.advanceTimersByTimeAsync(0);
+    releasePooledClient(account, held[0]);
+    await expect(queued).resolves.toBe(held[0]);
+    expect(held[0].close).not.toHaveBeenCalled();
+    expect(ImapFlow).toHaveBeenCalledTimes(POOL_SIZE);
+    for (const c of held) releasePooledClient(account, c);
+  });
+
+  it('keeps a session whose token is running out while the provider refuses new logins', async () => {
+    const account = { ...MS, oauth_token_expiry: inMinutes(10) };
+    const first = await acquirePooledClient(account);
+    releasePooledClient(account, first);
+    vi.advanceTimersByTime(9 * 60_000 + 30_000);
+    registerPoolSecondaryGate({ isBlocked: () => ({ until: Date.now() + 60_000 }) });
+    try {
+      await expect(acquirePooledClient(account)).resolves.toBe(first);
+      expect(first.close).not.toHaveBeenCalled();
+    } finally {
+      registerPoolSecondaryGate({ isBlocked: () => null });
+    }
+    releasePooledClient(account, first);
   });
 
   it('an expired session does not count as idle for the cooldown check', async () => {
