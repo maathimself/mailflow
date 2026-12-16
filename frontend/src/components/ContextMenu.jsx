@@ -423,7 +423,8 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
       <div onClick={onClose} aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 3999 }} />
       <div
         ref={menuRef}
-        role="menu"
+        role="dialog"
+        aria-label={t('shortcuts.groups.messageActions')}
         onClick={e => e.stopPropagation()}
         style={{
           background: 'var(--bg-elevated)',
