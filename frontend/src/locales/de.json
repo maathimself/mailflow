@@ -109,8 +109,6 @@
     "sentHeader": "Gesendet",
     "quoteOriginalMessage": "Ursprüngliche Nachricht",
     "quoteForwardedMessage": "Weitergeleitete Nachricht",
-    "replySubjectPrefix": "AW:",
-    "forwardSubjectPrefix": "WG:",
     "subjectPh": "Betreff hinzufügen",
     "toPh": "empfaenger@example.com",
     "ccPh": "cc@example.com",

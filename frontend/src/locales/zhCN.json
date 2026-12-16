@@ -109,8 +109,6 @@
     "sentHeader": "发送时间",
     "quoteOriginalMessage": "原始邮件",
     "quoteForwardedMessage": "转发的邮件",
-    "replySubjectPrefix": "回复:",
-    "forwardSubjectPrefix": "转发:",
     "subjectPh": "添加主题",
     "toPh": "recipient@example.com",
     "ccPh": "cc@example.com",

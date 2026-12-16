@@ -109,8 +109,6 @@
     "sentHeader": "Отправлено",
     "quoteOriginalMessage": "Исходное сообщение",
     "quoteForwardedMessage": "Пересланное сообщение",
-    "replySubjectPrefix": "Отв:",
-    "forwardSubjectPrefix": "Пересл:",
     "subjectPh": "Добавить тему",
     "toPh": "recipient@example.com",
     "ccPh": "cc@example.com",

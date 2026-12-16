@@ -117,8 +117,6 @@
     "sentHeader": "보낸 날짜",
     "quoteOriginalMessage": "원본 메시지",
     "quoteForwardedMessage": "전달된 메시지",
-    "replySubjectPrefix": "답장:",
-    "forwardSubjectPrefix": "전달:",
     "subjectPh": "제목 입력",
     "ccPh": "cc@example.com",
     "bodyPh": "메시지를 작성하세요…",

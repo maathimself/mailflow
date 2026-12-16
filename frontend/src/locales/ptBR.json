@@ -109,8 +109,6 @@
     "sentHeader": "Data de envio",
     "quoteOriginalMessage": "Mensagem original",
     "quoteForwardedMessage": "Mensagem encaminhada",
-    "replySubjectPrefix": "Resp:",
-    "forwardSubjectPrefix": "Enc:",
     "subjectPh": "Adicione um assunto",
     "toPh": "destinatario@exemplo.com",
     "ccPh": "cc@exemplo.com",

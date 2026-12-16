@@ -109,8 +109,6 @@
     "sentHeader": "Sent",
     "quoteOriginalMessage": "Original Message",
     "quoteForwardedMessage": "Forwarded message",
-    "replySubjectPrefix": "Re:",
-    "forwardSubjectPrefix": "Fwd:",
     "subjectPh": "Add a subject",
     "toPh": "recipient@example.com",
     "ccPh": "cc@example.com",

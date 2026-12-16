@@ -109,8 +109,6 @@
     "sentHeader": "Inviato",
     "quoteOriginalMessage": "Messaggio originale",
     "quoteForwardedMessage": "Messaggio inoltrato",
-    "replySubjectPrefix": "Risp:",
-    "forwardSubjectPrefix": "Inoltr:",
     "subjectPh": "Aggiungi un oggetto",
     "toPh": "destinatario@esempio.com",
     "ccPh": "cc@esempio.com",

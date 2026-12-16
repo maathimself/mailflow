@@ -109,8 +109,6 @@
     "sentHeader": "Wysłano",
     "quoteOriginalMessage": "Oryginalna wiadomość",
     "quoteForwardedMessage": "Przekazana wiadomość",
-    "replySubjectPrefix": "Odp:",
-    "forwardSubjectPrefix": "PD:",
     "subjectPh": "Dodaj temat",
     "toPh": "odbiorca@example.com",
     "ccPh": "cc@example.com",

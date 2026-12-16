@@ -256,7 +256,7 @@ export function useGtdTriage() {
       case 'forwardAsAttachment': {
         try {
           const message = await resolveContextMenuMessage(thread, 'gtdSidebar', api.resolveMessage);
-          openForwardAsAttachmentFromMessage(message, { openCompose, t });
+          openForwardAsAttachmentFromMessage(message, { openCompose });
         } catch (err) {
           console.error('GTD forward as attachment failed:', err.message);
           scheduleGtdSectionsFetch();

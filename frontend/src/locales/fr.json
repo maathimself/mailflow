@@ -109,8 +109,6 @@
     "sentHeader": "Envoyé",
     "quoteOriginalMessage": "Message d’origine",
     "quoteForwardedMessage": "Message transféré",
-    "replySubjectPrefix": "Rép:",
-    "forwardSubjectPrefix": "Tr:",
     "subjectPh": "Ajouter un objet",
     "toPh": "destinataire@exemple.com",
     "ccPh": "cc@exemple.com",

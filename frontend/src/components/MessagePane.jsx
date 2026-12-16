@@ -1096,7 +1096,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
         handleForward();
         break;
       case 'forwardAsAttachment':
-        if (message) openForwardAsAttachmentFromMessage(message, { openCompose, t });
+        if (message) openForwardAsAttachmentFromMessage(message, { openCompose });
         break;
       case 'archive':
         handleArchive();

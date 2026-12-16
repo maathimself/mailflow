@@ -1,7 +1,6 @@
 import { pickReplyAlias } from './replyAlias.js';
 import { api } from './api.js';
 import { folderRole } from './folderDisplay.js';
-import { subjectWithPrefix, translated } from './composeSubject.js';
 
 export function initialComposeFocus({ isReply = false, isForward = false } = {}) {
   return isReply && !isForward ? 'editor' : 'to';
@@ -39,6 +38,11 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
 }[c]));
 
 const cleanHeaderValue = value => String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
+
+function translated(key, t, fallback) {
+  const value = typeof t === 'function' ? t(key) : '';
+  return typeof value === 'string' && value && value !== key ? value : fallback;
+}
 
 function quoteHeaderLines(fields) {
   return Object.entries(fields)
@@ -111,6 +115,7 @@ export function pickMessageReplyAlias(message, account) {
     fromEmail: typeof email === 'string' ? email : '',
   });
 }
+
 export function resolveReplyRecipients(message, account, folders) {
   const owned = new Set([account?.email_address, ...(account?.aliases || []).map(a => a?.email)].map(emailKey).filter(Boolean));
   const unique = (list, excluded = new Set()) => list.filter(a => {
@@ -180,7 +185,7 @@ export async function openReplyFromMessage(message, { accounts, folders, openCom
   openCompose({
     to: sender,
     cc: replyAll ? allRecipients : [],
-    subject: subjectWithPrefix(rawSubject, 'reply', t),
+    subject: rawSubject.startsWith('Re:') ? rawSubject : rawSubject ? `Re: ${rawSubject}` : 'Re:',
     body: '',
     quotedBody: quotedText,
     quotedBodyHtml,
@@ -232,7 +237,7 @@ export async function openForwardFromMessage(row, { openCompose, getMessageBody,
     : null;
 
   openCompose({
-    subject: subjectWithPrefix(message.subject, 'forward', t),
+    subject: message.subject?.startsWith('Fwd:') ? message.subject : `Fwd: ${message.subject}`,
     body: '',
     quotedBody: fwdText,
     quotedBodyHtml: fwdHtml,
@@ -253,10 +258,10 @@ export async function openForwardFromMessage(row, { openCompose, getMessageBody,
 // "Forward as attachment" (#466): the original goes as an .eml attachment with every header
 // intact, which is what abuse desks such as SpamCop and IT teams need; an inline forward keeps
 // only the body. The server fetches the raw source at send time, so its size is not known here.
-export function openForwardAsAttachmentFromMessage(message, { openCompose, t }) {
+export function openForwardAsAttachmentFromMessage(message, { openCompose }) {
   const subject = (message.subject || '').replace(/[\r\n]+/g, ' ');
   openCompose({
-    subject: subjectWithPrefix(subject, 'forward', t),
+    subject: subject.startsWith('Fwd:') ? subject : `Fwd: ${subject}`,
     body: '',
     accountId: message.account_id,
     isForward: true,

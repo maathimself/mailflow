@@ -155,13 +155,7 @@ describe('openReplyFromMessage reply-all recipients', () => {
 
 describe('subject prefixing', () => {
   it('adds Re: unless already present', async () => {
-    for (const [subject, expected] of [
-      ['Hello', 'Re: Hello'],
-      ['Re: Hello', 'Re: Hello'],
-      ['FW: AW: Hello', 'Re: Hello'],
-      ['Re:search results', 'Re: Re:search results'],
-      ['', 'Re:'],
-    ]) {
+    for (const [subject, expected] of [['Hello', 'Re: Hello'], ['Re: Hello', 'Re: Hello'], ['', 'Re:']]) {
       const h = harness();
       await openReplyFromMessage(
         { account_id: 'a', reply_to: [], from_email: 'f@example.com', subject },
@@ -172,12 +166,7 @@ describe('subject prefixing', () => {
   });
 
   it('adds Fwd: unless already present', async () => {
-    for (const [subject, expected] of [
-      ['Hello', 'Fwd: Hello'],
-      ['Fwd: Hello', 'Fwd: Hello'],
-      ['Re: WG: FW: Hello', 'Fwd: Hello'],
-      ['', 'Fwd:'],
-    ]) {
+    for (const [subject, expected] of [['Hello', 'Fwd: Hello'], ['Fwd: Hello', 'Fwd: Hello']]) {
       const h = harness({ text: '', html: null, attachments: [] });
       await openForwardFromMessage(
         { account_id: 'a', subject },
@@ -186,8 +175,10 @@ describe('subject prefixing', () => {
       assert.equal(h.payload().subject, expected);
     }
   });
+});
 
-  it('uses the active language for subject prefixes and Outlook quote headers', async () => {
+describe('Outlook quote headers', () => {
+  it('uses the active language for Outlook quote headers', async () => {
     const labels = {
       'compose.from': 'Von',
       'compose.sentHeader': 'Gesendet',
@@ -196,16 +187,13 @@ describe('subject prefixing', () => {
       'compose.subject': 'Betreff',
       'compose.quoteOriginalMessage': 'Ursprüngliche Nachricht',
       'compose.quoteForwardedMessage': 'Weitergeleitete Nachricht',
-      'compose.replySubjectPrefix': 'AW:',
-      'compose.forwardSubjectPrefix': 'WG:',
     };
     const t = key => labels[key] || key;
     const reply = harness({ text: 'Original text', html: '<p>Original HTML</p>' });
     await openReplyFromMessage(
-      { account_id: 'a', reply_to: [], from_email: 'f@example.com', subject: 'WG: Re: Topic', date: '2026-11-25T10:00:00Z' },
+      { account_id: 'a', reply_to: [], from_email: 'f@example.com', subject: 'Topic', date: '2026-11-25T10:00:00Z' },
       { accounts: [], openCompose: reply.openCompose, getMessageBody: reply.getMessageBody, quoteStyle: 'outlook', t },
     );
-    assert.equal(reply.payload().subject, 'AW: Topic');
     assert.match(reply.payload().quotedBody, /Ursprüngliche Nachricht/);
     for (const label of ['Von', 'Gesendet', 'Betreff']) assert.match(reply.payload().quotedBody, new RegExp(`${label}:`));
     assert.doesNotMatch(reply.payload().quotedBody, /\nFrom:|\nSent:|\nSubject:/);
@@ -213,14 +201,13 @@ describe('subject prefixing', () => {
     const forward = harness({ text: 'Forwarded text', html: '<p>Forwarded HTML</p>' });
     await openForwardFromMessage(
       {
-        account_id: 'a', subject: 'AW: Re: Topic', from_email: 'f@example.com',
+        account_id: 'a', subject: 'Topic', from_email: 'f@example.com',
         date: '2026-11-25T10:00:00Z',
         to_addresses: [{ email: 'to@example.com' }],
         cc_addresses: [{ email: 'cc@example.com' }],
       },
       { openCompose: forward.openCompose, getMessageBody: forward.getMessageBody, quoteStyle: 'outlook', t },
     );
-    assert.equal(forward.payload().subject, 'WG: Topic');
     assert.match(forward.payload().quotedBody, /---------- Weitergeleitete Nachricht ----------/);
     for (const label of ['Von', 'Gesendet', 'An', 'Cc', 'Betreff']) assert.match(forward.payload().quotedBody, new RegExp(`${label}:`));
     assert.match(forward.payload().quotedBodyHtml, /class="mailflow-quote-separator"/);
@@ -307,7 +294,7 @@ describe('openForwardFromMessage', () => {
     assert.match(h.payload().quotedBodyHtml, /From: Latest &lt;latest@example\.com&gt;<br>/);
     assert.doesNotMatch(h.payload().quotedBody + h.payload().quotedBodyHtml, /first@example/);
     assert.match(h.payload().quotedBody, /\nSubject: Re: S\n/);
-    assert.equal(h.payload().subject, 'Fwd: S');
+    assert.equal(h.payload().subject, 'Fwd: Re: S');
   });
 
   it('maps fetched attachments into forwardedAttachments', async () => {
@@ -534,15 +521,6 @@ describe('openForwardAsAttachmentFromMessage (#466)', () => {
     assert.equal(opened.forwardedAttachments[0].filename, 'message.eml');
     compose.openForwardAsAttachmentFromMessage({ id: 'm4', account_id: 'a', subject: 'Q3/Q4 figures' }, { openCompose: d => { opened = d; } });
     assert.equal(opened.forwardedAttachments[0].filename, 'Q3_Q4 figures.eml'); // as the server names the file
-  });
-
-  it('collapses existing localized reply and forward prefixes before adding one forward prefix', () => {
-    let opened;
-    compose.openForwardAsAttachmentFromMessage(
-      { id: 'm5', account_id: 'a', subject: 'Re: WG: FW: Project update' },
-      { openCompose: data => { opened = data; }, t: key => key === 'compose.forwardSubjectPrefix' ? 'WG:' : key },
-    );
-    assert.equal(opened.subject, 'WG: Project update');
   });
 });
 

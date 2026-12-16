@@ -38,7 +38,6 @@ import { formatDate, formatDateTime, formatSnoozeUntil } from '../utils/formatDa
 import { SNOOZED_FOLDER, unsnooze, changeSnooze, refreshCounts } from '../utils/snoozeActions.js';
 import { advanceSelectionAfterRemoval, registerRowOpener } from '../utils/listSelection.js';
 import { pickMessageReplyAlias, resolveReplyRecipients, openReplyFromMessage, openForwardFromMessage, openForwardAsAttachmentFromMessage } from '../utils/composeFromMessage.js';
-import { subjectWithPrefix } from '../utils/composeSubject.js';
 import { selectedMessage, markMessageUnread } from '../utils/messageHotkeys.js';
 import { cancelScheduledMarkRead, cancelScheduledMarkReadFor, scheduleMarkReadTimer } from '../utils/markRead.js';
 import { saveSenderCategory } from '../utils/senderCategory.js';
@@ -1493,7 +1492,7 @@ function MailboxList() {
     openCompose({
       to: sender,
       cc: replyAll ? allRecipients : [],
-      subject: subjectWithPrefix(rawSubject, 'reply', t),
+      subject: rawSubject.startsWith('Re:') ? rawSubject : rawSubject ? `Re: ${rawSubject}` : 'Re:',
       body: '',
       quotedBody: '',
       inReplyTo: message.message_id,
@@ -1506,7 +1505,7 @@ function MailboxList() {
       allRecipients,
       threadId: message.thread_id,
     });
-  }, [accounts, openCompose, t]);
+  }, [accounts, openCompose]);
   
   const runSwipeAction = useCallback((action, message) => {
     switch (action) {
@@ -2424,7 +2423,7 @@ function MailboxList() {
         });
         break;
       case 'forwardAsAttachment':
-        openForwardAsAttachmentFromMessage(message, { openCompose, t });
+        openForwardAsAttachmentFromMessage(message, { openCompose });
         break;
       case 'bulkSelect':
         setSelectedIds(new Set([message.id]));

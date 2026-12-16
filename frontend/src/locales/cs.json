@@ -649,8 +649,6 @@
     "sentHeader": "Odesláno",
     "quoteOriginalMessage": "Původní zpráva",
     "quoteForwardedMessage": "Přeposlaná zpráva",
-    "replySubjectPrefix": "Odp:",
-    "forwardSubjectPrefix": "Přep:",
     "subjectPh": "Přidat předmět",
     "toPh": "prijemce@example.com",
     "ccPh": "kopie@example.com",

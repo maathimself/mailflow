@@ -109,8 +109,6 @@
     "sentHeader": "Enviado",
     "quoteOriginalMessage": "Mensaje original",
     "quoteForwardedMessage": "Mensaje reenviado",
-    "replySubjectPrefix": "Re:",
-    "forwardSubjectPrefix": "RV:",
     "subjectPh": "Añadir asunto",
     "toPh": "destinatario@ejemplo.com",
     "ccPh": "cc@ejemplo.com",
