@@ -70,10 +70,8 @@ let textOnly = false;
 // What every fetched body carries as its attachment list; a test fills it to see the strip.
 const bodyAttachments = [];
 const remoteBodyRequests = [];
-let requestsStarted = 0;
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url);
-  requestsStarted += 1;
   if (u.includes('/mail/thread?')) return { ok: true, status: 200, json: async () => ({ messages: THREAD }) };
   if (u.includes('/mail/messages/bulk-read')) {
     bulkReads.push(JSON.parse(opts.body));
@@ -112,17 +110,6 @@ after(async () => { await React.act(async () => root.unmount()); });
 const CARD_TOGGLE = '[data-message-id] > button[aria-expanded]';
 const cards = () => document.querySelectorAll(CARD_TOGGLE);
 const openCards = () => document.querySelectorAll(`${CARD_TOGGLE.slice(0, -1)}="true"]`);
-
-// Acts until a turn of the event loop starts no request: the thread has come in, and so has the body
-// of each card it opened. Each turn runs every promise job queued so far, so this follows the work
-// itself rather than a duration, and ends the same on a slow machine.
-const loaded = async () => {
-  let before;
-  do {
-    before = requestsStarted;
-    await React.act(async () => { await new Promise(resolve => setImmediate(resolve)); });
-  } while (requestsStarted !== before);
-};
 
 describe('conversation pane', () => {
   // These cards show HTML emails as sent. Dark email bodies (#228), on by default, are covered
@@ -440,7 +427,6 @@ describe('conversation pane', () => {
         useStore.setState({ selectedMessageId: 'm3', openCompose: data => { replies.push(data); return true; } });
         root.render(React.createElement(ConversationPane, { key: 'palette-reply', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm3' }));
       });
-      await loaded();
       await React.act(async () => useStore.setState({ replyDefault: 'replyAll' }));
       await React.act(async () => { shortcutBus.emit('reply'); });
       assert.deepEqual(replies.map(reply => reply.isReplyAll), [true], 'the reply shortcut follows the default reply');
@@ -461,7 +447,6 @@ describe('conversation pane', () => {
           messageWindows: [{ winId: 'fixture', messageId: 'elsewhere', z: 1 }] });
         root.render(React.createElement(ConversationPane, { key: 'palette-window', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm3' }));
       });
-      await loaded();
       await React.act(async () => ['readerReply', 'readerReplyAll', 'readerArchive', 'readerSnooze'].forEach(name => shortcutBus.emit(name)));
       assert.deepEqual(replies, []);
       assert.deepEqual(useStore.getState().messages.map(m => m.id), THREAD.map(m => m.id));
@@ -483,7 +468,7 @@ describe('conversation pane', () => {
       useStore.setState({ messages: THREAD, selectedMessageId: 'm3' });
       root.render(React.createElement(ConversationPane, { key: 'palette-load', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm3' }));
     });
-    await loaded();
+    assert.ok(cards().length > 0, 'the thread is on screen before the next one is held');
     api.getThread = () => new Promise(resolve => pending.push(resolve));
     await React.act(async () => root.render(React.createElement(ConversationPane, { key: 'palette-load', threadId: '<2@x>', folder: 'INBOX', selectedMessageId: 'm3' })));
     await React.act(async () => { shortcutBus.emit('readerSnooze'); shortcutBus.emit('readerArchive'); });
@@ -501,7 +486,7 @@ describe('conversation pane', () => {
       useStore.setState({ messages: THREAD, selectedMessageId: 'm3', openCompose: data => replies.push(data) });
       root.render(React.createElement(ConversationPane, { key: 'palette-reply-load', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm3' }));
     });
-    await loaded();
+    assert.ok(cards().length > 0, 'the thread is on screen before the next one is held');
     api.getThread = () => new Promise(resolve => pending.push(resolve));
     await React.act(async () => root.render(React.createElement(ConversationPane, { key: 'palette-reply-load', threadId: '<2@x>', folder: 'INBOX', selectedMessageId: 'm3' })));
     await React.act(async () => { shortcutBus.emit('readerReply'); shortcutBus.emit('readerReplyAll'); });
