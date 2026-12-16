@@ -80,3 +80,20 @@ test('the sidebar and Compose skin applies only inside the desktop shell, never 
   });
   assert.ok(seen > 0);
 });
+
+test('unread emphasis reaches the elements whose inline weight would otherwise win', () => {
+  // The row renderer sets fontWeight inline on the subject, on the sender's child span and
+  // never on the date; inline styles beat a plain rule, so only !important gets through.
+  const weights = [];
+  css.walkRules(rule => {
+    if (!rule.selector.includes('.mail-list-row[data-unread] ')) return;
+    rule.walkDecls('font-weight', decl => weights.push({ selector: rule.selector, decl }));
+  });
+  assert.equal(weights.length, 1);
+  const [{ selector, decl }] = weights;
+  assert.equal(decl.value, '700');
+  assert.ok(decl.important, 'the inline weights must be overridden');
+  for (const target of ['.mail-row-subject', '.mail-row-sender > span', '.mail-row-date']) {
+    assert.ok(selector.includes(target), `${target} is emphasised`);
+  }
+});

@@ -122,7 +122,7 @@
 [data-mailflow-layout="gmail"] .gmail-shell .mail-list-row[data-unread] { background: var(--bg-secondary) !important; }
 [data-mailflow-layout="gmail"] .gmail-shell .mail-list-row:hover { background: var(--bg-hover) !important; box-shadow: inset 1px 0 var(--border), inset -1px 0 var(--border), 0 1px 2px var(--border-subtle) !important; }
 [data-mailflow-layout="gmail"] .gmail-shell .mail-list-row[data-checked] { background: var(--accent-dim) !important; }
-[data-mailflow-layout="gmail"] .gmail-shell .mail-list-row[data-unread] :is(.mail-row-sender, .mail-row-subject, .mail-row-date) { color: var(--text-primary); font-weight: 700; }
+[data-mailflow-layout="gmail"] .gmail-shell .mail-list-row[data-unread] :is(.mail-row-subject, .mail-row-sender > span, .mail-row-date) { font-weight: 700 !important; }
 [data-mailflow-layout="gmail"] .gmail-row-controls { display: flex; align-items: center; flex: 0 0 76px; }
 [data-mailflow-layout="gmail"] .gmail-row-controls input {
   width: 14px;
