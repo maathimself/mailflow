@@ -24,7 +24,7 @@ import UndoBar from './UndoBar.jsx';
 import { useUndoBarHost } from '../hooks/useUndoBarHost.js';
 import ScheduledList from './ScheduledList.jsx';
 import { SCHEDULED_VIEW } from '../utils/scheduledCompose.js';
-import { applyListOrder, isSortableList, listOrderFor } from '../utils/listSort.js';
+import { applyListOrder, isSortableList, isStarredRow, listOrderFor } from '../utils/listSort.js';
 import ListSortMenu from './ListSortMenu.jsx';
 import { useListFirst } from '../hooks/useListFirst.js';
 import { useHeaderControlsFit } from '../hooks/useHeaderControlsFit.js';
@@ -113,7 +113,7 @@ function getSwipeActionView(action, message, t, unreadCount = null) {
   const unread = unreadCount != null ? unreadCount > 0 : !message.is_read;
   if (action === 'archive') return { label: t('message.archive'), color: SWIPE_ACTIONS.archive.color, icon: 'archive' };
   if (action === 'delete') return { label: t('contextMenu.delete'), color: SWIPE_ACTIONS.delete.color, icon: 'delete' };
-  if (action === 'star') return { label: message.is_starred ? t('messageList.swipeUnstar') : t('messageList.swipeStar'), color: SWIPE_ACTIONS.star.color, icon: 'star' };
+  if (action === 'star') return { label: isStarredRow(message) ? t('messageList.swipeUnstar') : t('messageList.swipeStar'), color: SWIPE_ACTIONS.star.color, icon: 'star' };
   if (action === 'markRead') return { label: unread ? t('contextMenu.markRead') : t('contextMenu.markUnread'), color: SWIPE_ACTIONS.markRead.color, icon: unread ? 'unread' : 'read' };
   if (action === 'reply') return { label: t('message.reply'), color: SWIPE_ACTIONS.reply.color, icon: 'reply' };
   if (action === 'replyAll') return { label: t('message.replyAll'), color: SWIPE_ACTIONS.replyAll.color, icon: 'replyAll' };
@@ -1202,22 +1202,41 @@ function MailboxList() {
     }
 
     const isThreadRow = isThreadListRow(message);
-    updateMessage(message.id, { is_starred: starred });
+    // The action takes every message of a conversation, so unstarring leaves none of the others
+    // starred either (#903). A failure puts the row back as it was.
+    const before = { is_starred: Boolean(message.is_starred), others_starred: Boolean(message.others_starred) };
+    updateMessage(message.id, isThreadRow && !starred ? { is_starred: false, others_starred: false } : { is_starred: starred });
     if (isThreadRow) setCachedThreadStarred(message, starred);
 
     try {
       await Promise.all(actionMessages.map(msg => api.markStarred(msg.id, starred)));
     } catch (err) {
       console.error('markStarred failed:', err.message);
-      updateMessage(message.id, { is_starred: !starred });
+      updateMessage(message.id, isThreadRow ? before : { is_starred: before.is_starred });
       if (isThreadRow) setCachedThreadStarred(message, !starred);
     }
   }, [resolveMessagesForThreadAction, isThreadListRow, updateMessage, setCachedThreadStarred]);
 
+  // A conversation row is starred when any of its messages is (isStarredRow): its star unstars
+  // the lot, as the filled star it shows says it will (#903).
   const handleStar = (e, message) => {
     e.stopPropagation();
-    setMessagesStarredState(message, !message.is_starred);
+    setMessagesStarredState(message, !isStarredRow(message));
   };
+
+  // The star of one message in an expanded conversation: that message alone, as the reading
+  // pane's star does. The store works out from it whether the row is still starred.
+  const handleStarThreadMessage = useCallback(async (e, msg) => {
+    e.stopPropagation();
+    const starred = !msg.is_starred;
+    updateMessage(msg.id, { is_starred: starred });
+    try {
+      await api.markStarred(msg.id, starred);
+    } catch (err) {
+      console.error('markStarred failed:', err.message);
+      updateMessage(msg.id, { is_starred: !starred });
+    }
+  }, [updateMessage]);
 
   // Undo-able delete: optimistically remove, delay the API call by 4.5s so user can undo
   const scheduleDelete = useCallback(async (message) => {
@@ -1529,7 +1548,7 @@ function MailboxList() {
   ]);
 
   const handleSwipeStar = useCallback((message) => {
-    setMessagesStarredState(message, !message.is_starred);
+    setMessagesStarredState(message, !isStarredRow(message));
   }, [setMessagesStarredState]);
 
   const handleSwipeReply = useCallback((message, replyAll = false) => {
@@ -2481,7 +2500,7 @@ function MailboxList() {
         break;
       }
       case 'toggleStar': {
-        const newVal = !message.is_starred;
+        const newVal = !isStarredRow(message);
         await setMessagesStarredState(message, newVal);
         break;
       }
@@ -4451,6 +4470,7 @@ function MailboxList() {
                 onOpenWindow={!isMobile ? handleOpenInWindow : undefined}
                 onMarkRead={handleThreadMarkRead}
                 onStar={handleStar}
+                onStarMessage={handleStarThreadMessage}
                 onDelete={handleDelete}
                 hoverQuickActions={hoverQuickActions}
                 hoverActionSet={hoverActionSet}
@@ -4960,7 +4980,7 @@ function EmptyState({ folderSyncing, searchQuery, searching, searchError, unread
   );
 }
 
-function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedMessageId, selectedMid, selectedAcct, lastViewedMessageId, showAccount, isNarrow, onThreadClick, onThreadToggle, showMobileAvatars, showMessagePreviews, onSelect, onOpenWindow, onMarkRead, onStar, onDelete, hoverQuickActions, hoverActionSet, onArchive, onSnooze, onContextMenu, onMove, onDragStart, isMobile, touchRows, swipeLeftAction, swipeRightAction, onSwipeLeft, onSwipeRight, isChecked, selectionMode, onToggleSelect, onRangeSelect, onModifierSelect, onLongPress, onExplainSpam }) {
+function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedMessageId, selectedMid, selectedAcct, lastViewedMessageId, showAccount, isNarrow, onThreadClick, onThreadToggle, showMobileAvatars, showMessagePreviews, onSelect, onOpenWindow, onMarkRead, onStar, onStarMessage, onDelete, hoverQuickActions, hoverActionSet, onArchive, onSnooze, onContextMenu, onMove, onDragStart, isMobile, touchRows, swipeLeftAction, swipeRightAction, onSwipeLeft, onSwipeRight, isChecked, selectionMode, onToggleSelect, onRangeSelect, onModifierSelect, onLongPress, onExplainSpam }) {
   const { t } = useTranslation();
   const [hovered, setHovered] = useState(false);
   const messageCount = message.message_count || 1;
@@ -5159,8 +5179,10 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
                   <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/>
                 </svg>
               )}
-              {message.is_starred && (
+              {isStarredRow(message) && (
                 <button
+                  type="button"
+                  data-testid="thread-row-star"
                   onClick={e => { e.stopPropagation(); onStar(e, message); }}
                   style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center' }}
                 >
@@ -5262,6 +5284,20 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
                   }}>
                     {msg.from_name || msg.from_email || t('common.unknown', 'Unknown')}
                   </span>
+                  {msg.is_starred && (
+                    <button
+                      type="button"
+                      data-testid="thread-message-star"
+                      aria-label={t('contextMenu.unstar')}
+                      title={t('contextMenu.unstar')}
+                      onClick={e => onStarMessage?.(e, msg)}
+                      style={{ background: 'none', border: 'none', padding: 0, marginLeft: 8, cursor: 'pointer', display: 'flex', alignItems: 'center', flexShrink: 0 }}
+                    >
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="var(--amber)" stroke="var(--amber)" strokeWidth="2">
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                      </svg>
+                    </button>
+                  )}
                   <span style={{ fontSize: 11, color: 'var(--text-tertiary)', flexShrink: 0, marginLeft: 8 }}>
                     {formatDate(msg.date)}
                   </span>

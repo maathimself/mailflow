@@ -496,7 +496,15 @@ export const useStore = create((set, get) => ({
       // them would let the echo of the reader's own mark-read flip the row back to unread.
       const counted = state.selectedAccountId ? subs.filter(s => s.account_id === m.account_id) : subs;
       const unread_count = counted.filter(s => !s.is_read).length;
-      return { ...updated, unread_count, is_read: unread_count === 0 };
+      const next = { ...updated, unread_count, is_read: unread_count === 0 };
+      // A star on one of its messages, from the expanded row, the reading pane or another device:
+      // whether one besides the row's own is starred (#903). The server counts the messages the
+      // list shows, those in the row's folder, so this does too: a copy in Gmail's Starred or a
+      // reply in Sent does not star an Inbox row here any more than after a reload.
+      if (subs.some(s => s.id === id) && updates && 'is_starred' in updates) {
+        next.others_starred = counted.some(s => s.id !== m.id && s.folder === m.folder && s.is_starred);
+      }
+      return next;
     });
     return { messages, searchResults: state.searchResults.map(apply), threadMessages };
   }),
