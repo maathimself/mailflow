@@ -12,7 +12,10 @@ import { extractImapError } from '../services/imapError.js';
 import { isConnectionRefusal } from '../services/imapManager.js';
 import { CARRIED_COLUMNS, rememberDroppedRows } from '../services/movedRowCarry.js';
 import { stripEmailHead, blockRemoteImages, rewriteEbayImageserUrls, rewriteAnchorHrefs, splitDarkScheme, proxyRemoteImages, remoteImageRefs } from '../services/emailSanitizer.js';
-import { imageProxyPath, proxyWidth, fetchProxiedImage, createUserLimiter } from '../services/imageProxy.js';
+import {
+  imageProxyPath, proxyWidth, fetchProxiedImage, createUserLimiter, createBackgroundLimiter,
+  IMAGE_PROXY_SLOW_HEADERS_TIMEOUT_MS, IMAGE_PROXY_SLOW_TIMEOUT_MS,
+} from '../services/imageProxy.js';
 import { imageCache, imageCacheKey } from '../services/imageCache.js';
 import { shrinkImage } from '../services/imageShrink.js';
 import { fitInlineImages } from '../services/inlineImageFit.js';
@@ -965,7 +968,13 @@ router.get('/messages/:id/attachments/:part', async (req, res) => {
 // The image itself comes from the image cache (services/imageCache.js) when it is there. It never
 // changes for a given message, reference and width, so the browser may keep it a month without
 // asking, and asking with its ETag is answered at once.
+//
+// A sender too slow to answer in time gets a 504 that neither the browser nor the failure memory
+// keeps, and the image is fetched again in the background with longer limits, into the cache: the
+// next open shows it, and an open while that fetch runs waits for it. Should that fetch fail too,
+// the failure is remembered like any other.
 const imageProxyLimiter = createUserLimiter();
+const imageProxyBackground = createBackgroundLimiter();
 const imageRefsCache = new Map();
 const IMAGE_REFS_TTL_MS = 5 * 60_000;
 const IMAGE_REFS_MAX = 200;
@@ -1021,6 +1030,16 @@ router.get('/messages/:id/image', async (req, res) => {
     return res.send(bytes);
   } catch (err) {
     const status = err?.status || 502;
+    // Only a timeout of the quick fetch earns a second try. One of the background fetch (this
+    // request having joined it) is final.
+    if (status === 504 && !err.background) {
+      imageProxyBackground(userId, () => imageCache.load(key, () => fetchProxiedImage(url, {
+        headersTimeoutMs: IMAGE_PROXY_SLOW_HEADERS_TIMEOUT_MS, timeoutMs: IMAGE_PROXY_SLOW_TIMEOUT_MS,
+      }).then((image) => shrinkImage(image, { width })).catch((slowErr) => {
+        throw Object.assign(slowErr instanceof Error ? slowErr : new Error('image failed'), { background: true });
+      })))?.catch((slowErr) => imageCache.fail(key, slowErr?.status || 502));
+      return res.status(504).set('Cache-Control', 'no-store').end();
+    }
     imageCache.fail(key, status);
     return res.status(status).set('Cache-Control', IMAGE_FAILURE_CACHE_CONTROL).end();
   }
