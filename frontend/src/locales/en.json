@@ -1493,7 +1493,6 @@
         "testSending": "Sending…",
         "testSent": "Test notification requested. If it does not appear, check MailFlow’s notification permission in Android.",
         "testUnsupported": "This feature requires the MailFlow Android app.",
-        "testPermissionRequired": "Allow MailFlow notifications in Android settings.",
         "testError": "Could not send the test notification.",
         "testTitle": "MailFlow — test email",
         "testBody": "This is a sample email notification. It is not a real message.",

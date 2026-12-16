@@ -1493,7 +1493,6 @@
         "testSending": "正在发送…",
         "testSent": "已请求发送测试通知。如果通知未显示，请检查 Android 中 MailFlow 的通知权限。",
         "testUnsupported": "此功能需要 MailFlow Android 应用。",
-        "testPermissionRequired": "请在 Android 设置中允许 MailFlow 发送通知。",
         "testError": "无法发送测试通知。",
         "testTitle": "MailFlow — 测试邮件",
         "testBody": "这是一条示例通知，不是真实邮件。",

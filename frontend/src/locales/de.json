@@ -1410,7 +1410,6 @@
         "testSending": "Wird gesendet…",
         "testSent": "Testbenachrichtigung wurde angefordert. Falls sie nicht erscheint, prüfe die Benachrichtigungsberechtigung von MailFlow in Android.",
         "testUnsupported": "Diese Funktion erfordert die MailFlow-Android-App.",
-        "testPermissionRequired": "Erlaube MailFlow Benachrichtigungen in den Android-Einstellungen.",
         "testError": "Testbenachrichtigung konnte nicht gesendet werden.",
         "testTitle": "MailFlow – Test-E-Mail",
         "testBody": "Dies ist eine Beispielbenachrichtigung. Es ist keine echte Nachricht.",

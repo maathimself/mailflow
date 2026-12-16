@@ -686,6 +686,9 @@ const DYNAMIC_KEYS = new Set([
   'admin.notifications.actions.star',
   'admin.notifications.actions.markRead',
   'admin.notifications.actions.archive',
+  'admin.notifications.actions.testError',
+  'admin.notifications.actions.testSent',
+  'admin.notifications.actions.testUnsupported',
   // t(`shortcuts.visibleMailbox.${kind}`) — numbered mailbox text shares a template.
   'shortcuts.visibleMailbox.label',
   'shortcuts.visibleMailbox.description',

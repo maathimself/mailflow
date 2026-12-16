@@ -1493,7 +1493,6 @@
         "testSending": "전송 중…",
         "testSent": "테스트 알림을 요청했습니다. 표시되지 않으면 Android 설정에서 MailFlow 알림 권한을 확인하세요.",
         "testUnsupported": "이 기능을 사용하려면 MailFlow Android 앱이 필요합니다.",
-        "testPermissionRequired": "Android 설정에서 MailFlow 알림을 허용하세요.",
         "testError": "테스트 알림을 보내지 못했습니다.",
         "testTitle": "MailFlow — 테스트 이메일",
         "testBody": "이 알림은 예시이며 실제 메시지가 아닙니다.",

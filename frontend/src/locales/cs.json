@@ -1649,7 +1649,6 @@
         "testSending": "Odesílám…",
         "testSent": "Testovací oznámení bylo vyžádáno. Pokud se nezobrazí, zkontrolujte oprávnění MailFlow k oznámením v Androidu.",
         "testUnsupported": "Tato funkce vyžaduje aplikaci MailFlow pro Android.",
-        "testPermissionRequired": "Povol oznámení aplikaci MailFlow v nastavení Androidu.",
         "testError": "Testovací oznámení se nepodařilo odeslat.",
         "testTitle": "MailFlow — testovací e-mail",
         "testBody": "Toto je ukázkové oznámení. Nejde o skutečnou zprávu.",

@@ -1493,7 +1493,6 @@
         "testSending": "Invio…",
         "testSent": "Notifica di prova richiesta. Se non appare, controlla il permesso di notifica di MailFlow in Android.",
         "testUnsupported": "Questa funzione richiede l’app MailFlow per Android.",
-        "testPermissionRequired": "Consenti le notifiche di MailFlow nelle impostazioni Android.",
         "testError": "Impossibile inviare la notifica di prova.",
         "testTitle": "MailFlow — email di prova",
         "testBody": "Questa è una notifica di esempio. Non è un messaggio reale.",
