@@ -605,6 +605,7 @@
     "sortAToZ": "A 到 Z",
     "sortZToA": "Z 到 A",
     "starredOnTop": "星标邮件置顶",
+    "unreadFirst": "未读邮件优先",
     "sortReset": "恢复为最新的在前",
     "sortedBy": "排序：{{order}}",
     "sortSummary": "{{sort}}，{{dir}}",

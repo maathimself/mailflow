@@ -70,6 +70,8 @@ let SERVED = [];
 // The list's total as the server reports it: the folder counter, which can run ahead of the rows.
 let SERVED_TOTAL = null;
 let ROUTES = {};
+// A fake messages endpoint: given the query, the body to serve (SERVED when unset).
+let SERVE = null;
 // Every request, with its JSON body, for tests that assert what reached the server.
 let CALLS = [];
 globalThis.fetch = async (url, opts = {}) => {
@@ -79,7 +81,9 @@ globalThis.fetch = async (url, opts = {}) => {
   CALLS.push({ path, method: opts.method || 'GET', body: sent });
   // A route may carry response headers as a third element.
   const [status, body, headers = {}] = Object.entries(ROUTES).find(([p]) => path.endsWith(p))?.[1]
-    ?? [200, path.includes('/mail/messages?') ? { messages: SERVED, total: SERVED_TOTAL ?? SERVED.length } : {}];
+    ?? [200, path.includes('/mail/messages?')
+      ? (SERVE ? SERVE(new URL(path, 'https://mail.example.invalid').searchParams) : { messages: SERVED, total: SERVED_TOTAL ?? SERVED.length })
+      : {}];
   return { ok: status < 400, status, headers: { get: name => headers[name] ?? (/content-type/i.test(name) ? 'application/json' : null) }, json: async () => body, text: async () => JSON.stringify(body) };
 };
 
@@ -95,6 +99,7 @@ const { flushUndoables } = await import('../utils/undoableAction.js');
 const { resolveConversationSelection } = await import('../utils/conversation.js');
 const { openAdjacentRow } = await import('../utils/listSelection.js');
 const MessageList = (await import('./MessageList.jsx')).default;
+const { api } = await import('../utils/api.js');
 
 const ACCOUNT = { id: 'acct-1', email_address: 'a@example.com', name: 'A', color: '#6366f1', include_in_unified_inbox: true };
 const MESSAGE = {
@@ -2246,3 +2251,233 @@ describe('MessageList — stars in a conversation (#903)', () => {
   });
 });
 
+// #887: unread first. The fake server reorders by read state on every request and no socket event
+// ever fires, so everything below is the list's own doing.
+describe('MessageList — unread first (#887)', () => {
+  const UNREAD_FIRST = { 'acct-1:INBOX': { sort: 'date', dir: 'desc', starredFirst: false, unreadFirst: true } };
+  const day = (n) => new Date(Date.UTC(2026, 9, 30 - n)).toISOString();
+  const row = (id, n, unread, extra = {}) => ({
+    ...MESSAGE, id, uid: n, message_id: `<${id}@example.com>`, subject: `Subject ${id}`, date: day(n), is_read: !unread, ...extra,
+  });
+  const unreadOf = r => (r.unread_count != null ? r.unread_count > 0 : !r.is_read);
+  // Rows kept by the test; the endpoint lists them as the server does, unread group first.
+  const server = (rows) => (q) => {
+    const sorted = [...rows].sort((a, b) => (q.get('unreadFirst') === 'true' && unreadOf(a) !== unreadOf(b)
+      ? (unreadOf(a) ? -1 : 1) : new Date(b.date) - new Date(a.date)));
+    const offset = Number(q.get('offset') || 0);
+    return { messages: sorted.slice(offset, offset + Number(q.get('limit') || 50)), total: sorted.length };
+  };
+  const ids = () => [...container.querySelectorAll('[data-msgid]')].map(el => el.getAttribute('data-msgid'));
+  const refresh = () => React.act(async () => {
+    window.dispatchEvent(new dom.window.CustomEvent('mailflow:refresh'));
+    await new Promise(r => setTimeout(r, 20));
+  });
+  const settle = () => React.act(async () => { await new Promise(r => setTimeout(r, 20)); });
+  const open = (id) => React.act(async () => { useStore.getState().setSelectedMessage(id); });
+  const read = (rows, id, isRead) => React.act(async () => {
+    rows.find(r => r.id === id).is_read = isRead;
+    useStore.getState().updateMessage(id, { is_read: isRead });
+  });
+  const button = (text) => [...container.querySelectorAll('button')].find(b => b.textContent === text);
+  const click = async (el) => { await React.act(async () => { el.click(); await new Promise(r => setTimeout(r, 20)); }); };
+  const listParams = () => CALLS.filter(c => c.path.includes('/mail/messages?'))
+    .map(c => Object.fromEntries(new URL(c.path, 'https://mail.example.invalid').searchParams));
+  const pageSize = useStore.getState().pageSize;
+  const scrollMode = useStore.getState().scrollMode;
+
+  const setup = async ({ rows, threadedView = false, size = 50, mode = 'infinite' }) => {
+    SERVE = server(rows);
+    CALLS = [];
+    await React.act(async () => { useStore.setState({ listSort: UNREAD_FIRST, pageSize: size, scrollMode: mode, selectedMessageId: null }); });
+    await mount({ rows: SERVE(new URLSearchParams('unreadFirst=true&limit=' + size)).messages, threadedView });
+    await settle();
+  };
+  afterEach(async () => {
+    await React.act(async () => { useStore.setState({ listSort: {}, pageSize, scrollMode, selectedMessageId: null }); });
+    SERVE = null;
+  });
+
+  test('the item is in an account Inbox only, asks the server for the order, and keeps the date direction', async () => {
+    const sortButton = () => [...container.querySelectorAll('button[aria-haspopup="menu"]')]
+      .find(b => /^messageList\.sort/.test(b.getAttribute('aria-label') || ''));
+    const item = text => [...container.querySelectorAll('[role="menu"] button')].find(b => b.textContent.trim() === text);
+    const last = () => listParams().at(-1);
+    await React.act(async () => { useStore.setState({ listSort: { 'acct-1:INBOX': { sort: 'from', dir: 'asc', starredFirst: true } } }); });
+    SERVE = server([row('a', 1, true)]);
+    await mount({ rows: [row('a', 1, true)], threadedView: false });
+    await click(sortButton());
+    assert.equal(item('messageList.unreadFirst').getAttribute('role'), 'menuitemcheckbox');
+    CALLS = [];
+    await click(item('messageList.unreadFirst'));
+    assert.equal(last().unreadFirst, 'true');
+    assert.equal(sortButton().textContent.trim(), 'messageList.unreadFirst');
+    assert.equal(item('messageList.unreadFirst').getAttribute('aria-checked'), 'true');
+    assert.equal(item('messageList.sortNewestFirst').getAttribute('aria-checked'), 'true', 'the direction items mean dates');
+
+    CALLS = [];
+    await click(item('messageList.sortOldestFirst'));
+    assert.equal(last().unreadFirst, 'true', 'unread first stays on and oldest first is sent');
+    assert.equal(item('messageList.sortOldestFirst').getAttribute('aria-checked'), 'true');
+    const { listOrderLabel } = await import('./ListSortMenu.jsx');
+    const label = listOrderLabel(useStore.getState().listSort['acct-1:INBOX'], (k, o) => (o ? `${k}(${Object.values(o).join(',')})` : k));
+    assert.equal(label, 'messageList.sortSummary(messageList.unreadFirst,messageList.sortOldestFirst)');
+
+    CALLS = [];
+    await click(item('messageList.unreadFirst'));
+    assert.equal(last().unreadFirst, undefined, 'turned off');
+    await click(item('messageList.unreadFirst'));
+    CALLS = [];
+    await click(item('messageList.sortSender'));
+    assert.equal(last().unreadFirst, undefined, 'picking another order turns it off');
+
+    await mount({ rows: [], threadedView: false, folder: 'Archive' });
+    await click(sortButton());
+    assert.equal(item('messageList.unreadFirst'), undefined, 'not in other folders');
+    await React.act(async () => { useStore.setState({ listSort: { 'all:INBOX': { ...UNREAD_FIRST['acct-1:INBOX'] } } }); });
+    await mount({ rows: [], threadedView: false, accountId: null });
+    await click(sortButton());
+    assert.equal(item('messageList.unreadFirst'), undefined, 'not in All Inboxes');
+    await React.act(async () => { useStore.setState({ listSort: {} }); });
+  });
+
+  test('the open row stays through a read, an undo and repeated syncs, then takes its place', async () => {
+    const rows = [row('r1', 1, false), row('u1', 2, true), row('u2', 3, true), row('r2', 4, false)];
+    await setup({ rows });
+    assert.deepEqual(ids(), ['u1', 'u2', 'r1', 'r2']);
+    await open('u1');
+    await read(rows, 'u1', true);
+    await refresh();
+    assert.deepEqual(ids(), ['u1', 'u2', 'r1', 'r2'], 'read and open: it stays');
+    await refresh();
+    assert.deepEqual(ids(), ['u1', 'u2', 'r1', 'r2'], 'a second sync changes nothing');
+    assert.equal(useStore.getState().selectedMessageId, 'u1');
+
+    await read(rows, 'u1', false);
+    await refresh();
+    assert.deepEqual(ids(), ['u1', 'u2', 'r1', 'r2'], 'undone: once, at its place');
+
+    await read(rows, 'u1', true);
+    await refresh();
+    CALLS = [];
+    await React.act(async () => { useStore.getState().setSelectedMessage(null); await new Promise(r => setTimeout(r, 20)); });
+    assert.equal(listParams().length > 0, true, 'letting it go reloads without a socket event');
+    assert.deepEqual(ids(), ['u2', 'r1', 'u1', 'r2'], 'and it takes the place the server gives it');
+
+    await open('u2');
+    CALLS = [];
+    await open('r1');
+    assert.equal(listParams().length, 0, 'a row that did not change is let go without a reload');
+  });
+
+  test('a held conversation stays the message opened, refresh after refresh, and shows its newest message when let go', async () => {
+    const thread = (id, n, t, unread, extra = {}) => row(id, n, unread, { thread_id: t, message_count: 2, unread_count: unread ? 1 : 0, ...extra });
+    const rows = [thread('m1', 2, 't1', true, { subject: 'Budget', from_name: 'Ann' }), thread('m2', 3, 't2', true), thread('m3', 4, 't3', false)];
+    await setup({ rows, threadedView: true });
+    await open('m1');
+    for (const [reply, count] of [['m9', 2], ['m10', 3]]) {
+      rows[0] = thread(reply, 1, 't1', true, { subject: 'Re: Budget', from_name: 'Ben', message_count: count + 1, unread_count: count });
+      await refresh();
+      assert.deepEqual(ids(), ['m1', 'm2', 'm3'], 'the row is the message that was opened, in place');
+      assert.equal(useStore.getState().selectedMessageId, 'm1');
+      assert.equal(resolveConversationSelection({ selectedMessageId: 'm1', pool: useStore.getState().messages }).listed, true, 'the open message is still a row, for actions and highlight');
+    }
+    await React.act(async () => { useStore.getState().setSelectedMessage(null); await new Promise(r => setTimeout(r, 20)); });
+    assert.deepEqual(ids(), ['m10', 'm2', 'm3'], 'let go, the conversation shows its newest message');
+    assert.match(container.querySelector('[data-msgid="m10"]').textContent, /Re: Budget/);
+  });
+
+  test('Load more, with no socket event, lists the server\'s rows once, in its order, and skips nothing', async () => {
+    const many = () => Array.from({ length: 8 }, (_, i) => row(`u${i + 1}`, i + 1, true));
+    const more = () => many().concat([row('r1', 9, false), row('r2', 10, false)]);
+
+    // Nothing changed: one page, one row back, no prefix read.
+    let rows = more();
+    await setup({ rows, size: 3 });
+    CALLS = [];
+    for (let n = 0; n < 3; n++) await click(button('messageList.loadMore'));
+    assert.deepEqual(listParams().map(p => [p.offset, p.limit]), [['2', '4'], ['5', '4'], ['8', '4']]);
+    assert.deepEqual(ids(), rows.map(r => r.id));
+    assert.equal(useStore.getState().messagesOffset, 10);
+    assert.equal(button('messageList.loadMore'), undefined);
+
+    // Reads before Load more: the server's rows once, in its order.
+    rows = more();
+    await setup({ rows, size: 3 });
+    assert.deepEqual(ids(), ['u1', 'u2', 'u3']);
+    await read(rows, 'u1', true);
+    await read(rows, 'u2', true);
+    await click(button('messageList.loadMore'));
+    assert.deepEqual(ids(), ['u3', 'u4', 'u5', 'u6', 'u7', 'u8'], 'the first six rows as the server lists them now');
+    assert.equal(useStore.getState().messagesOffset, 6);
+    for (let n = 0; n < 2; n++) await click(button('messageList.loadMore'));
+    assert.deepEqual(ids(), ['u3', 'u4', 'u5', 'u6', 'u7', 'u8', 'u1', 'u2', 'r1', 'r2']);
+    assert.equal(button('messageList.loadMore'), undefined, 'and that is the end');
+
+    // The last loaded row is read: u4 is not skipped, and u3 is not listed twice.
+    rows = many();
+    await setup({ rows, size: 3 });
+    await read(rows, 'u3', true);
+    await click(button('messageList.loadMore'));
+    assert.deepEqual(ids(), ['u1', 'u2', 'u4', 'u5', 'u6', 'u7']);
+    await click(button('messageList.loadMore'));
+    assert.deepEqual(ids(), ['u1', 'u2', 'u4', 'u5', 'u6', 'u7', 'u8', 'u3']);
+
+    // A read lands after a page is served, then a read and its undo: nothing lost or repeated.
+    rows = many();
+    await setup({ rows, size: 2 });
+    const serve = SERVE;
+    // u1's read lands just after the response that lists it, before anything on screen says so.
+    SERVE = (q) => { const body = serve(q); rows[0].is_read = true; return body; };
+    await click(button('messageList.loadMore'));
+    SERVE = serve;
+    assert.deepEqual(ids(), ['u1', 'u2', 'u3', 'u4']);
+    await click(button('messageList.loadMore'));
+    assert.deepEqual(ids(), ['u2', 'u3', 'u4', 'u5', 'u6', 'u7'], 'u5 is not skipped');
+    // Read and undone before the next page: nothing moved.
+    await read(rows, 'u2', true);
+    await read(rows, 'u2', false);
+    CALLS = [];
+    await click(button('messageList.loadMore'));
+    assert.deepEqual(ids(), ['u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8', 'u1']);
+    assert.deepEqual(listParams().map(p => [p.offset, p.limit]), [['5', '3']], 'one request');
+  });
+
+  // What the reading pane does: the row changes at once, the request commits it, and the server
+  // answers `updated`. No socket event follows.
+  const commit = (rows, readIds, isRead) => React.act(async () => {
+    for (const id of readIds) { rows.find(r => r.id === id).is_read = isRead; useStore.getState().updateMessage(id, { is_read: isRead }); }
+    await api.bulkRead(readIds, isRead);
+    await new Promise(r => setTimeout(r, 20));
+  });
+
+  test('a reader of u1 u2 u3 sees u4 before Next, across read, undo and Next', async () => {
+    const rows = Array.from({ length: 8 }, (_, i) => row(`u${i + 1}`, i + 1, true)).concat([row('r1', 9, false)]);
+    await setup({ rows, size: 3, mode: 'paginated' });
+    assert.deepEqual(ids(), ['u1', 'u2', 'u3']);
+    await open('u1');
+    await commit(rows, ['u1'], true);
+    assert.deepEqual(ids(), ['u1', 'u2', 'u3', 'u4'], 'u1 stays open, and the page now holds u4');
+    await commit(rows, ['u1'], false);
+    assert.deepEqual(ids(), ['u1', 'u2', 'u3'], 'undone: the page is as it was');
+    await commit(rows, ['u1'], true);
+    await click(button('messageList.nextPage →'));
+    assert.deepEqual(ids(), ['u5', 'u6', 'u7'], 'Next goes on from u4');
+    await click(button('messageList.nextPage →'));
+    assert.deepEqual(ids(), ['u8', 'u1', 'r1'], 'the third page is the server\'s third page');
+    await refresh();
+    assert.deepEqual(ids(), ['u8', 'u1', 'r1'], 'and a refresh reloads the same rows');
+    await click(button('← messageList.prevPage'));
+    await click(button('← messageList.prevPage'));
+    assert.deepEqual(ids(), ['u2', 'u3', 'u4'], 'u4 is on the first page');
+  });
+
+  test('a list in another order is not reloaded by a committed read', async () => {
+    const rows = Array.from({ length: 4 }, (_, i) => row(`u${i + 1}`, i + 1, true));
+    await setup({ rows, size: 3 });
+    await React.act(async () => { useStore.setState({ listSort: {} }); });
+    await settle();
+    CALLS = [];
+    await commit(rows, ['u2'], true);
+    assert.deepEqual(listParams(), [], 'a list in another order is not reloaded');
+  });
+});

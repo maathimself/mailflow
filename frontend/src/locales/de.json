@@ -605,6 +605,7 @@
     "sortAToZ": "A bis Z",
     "sortZToA": "Z bis A",
     "starredOnTop": "Markierte oben",
+    "unreadFirst": "Ungelesene zuerst",
     "sortReset": "Zurück zu Neueste zuerst",
     "sortedBy": "Sortiert: {{order}}",
     "sortSummary": "{{sort}}, {{dir}}",

@@ -89,6 +89,52 @@ test('restored in the folder\'s order', () => {
   useStore.getState().setListOrder('a', 'INBOX', { sort: 'date', dir: 'desc', starredFirst: false });
 });
 
+// #887: an Undo lands in its group, and does not move a row read in place.
+test('restored in its group under unread first, leaving a row read in place', () => {
+  const unreadFirst = { sort: 'date', dir: 'desc', starredFirst: false, unreadFirst: true };
+  const readInPlace = id => useStore.setState({ messages: useStore.getState().messages.map(m => (m.id === id ? { ...m, is_read: true } : m)) });
+  const rows = [
+    { id: 'u1', account_id: 'a', folder: 'INBOX', is_read: false, date: '2026-10-05T10:00:00Z' },
+    { id: 'u2', account_id: 'a', folder: 'INBOX', is_read: false, date: '2026-10-03T10:00:00Z' },
+    { id: 'r1', account_id: 'a', folder: 'INBOX', is_read: true, date: '2026-10-06T10:00:00Z' },
+    { id: 'r2', account_id: 'a', folder: 'INBOX', is_read: true, date: '2026-10-02T10:00:00Z' },
+  ];
+  useStore.getState().setListOrder('a', 'INBOX', unreadFirst);
+  open('a', 'INBOX', rows);
+  useStore.getState().removeMessages(['u2']);
+  // u1 was read in place and has not moved yet.
+  readInPlace('u1');
+  useStore.getState().restoreMessages([rows[1]]);
+  // u2 is back above the read rows; u1, read in place, is not re-sorted below the newer r1.
+  assert.deepEqual(ids(), ['u2', 'u1', 'r1', 'r2']);
+
+  useStore.getState().removeMessages(['r2']);
+  useStore.getState().restoreMessages([rows[3]]);
+  assert.deepEqual(ids(), ['u2', 'u1', 'r1', 'r2']);
+
+  // A newer unread row u3: the restored u2 goes below it, not above, while u1 stays held on top.
+  const more = [
+    { ...rows[0] },
+    { id: 'u3', account_id: 'a', folder: 'INBOX', is_read: false, date: '2026-10-04T10:00:00Z' },
+    { ...rows[1] },
+    rows[2],
+  ];
+  open('a', 'INBOX', more);
+  useStore.getState().removeMessages(['u2']);
+  readInPlace('u1');
+  useStore.getState().restoreMessages([more[2]]);
+  assert.deepEqual(ids(), ['u1', 'u3', 'u2', 'r1']);
+  useStore.getState().setListOrder('a', 'INBOX', { sort: 'date', dir: 'desc', starredFirst: false });
+});
+
+test('unread first is saved with the order, and only when on', () => {
+  useStore.getState().setListOrder('a', 'INBOX', { sort: 'date', dir: 'desc', starredFirst: false, unreadFirst: true });
+  assert.deepEqual(useStore.getState().listSort['a:INBOX'], { sort: 'date', dir: 'desc', starredFirst: false, unreadFirst: true });
+  useStore.getState().setListOrder('a', 'INBOX', { sort: 'from', dir: 'asc', starredFirst: false, unreadFirst: false });
+  assert.deepEqual(useStore.getState().listSort['a:INBOX'], { sort: 'from', dir: 'asc', starredFirst: false });
+  useStore.getState().setListOrder('a', 'INBOX', { sort: 'date', dir: 'desc', starredFirst: false });
+});
+
 test('a folder set back to newest first has no entry', () => {
   useStore.getState().setListOrder('a', 'Archive', { sort: 'subject', dir: 'asc', starredFirst: false });
   assert.deepEqual(useStore.getState().listSort['a:Archive'], { sort: 'subject', dir: 'asc', starredFirst: false });
