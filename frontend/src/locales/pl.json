@@ -1612,7 +1612,7 @@
       "mfaEnforcementOff": "Opcjonalne",
       "mfaEnforcementRequired": "Wymagane",
       "mfaDeviceTrustTitle": "Czas zaufania urządzenia",
-      "mfaDeviceTrustDesc": "Określa, jak długo zweryfikowane urządzenie pozostaje zaufane, zanim ponownie będzie wymagana weryfikacja 2FA. Dotyczy tylko sytuacji, gdy wymagane jest MFA.",
+      "mfaDeviceTrustDesc": "Określa, jak długo zweryfikowane urządzenie pozostaje zaufane, zanim ponownie będzie wymagana weryfikacja 2FA. Dotyczy każdego logowania z 2FA, niezależnie od tego, czy 2FA jest wymagane.",
       "mfaDeviceTrustNever": "Nigdy",
       "mfaDeviceTrust7d": "7 dni",
       "mfaDeviceTrust30d": "30 dni",
