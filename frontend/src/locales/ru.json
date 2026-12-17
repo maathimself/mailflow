@@ -183,6 +183,8 @@
       "removeHighlight": "Убрать выделение",
       "fontDefault": "По умолчанию",
       "moreFormatting": "Ещё форматирование",
+      "directionLtr": "Слева направо",
+      "directionRtl": "Справа налево",
       "aiAssist": "ИИ-ассистент",
       "aiWriteDraft": "Написать черновик",
       "aiImprove": "Улучшить",

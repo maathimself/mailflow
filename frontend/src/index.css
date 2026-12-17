@@ -296,8 +296,8 @@ body, #root {
 }
 .tiptap-compose .ProseMirror p { margin: 0 0 0.25em; }
 .tiptap-compose .ProseMirror p:last-child { margin-bottom: 0; }
-.tiptap-compose .ProseMirror ul { padding-left: 1.4em; margin: 0.25em 0; list-style-type: disc; }
-.tiptap-compose .ProseMirror ol { padding-left: 1.4em; margin: 0.25em 0; list-style-type: decimal; }
+.tiptap-compose .ProseMirror ul { padding-inline-start: 1.4em; margin: 0.25em 0; list-style-type: disc; }
+.tiptap-compose .ProseMirror ol { padding-inline-start: 1.4em; margin: 0.25em 0; list-style-type: decimal; }
 .tiptap-compose .ProseMirror li { display: list-item; }
 .tiptap-compose .ProseMirror blockquote {
   border-left: 3px solid var(--border);

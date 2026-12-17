@@ -183,6 +183,8 @@
       "removeHighlight": "Hervorhebung entfernen",
       "fontDefault": "Standard",
       "moreFormatting": "Weitere Formatierung",
+      "directionLtr": "Von links nach rechts",
+      "directionRtl": "Von rechts nach links",
       "aiAssist": "KI-Assistent",
       "aiWriteDraft": "Entwurf schreiben",
       "aiImprove": "Verbessern",

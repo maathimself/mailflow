@@ -183,6 +183,8 @@
       "removeHighlight": "移除高亮",
       "fontDefault": "默认",
       "moreFormatting": "更多格式",
+      "directionLtr": "从左到右",
+      "directionRtl": "从右到左",
       "aiAssist": "AI 助手",
       "aiWriteDraft": "生成草稿",
       "aiImprove": "改进",
