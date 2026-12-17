@@ -212,8 +212,7 @@ describe('hidden elements in a snippet', () => {
     ['display:none', 'display:none'],
     ['display: none !important', 'display: none !important'],
     ['visibility:hidden', 'margin:0;visibility:hidden'],
-    ['mso-hide:all', 'mso-hide:all'],
-    ['max-height:0', 'display:block;max-height:0;overflow:hidden'],
+    ['max-height:0','display:block;max-height:0;overflow:hidden'],
     ['max-height:0px', 'max-height:0px'],
     ['opacity:0', 'opacity:0'],
     ['uppercase property', 'DISPLAY:NONE'],
@@ -234,6 +233,7 @@ describe('hidden elements in a snippet', () => {
     'display:block',
     'visibility:visible',
     'mso-hide:none',
+    'mso-hide:all',
   ])('keeps an element styled %s', (style) => {
     expect(buildSnippetFromHtml(`<div style="${style}">Shown words</div><p>Real body</p>`)).toBe('Shown words Real body');
   });
@@ -262,8 +262,44 @@ describe('hidden elements in a snippet', () => {
     expect(buildSnippetFromHtml('<p>Before <span style="display:none">secret</span>after</p>')).toBe('Before after');
   });
 
-  it('gives an empty snippet when the whole body is hidden', () => {
-    expect(buildSnippetFromHtml('<div style="display:none">Only preview</div>')).toBe('');
+  it('keeps content wrapped in mso-hide:all, which only Outlook desktop hides', () => {
+    const html = '<div style="mso-hide:all"><table><tr><td>Your invoice for March is ready to view</td></tr></table></div>';
+    expect(buildSnippetFromHtml(html)).toBe('Your invoice for March is ready to view');
+  });
+
+  it('falls back to the hidden text when the body has no visible text', () => {
+    expect(buildSnippetFromHtml('<div style="display:none">Only preview</div>')).toBe('Only preview');
+  });
+
+  it('is not run out of fallback room by filler inside an unclosed hidden element', () => {
+    const html = `<div style="display:none">${'&nbsp;'.repeat(700)}<p>Your order has shipped</p>`;
+    expect(buildSnippetFromHtml(html)).toBe('Your order has shipped');
+  });
+
+  it('falls back to the hidden text when the visible text is only a divider', () => {
+    expect(buildSnippetFromHtml('<div hidden>Invoice 42</div><p>----</p>')).toBe('Invoice 42');
+    expect(buildSnippetFromHtml('<p>----</p><div hidden>Invoice 42</div>')).toBe('Invoice 42');
+  });
+
+  it('falls back to the hidden text when an unclosed hidden element swallows the body', () => {
+    const html = '<div style="display:none">Preview line here</div><div style="max-height:0">Main body text of the message';
+    expect(buildSnippetFromHtml(html)).toBe('Preview line here Main body text of the message');
+  });
+});
+
+describe('snippetFromBody falls back to hidden text last', () => {
+  it('prefers the HTML sibling body when the plain part is hidden-only HTML', () => {
+    expect(snippetFromBody('<div style="display:none">Preview only</div>', '<p>Your order has shipped</p>'))
+      .toBe('Your order has shipped');
+  });
+
+  it('prefers a degenerate plain part over an HTML sibling that is only hidden', () => {
+    expect(snippetFromBody('<!-- header -->Your order has shipped', '<div style="display:none">Preview only</div>'))
+      .toBe('Your order has shipped');
+  });
+
+  it('uses the hidden text of a hidden-only HTML plain part when nothing else is left', () => {
+    expect(snippetFromBody('<div style="display:none">Preview only</div>', '')).toBe('Preview only');
   });
 });
 
