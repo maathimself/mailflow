@@ -3280,6 +3280,17 @@ describe('syncFolders pruning', () => {
     expect(del[1]).toEqual(['acct-1', ['INBOX', 'Projects-Renamed', 'Projects-Renamed/Sub']]);
   });
 
+  // #914: QQ Mail lists its "Other folders" parent as \NoSelect. Attributes are case-insensitive.
+  it.each(['\\Noselect', '\\NoSelect', '\\NOSELECT', '\\NonExistent', '\\nonexistent'])('stores a folder listed with %s as not selectable', async (attr) => {
+    const client = { list: vi.fn().mockResolvedValue([
+      { path: 'INBOX', name: 'INBOX', delimiter: '/', flags: new Set(['\\HasNoChildren']) },
+      { path: 'Parent', name: 'Parent', delimiter: '/', flags: new Set([attr, '\\HasChildren']) },
+    ]) };
+    await ImapManager.prototype.syncFolders.call({}, account, client);
+    const inserts = query.mock.calls.filter(([sql]) => sql.includes('INSERT INTO folders (account_id, path, name, delimiter, special_use, no_select)'));
+    expect(inserts.map(([, p]) => [p[1], p[5]])).toEqual([['INBOX', false], ['Parent', true]]);
+  });
+
   it('never prunes on an empty LIST response', async () => {
     const client = { list: vi.fn().mockResolvedValue([]) };
     await ImapManager.prototype.syncFolders.call({}, account, client);

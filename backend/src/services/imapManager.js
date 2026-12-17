@@ -4883,7 +4883,10 @@ export class ImapManager {
         // \Noselect (e.g. Gmail's "[Gmail]" parent) and \NonExistent mailboxes cannot be
         // SELECTed. Persist that so role resolvers never route to them and the folder-mapping
         // UI can hide them — see migration 0047 and mailUtils.mappedFolderUsable.
-        const noSelect = !!(mb.flags && (mb.flags.has('\\Noselect') || mb.flags.has('\\NonExistent')));
+        // Attributes are atoms, so case-insensitive (RFC 3501 §9): QQ Mail lists its "Other
+        // folders" parent as \NoSelect, and a case-sensitive check sent it STATUS every cycle (#914).
+        const attrs = new Set([...(mb.flags || [])].map(f => String(f).toLowerCase()));
+        const noSelect = attrs.has('\\noselect') || attrs.has('\\nonexistent');
         await query(`
           INSERT INTO folders (account_id, path, name, delimiter, special_use, no_select)
           VALUES ($1, $2, $3, $4, $5, $6)
