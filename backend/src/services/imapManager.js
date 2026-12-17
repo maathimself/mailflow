@@ -5094,13 +5094,17 @@ export class ImapManager {
         const serverModseq = mailbox.highestModseq ?? null;
         let storedModseq = null;        // decimal string from the DB, or null (no baseline yet)
         let uidValidityChanged = false; // true resets the modseq baseline (epoch changed)
+        let storedNotifyFrom;           // folders.notify_from_uid: undefined (no row) or null = never looked
+        let storedNotifyValidity;       // the UIDVALIDITY that boundary belongs to
         if (currentValidity) {
           const foldRow = await query(
-            'SELECT uid_validity, highest_modseq FROM folders WHERE account_id = $1 AND path = $2',
+            'SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders WHERE account_id = $1 AND path = $2',
             [account.id, folder]
           );
           const storedValidity = foldRow.rows[0]?.uid_validity ? Number(foldRow.rows[0].uid_validity) : null;
           storedModseq = foldRow.rows[0]?.highest_modseq ?? null;
+          storedNotifyFrom = foldRow.rows[0]?.notify_from_uid;
+          storedNotifyValidity = foldRow.rows[0]?.notify_uid_validity;
           if (storedValidity !== null && storedValidity !== currentValidity) {
             uidValidityChanged = true;
             recordSyncSignal('uidvalidity_change', { accountId: account.id });
@@ -5131,6 +5135,36 @@ export class ImapManager {
                 this._bgConnSem.release(reindexHost);
               }
             });
+          }
+        }
+
+        // Which mail may alert (#912): only what arrived after MailFlow first looked at this
+        // folder. The first look, and the first after a UIDVALIDITY change, records the folder's
+        // UIDNEXT; mail below it was already there, so a first sync (a new account, or the purge
+        // above) stores it without notifying, while mail that lands during that sync is above it
+        // and alerts as usual. Recorded before the empty-mailbox return below, so mail arriving
+        // in a folder that was empty at the first look still alerts. 0 alerts for everything:
+        // folders from before this, and a server that reports no UIDVALIDITY or UIDNEXT.
+        // The boundary belongs to the UIDVALIDITY it was taken under, so a change noticed first
+        // by backfill, which purges and stamps the folder too, still counts as a first look here.
+        // Of two first looks racing on different connections, the one stored first stands.
+        let notifyFromUid = 0;
+        if (currentValidity && storedNotifyFrom != null && String(storedNotifyValidity) === String(currentValidity)) {
+          notifyFromUid = Number(storedNotifyFrom) || 0;
+        } else if (currentValidity && mailbox.uidNext) {
+          const firstLook = await query(`
+            INSERT INTO folders (account_id, path, name, notify_from_uid, notify_uid_validity) VALUES ($1, $2, $2, $3, $4)
+            ON CONFLICT (account_id, path) DO UPDATE SET notify_from_uid = $3, notify_uid_validity = $4
+            WHERE folders.notify_from_uid IS NULL OR folders.notify_uid_validity IS DISTINCT FROM $4
+            RETURNING notify_from_uid
+          `, [account.id, folder, Number(mailbox.uidNext), currentValidity]);
+          if (firstLook.rows[0]) {
+            notifyFromUid = Number(firstLook.rows[0].notify_from_uid);
+          } else {
+            const { rows: [stored] } = await query(
+              'SELECT notify_from_uid FROM folders WHERE account_id = $1 AND path = $2 AND notify_uid_validity = $3',
+              [account.id, folder, currentValidity]);
+            notifyFromUid = Number(stored?.notify_from_uid) || 0;
           }
         }
 
@@ -5583,6 +5617,12 @@ export class ImapManager {
           let mutedIds = new Set();
           // Mail a "Notify me" rule filed out of the Inbox (#588), alerted for like inbox mail.
           let notifyMessages = [];
+          // Mail that was already in the folder when MailFlow first looked (see notifyFromUid).
+          // Decided by id before the rules run, since a rule that moves a message gives it
+          // another folder's UID.
+          const alreadyThere = new Set(notifyFromUid
+            ? newMessages.filter(m => Number(m.uid) < notifyFromUid).map(m => m.id)
+            : []);
           if (folder === 'INBOX') {
             // Snapshot the unread candidates before the block-list / rules run, so the ingest
             // re-eval below can exclude any they move out of INBOX. Only needed with an ingest plugin.
@@ -5631,7 +5671,10 @@ export class ImapManager {
           const notificationsEnabled = (folder === 'INBOX' && newMessages.length > 0)
             ? await this._notificationsEnabled(account.id)
             : true;
-          const { alertMessages, alertCount, send } = newMailAlerts({ remaining: newMessages, mutedIds, notifyMessages, notificationsEnabled });
+          const alerts = newMailAlerts({ remaining: newMessages, mutedIds, notifyMessages, notificationsEnabled });
+          const { send } = alerts;
+          const alertMessages = alreadyThere.size ? alerts.alertMessages.filter(m => !alreadyThere.has(m.id)) : alerts.alertMessages;
+          const alertCount = alertMessages.length;
           if (send) this.broadcast({
             type: 'new_messages', accountId: account.id,
             folder, messages: newMessages.slice(-5), count: newMessages.length,
