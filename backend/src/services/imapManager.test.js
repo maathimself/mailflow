@@ -1466,7 +1466,7 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
       fetch: vi.fn(async function* () { yield { uid: 501 }; }),
     };
     query.mockImplementation((sql) => {
-      if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) {
+      if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) {
         return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
       }
       if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return Promise.resolve({ rows: [{ n: 0 }] });
@@ -1534,7 +1534,7 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
       fetch: vi.fn(async function* () { yield { uid: 501 }; yield { uid: 502 }; }),
     };
     query.mockImplementation((sql, params) => {
-      if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
+      if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
       if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return Promise.resolve({ rows: [{ n: 0 }] });
       if (sql.includes('COALESCE(MAX(uid), 0)')) return Promise.resolve({ rows: [{ max_uid: 0 }] });
       if (sql.includes('SELECT gtd_enabled, gtd_folders FROM email_accounts')) return Promise.resolve({ rows: [{ gtd_enabled: false, gtd_folders: {} }] });
@@ -1575,7 +1575,7 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
       fetch: vi.fn(async function* () { yield { uid: 501 }; }),
     };
     query.mockImplementation((sql, params) => {
-      if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
+      if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
       if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return Promise.resolve({ rows: [{ n: 0 }] });
       if (sql.includes('COALESCE(MAX(uid), 0)')) return Promise.resolve({ rows: [{ max_uid: 0 }] });
       if (sql.includes('SELECT gtd_enabled, gtd_folders FROM email_accounts')) return Promise.resolve({ rows: [{ gtd_enabled: false, gtd_folders: {} }] });
@@ -1614,7 +1614,7 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
       fetch: vi.fn(async function* () {}),
     };
     query.mockImplementation((sql) => {
-      if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) {
+      if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) {
         return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
       }
       if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return Promise.resolve({ rows: [{ n: 0 }] });
@@ -1650,7 +1650,7 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
         fetch: vi.fn(async function* () {}),
       };
       query.mockImplementation((sql) => {
-        if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) {
+        if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) {
           return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '400' }] });
         }
         if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return Promise.resolve({ rows: [{ n: 0 }] });
@@ -1698,7 +1698,7 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
         fetch: vi.fn(async function* () { yield { uid: 501 }; }),
       };
       query.mockImplementation((sql) => {
-        if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) {
+        if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) {
           return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
         }
         if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return Promise.resolve({ rows: [{ n: 0 }] });
@@ -1749,7 +1749,7 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
         fetch: vi.fn(async function* () { yield { uid: 501 }; }),
       };
       query.mockImplementation((sql) => {
-        if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
+        if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
         if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return Promise.resolve({ rows: [{ n: 0 }] });
         if (sql.includes('COALESCE(MAX(uid), 0)')) return Promise.resolve({ rows: [{ max_uid: 0 }] });
         if (sql.includes('INSERT INTO messages')) return Promise.resolve({ rows: [{ id: 'x', is_new: true }] });
@@ -1790,7 +1790,7 @@ describe('syncMessages — unread_count recompute ordering (folder badge fix)', 
       };
       query.mockReset();
       query.mockImplementation((sql) => {
-        if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
+        if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
         if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)') && !sql.includes('UPDATE folders')) return Promise.resolve({ rows: [{ n: 0 }] });
         if (sql.includes('COALESCE(MAX(uid), 0)')) return Promise.resolve({ rows: [{ max_uid: 0 }] });
         if (sql.includes('INSERT INTO messages')) return Promise.resolve({ rows: [{ id: 'new-1', is_new: true }] });
@@ -3278,6 +3278,17 @@ describe('syncFolders pruning', () => {
     expect(del).toBeTruthy();
     expect(del[0]).toContain("path != 'INBOX'");
     expect(del[1]).toEqual(['acct-1', ['INBOX', 'Projects-Renamed', 'Projects-Renamed/Sub']]);
+  });
+
+  // #914: QQ Mail lists its "Other folders" parent as \NoSelect. Attributes are case-insensitive.
+  it.each(['\\Noselect', '\\NoSelect', '\\NOSELECT', '\\NonExistent', '\\nonexistent'])('stores a folder listed with %s as not selectable', async (attr) => {
+    const client = { list: vi.fn().mockResolvedValue([
+      { path: 'INBOX', name: 'INBOX', delimiter: '/', flags: new Set(['\\HasNoChildren']) },
+      { path: 'Parent', name: 'Parent', delimiter: '/', flags: new Set([attr, '\\HasChildren']) },
+    ]) };
+    await ImapManager.prototype.syncFolders.call({}, account, client);
+    const inserts = query.mock.calls.filter(([sql]) => sql.includes('INSERT INTO folders (account_id, path, name, delimiter, special_use, no_select)'));
+    expect(inserts.map(([, p]) => [p[1], p[5]])).toEqual([['INBOX', false], ['Parent', true]]);
   });
 
   it('never prunes on an empty LIST response', async () => {
@@ -5013,7 +5024,7 @@ describe('ingest paths pass isBulk to computeThreadId (#649)', () => {
       fetch: vi.fn(async function* () { yield { uid: 5 }; }),
     };
     query.mockImplementation(async (sql) => {
-      if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) return { rows: [{ uid_validity: 100, highest_modseq: '500' }] };
+      if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) return { rows: [{ uid_validity: 100, highest_modseq: '500' }] };
       if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return { rows: [{ n: 0 }] };
       if (sql.includes('COALESCE(MAX(uid), 0)')) return { rows: [{ max_uid: 0 }] };
       if (sql.includes('SELECT gtd_enabled, gtd_folders FROM email_accounts')) return { rows: [{ gtd_enabled: false, gtd_folders: {} }] };
@@ -7530,7 +7541,7 @@ describe('syncMessages — tells the client when a Drafts folder gained rows', (
     };
     query.mockReset();
     query.mockImplementation((sql) => {
-      if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
+      if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
       if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)') && !sql.includes('UPDATE folders')) return Promise.resolve({ rows: [{ n: 0 }] });
       if (sql.includes('COALESCE(MAX(uid), 0)')) return Promise.resolve({ rows: [{ max_uid: 0 }] });
       if (sql.includes('INSERT INTO messages')) return Promise.resolve({ rows: [{ id: 'draft-row', is_new: isNew }] });

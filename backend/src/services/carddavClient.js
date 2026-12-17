@@ -34,6 +34,17 @@ async function assertHostAllowed(url, allowPrivate) {
   if (err) throw new Error(err);
 }
 
+// Node's fetch reports every connection failure as a bare "fetch failed" and keeps the reason
+// (refused, DNS, TLS, or our own private-address guard) in err.cause. Surface that reason, so
+// a user can tell "Host resolves to a private or reserved IP address" from a dead server (#917).
+function fetchFailureReason(err) {
+  const cause = err?.cause;
+  const msg = typeof cause?.message === 'string' ? cause.message.trim() : '';
+  if (!msg) return err?.message || 'unknown error';
+  const code = typeof cause.code === 'string' ? cause.code : '';
+  return code && !msg.includes(code) ? `${msg} (${code})` : msg;
+}
+
 async function dav(method, url, { username, password, depth, body, allowPrivate = false } = {}) {
   // Re-validate on every request: hrefs returned by the server (principal, home
   // set, book URLs) are attacker-influenced and could point at internal hosts.
@@ -50,7 +61,7 @@ async function dav(method, url, { username, password, depth, body, allowPrivate 
     res = await safeFetch(url, { method, headers, body, redirect: 'follow', signal: AbortSignal.timeout(30000) }, { allowPrivate });
   } catch (err) {
     if (err.name === 'TimeoutError') throw new Error('CardDAV server did not respond (timed out)', { cause: err });
-    throw new Error(`Could not reach the CardDAV server: ${err.message}`, { cause: err });
+    throw new Error(`Could not reach the CardDAV server: ${fetchFailureReason(err)}`, { cause: err });
   }
   if (res.status === 401) throw new Error('Authentication failed — check the username and app password');
   if (!res.ok && res.status !== 207) {

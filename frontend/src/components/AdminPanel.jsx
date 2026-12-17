@@ -1544,17 +1544,21 @@ function AccountsTab() {
 // ─── Themes Tab ───────────────────────────────────────────────────────────────
 function ThemesTab() {
   const { t } = useTranslation();
-  const { theme, setTheme, darkEmailBodies, setDarkEmailBodies } = useStore();
+  const { theme, setTheme, darkEmailBodies, setDarkEmailBodies, user } = useStore();
+  // Custom CSS is instance-wide and saved through the admin settings route, so only an admin
+  // can read or change it. Everyone else gets the admin's CSS applied through their preferences.
+  const isAdmin = !!user?.isAdmin;
   const [customCss, setCustomCss] = useState('');
   const [cssSaving, setCssSaving] = useState(false);
   const [cssSaved, setCssSaved] = useState(false);
   const [cssError, setCssError] = useState('');
 
   useEffect(() => {
+    if (!isAdmin) return;
     api.admin.getSettings()
       .then(d => setCustomCss(d.settings.custom_css || ''))
       .catch(() => {});
-  }, []);
+  }, [isAdmin]);
 
   const handleSelect = (key) => {
     setTheme(key);
@@ -1647,7 +1651,7 @@ function ThemesTab() {
         ))}
       </div>
 
-      <div style={{ borderTop: '1px solid var(--border-subtle)', marginTop: 28, paddingTop: 28 }}>
+      {isAdmin && <div data-testid="custom-css-section" style={{ borderTop: '1px solid var(--border-subtle)', marginTop: 28, paddingTop: 28 }}>
         <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>
           {t('admin.appearance.customCss')}
         </div>
@@ -1686,7 +1690,7 @@ function ThemesTab() {
             <span style={{ fontSize: 12, color: 'var(--red)' }}>{cssError}</span>
           )}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

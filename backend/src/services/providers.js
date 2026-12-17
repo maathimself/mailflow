@@ -211,3 +211,11 @@ export function providerProfile(account) {
   if (/(^|\.)(zoho\.(com|eu|in|com\.au|jp|com\.cn|sa|uk)|zohocloud\.ca)$/.test(host)) return PROVIDERS.zoho;
   return PROVIDERS.generic;
 }
+
+// Tencent's mail servers (QQ Mail, Tencent Exmail, Foxmail) advertise UIDPLUS, but their UID
+// EXPUNGE has removed a message outside the UID set it was given and left most of the set in place
+// (#911). expungeUids checks every delete on these hosts instead of trusting the command.
+export function untrustedUidExpunge(account) {
+  const host = (account?.imap_host || '').toLowerCase().replace(/\.$/, '');
+  return /(^|\.)(qq\.com|foxmail\.com)$/.test(host);
+}

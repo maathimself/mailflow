@@ -1595,7 +1595,7 @@
       "mfaEnforcementOff": "Optional",
       "mfaEnforcementRequired": "Required",
       "mfaDeviceTrustTitle": "Device trust duration",
-      "mfaDeviceTrustDesc": "How long a verified device is trusted before requiring 2FA again. Only applies when MFA is required.",
+      "mfaDeviceTrustDesc": "How long a verified device is trusted before requiring 2FA again. Applies to every 2FA sign-in, whether or not 2FA is required.",
       "mfaDeviceTrustNever": "Never",
       "mfaDeviceTrust7d": "7 days",
       "mfaDeviceTrust30d": "30 days",
