@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { buildSnippetFromHtml, parseMessage, snippetFromBody } from './messageParser.js';
 
 describe('buildSnippetFromHtml', () => {
@@ -203,5 +204,163 @@ describe('parseMessage', () => {
     expect(parsed.snippet).toContain('Relink to Examplebank (Canada)');
     expect(parsed.snippet).not.toContain('</b>');
     expect(parsed.snippet).not.toContain('<!--');
+  });
+});
+
+describe('hidden elements in a snippet', () => {
+  it.each([
+    ['display:none', 'display:none'],
+    ['display: none !important', 'display: none !important'],
+    ['visibility:hidden', 'margin:0;visibility:hidden'],
+    ['max-height:0','display:block;max-height:0;overflow:hidden'],
+    ['max-height:0px', 'max-height:0px'],
+    ['opacity:0', 'opacity:0'],
+    ['uppercase property', 'DISPLAY:NONE'],
+  ])('skips an element styled %s', (_name, style) => {
+    const html = `<div style="${style}">Preview words</div><p>Real body</p>`;
+    expect(buildSnippetFromHtml(html)).toBe('Real body');
+  });
+
+  it('skips an element with the hidden attribute', () => {
+    expect(buildSnippetFromHtml('<span hidden>Preview words</span><p>Real body</p>')).toBe('Real body');
+  });
+
+  it.each([
+    'max-height:none',
+    'max-height:100px',
+    'opacity:0.5',
+    'opacity:1',
+    'display:block',
+    'visibility:visible',
+    'mso-hide:none',
+    'mso-hide:all',
+  ])('keeps an element styled %s', (style) => {
+    expect(buildSnippetFromHtml(`<div style="${style}">Shown words</div><p>Real body</p>`)).toBe('Shown words Real body');
+  });
+
+  it('skips the whole hidden subtree, however deeply nested', () => {
+    const html = '<div style="display:none"><div><table><tr><td><span>Deep preview</span></td></tr></table></div></div><p>Real body</p>';
+    expect(buildSnippetFromHtml(html)).toBe('Real body');
+  });
+
+  it('resumes after the hidden element when it holds void elements and nested divs', () => {
+    const html = '<div style="display:none">One<br><img src="x.gif"><div>Two<hr></div>Three</div><p>Real body</p>';
+    expect(buildSnippetFromHtml(html)).toBe('Real body');
+  });
+
+  it('resumes after an unclosed hidden paragraph is closed by its parent', () => {
+    const html = '<div><p style="display:none">Preview words</div><p>Real body</p>';
+    expect(buildSnippetFromHtml(html)).toBe('Real body');
+  });
+
+  it('does not treat a hidden void element as a hidden region', () => {
+    expect(buildSnippetFromHtml('<img style="display:none" src="p.gif"><p>Real body</p>')).toBe('Real body');
+    expect(buildSnippetFromHtml('<br hidden><p>Real body</p>')).toBe('Real body');
+  });
+
+  it('skips a hidden element inside an element that is shown', () => {
+    expect(buildSnippetFromHtml('<p>Before <span style="display:none">secret</span>after</p>')).toBe('Before after');
+  });
+
+  it('keeps content wrapped in mso-hide:all, which only Outlook desktop hides', () => {
+    const html = '<div style="mso-hide:all"><table><tr><td>Your invoice for March is ready to view</td></tr></table></div>';
+    expect(buildSnippetFromHtml(html)).toBe('Your invoice for March is ready to view');
+  });
+
+  it('falls back to the hidden text when the body has no visible text', () => {
+    expect(buildSnippetFromHtml('<div style="display:none">Only preview</div>')).toBe('Only preview');
+  });
+
+  it('is not run out of fallback room by filler inside an unclosed hidden element', () => {
+    const html = `<div style="display:none">${'&nbsp;'.repeat(700)}<p>Your order has shipped</p>`;
+    expect(buildSnippetFromHtml(html)).toBe('Your order has shipped');
+  });
+
+  it('falls back to the hidden text when the visible text is only a divider', () => {
+    expect(buildSnippetFromHtml('<div hidden>Invoice 42</div><p>----</p>')).toBe('Invoice 42');
+    expect(buildSnippetFromHtml('<p>----</p><div hidden>Invoice 42</div>')).toBe('Invoice 42');
+  });
+
+  it('falls back to the hidden text when an unclosed hidden element swallows the body', () => {
+    const html = '<div style="display:none">Preview line here</div><div style="max-height:0">Main body text of the message';
+    expect(buildSnippetFromHtml(html)).toBe('Preview line here Main body text of the message');
+  });
+});
+
+describe('snippetFromBody falls back to hidden text last', () => {
+  it('prefers the HTML sibling body when the plain part is hidden-only HTML', () => {
+    expect(snippetFromBody('<div style="display:none">Preview only</div>', '<p>Your order has shipped</p>'))
+      .toBe('Your order has shipped');
+  });
+
+  it('prefers a degenerate plain part over an HTML sibling that is only hidden', () => {
+    expect(snippetFromBody('<!-- header -->Your order has shipped', '<div style="display:none">Preview only</div>'))
+      .toBe('Your order has shipped');
+  });
+
+  it('uses the hidden text of a hidden-only HTML plain part when nothing else is left', () => {
+    expect(snippetFromBody('<div style="display:none">Preview only</div>', '')).toBe('Preview only');
+  });
+});
+
+describe('snippetFromBody with a hidden preheader', () => {
+  const html = '<div style="display:none;max-height:0;overflow:hidden">Quarterly report is ready, open it now</div><h1>Report</h1><p>Quarterly report is ready, open it now and read the summary.</p>';
+
+  it('drops the preheader a text/plain part opens with when the body repeats it', () => {
+    const text = 'Quarterly report is ready, open it now\nhttps://example.test\n\nREPORT\n\nQuarterly report is ready, open it now and read the summary.';
+    expect(snippetFromBody(text, html)).toBe('REPORT Quarterly report is ready, open it now and read the summary.');
+  });
+
+  it('matches across line breaks and invisible filler in the plain part', () => {
+    const text = 'Quarterly report\n is​ ready, open it‌ now\n\nREPORT\n\nQuarterly report is ready, open it now and read the summary.';
+    expect(snippetFromBody(text, html)).toBe('REPORT Quarterly report is ready, open it now and read the summary.');
+  });
+
+  it('matches when the body prints a link as "label URL"', () => {
+    const text = 'Quarterly report is ready, open it now\n\nQuarterly https://example.test/a?x=1\nreport is ready, open it now and read the summary.';
+    expect(snippetFromBody(text, html)).toBe('Quarterly report is ready, open it now and read the summary.');
+  });
+
+  it('keeps an opening line that merely equals the preheader but is never repeated', () => {
+    const text = 'Quarterly report is ready, open it now\n\nThe totals follow below.';
+    expect(snippetFromBody(text, html)).toBe('Quarterly report is ready, open it now The totals follow below.');
+  });
+
+  it('keeps a text/plain part that does not open with the preheader', () => {
+    const text = 'Hello there\n\nQuarterly report is ready, open it now and read the summary.';
+    expect(snippetFromBody(text, html)).toBe('Hello there Quarterly report is ready, open it now and read the summary.');
+  });
+
+  it('leaves the text alone when the HTML has no hidden preheader', () => {
+    const text = 'Report\n\nQuarterly report is ready.';
+    expect(snippetFromBody(text, '<h1>Report</h1><p>Quarterly report is ready.</p>')).toBe('Report Quarterly report is ready.');
+  });
+
+  it('keeps one copy when the plain part is nothing but the preheader twice', () => {
+    const text = 'Quarterly report is ready, open it now Quarterly report is ready, open it now';
+    expect(snippetFromBody(text, html)).toBe('Quarterly report is ready, open it now');
+  });
+});
+
+describe('a newsletter whose hidden preheader glues its opening paragraphs together', () => {
+  // Shaped like real mail: the hidden preview line is the start of the body with the
+  // paragraphs run together and cut at 120 characters, and the text/plain part was
+  // converted from that HTML, so it opens with the same line.
+  const fixture = (name) => readFileSync(new URL(`./__fixtures__/snippet-preheader/${name}`, import.meta.url), 'utf8');
+  const cases = [
+    ['frost', 'bring the seedlings indoors'],
+    ['swap', 'Seed swap moved to Saturday'],
+  ];
+
+  it.each(cases)('%s: the HTML snippet shows the update once', (name, sentence) => {
+    const snippet = buildSnippetFromHtml(fixture(`newsletter-${name}.html`));
+    expect(snippet.split(sentence)).toHaveLength(2);
+    expect(snippet).toMatch(/^🌱Garden Club Update #[A-Z]+ #[A-Z]+ /);
+  });
+
+  it.each(cases)('%s: the snippet from the text/plain part shows the update once', (name, sentence) => {
+    const snippet = snippetFromBody(fixture(`newsletter-${name}.plain`), fixture(`newsletter-${name}.html`));
+    expect(snippet.split(sentence)).toHaveLength(2);
+    expect(snippet).toMatch(/^🌱GARDEN CLUB UPDATE #[A-Z]+ #[A-Z]+ /);
   });
 });
