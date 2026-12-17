@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  DEFAULT_LIST_ORDER, applyListOrder, compareListOrder, isSortableList, listOrderFor, listSortKey, pickListSort,
-} from './listSort.js';
+import { DEFAULT_LIST_ORDER, applyListOrder, compareListOrder, isSortableList, isStarredRow, listOrderFor, listSortKey, pickListSort } from './listSort.js';
 
 // #528 list orders, #196 starred on top.
 test('a folder\'s key names its account, or all for All Inboxes', () => {
@@ -73,4 +71,12 @@ test('equal keys fall back to newest first, and an empty key goes last', () => {
   ];
   assert.deepEqual([...same].sort(compareListOrder({ sort: 'from', dir: 'asc' })).map(r => r.id), ['new', 'old', 'none']);
   assert.deepEqual([...same].sort(compareListOrder({ sort: 'from', dir: 'desc' })).map(r => r.id), ['new', 'old', 'none']);
+});
+
+test('a row counts as starred when its own message or another of its conversation is (#903)', () => {
+  assert.equal(isStarredRow({ is_starred: true }), true);
+  assert.equal(isStarredRow({ is_starred: false, others_starred: true }), true);
+  assert.equal(isStarredRow({ is_starred: false, others_starred: false }), false);
+  assert.equal(isStarredRow({ is_starred: false }), false, 'a single message has no others_starred');
+  assert.equal(isStarredRow(null), false);
 });

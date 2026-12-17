@@ -18,12 +18,24 @@ vi.mock('../services/imageCache.js', async (importOriginal) => {
   return { ...real, imageCache: real.createImageCache({ dir: mkdtempSync(join(tmpdir(), 'mf-img-test-')) }) };
 });
 
+// The image proxy as it is, with its time limits cut to fractions of a second so a slow sender can
+// be played here: the quick fetch gives up at 300 ms, the background one at 1.5 s.
+vi.mock('../services/imageProxy.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return {
+    ...real,
+    IMAGE_PROXY_SLOW_HEADERS_TIMEOUT_MS: 1500,
+    IMAGE_PROXY_SLOW_TIMEOUT_MS: 1500,
+    fetchProxiedImage: (url, options = {}) => real.fetchProxiedImage(url, { headersTimeoutMs: 300, timeoutMs: 300, ...options }),
+  };
+});
+
 import express from 'express';
 import mailRoutes from './mail.js';
 import { query } from '../services/db.js';
 import { imapManager } from '../index.js';
 import { safeFetch } from '../services/safeFetch.js';
-import { imageCache } from '../services/imageCache.js';
+import { imageCache, imageCacheKey } from '../services/imageCache.js';
 
 const MSG_ID = '4d479e4f-9b21-4013-9c07-3fbc35f275b1';
 const PIXEL = '<p>Hi</p><img src="//tracker.example/p.gif" width="1" height="1">';
@@ -243,6 +255,60 @@ describe('GET /messages/:id/image, the image proxy', () => {
     expect(again.status).toBe(404);
     expect(again.headers.get('cache-control')).toBe('private, max-age=600');
     expect(safeFetch).toHaveBeenCalledTimes(1);
+  });
+
+  // A sender's server too slow for the email view: nothing until the fetch is aborted.
+  const neverAnswers = (_url, { signal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+  const answersAfter = (ms, body) => () => new Promise((resolve) => setTimeout(() => resolve(upstream(body)), ms));
+
+  it('answers a slow sender with a 504 nobody keeps, and has the image ready for the next open', async () => {
+    query.mockResolvedValue({ rows: [{ body_html: BODY }] });
+    safeFetch.mockImplementationOnce(neverAnswers).mockImplementationOnce(answersAfter(500, PNG));
+    const first = await image('//img.example/b.gif');
+    expect(first.status).toBe(504);
+    expect(first.headers.get('cache-control')).toBe('no-store');
+    // The background fetch, with its longer limits, lands in the cache.
+    await vi.waitFor(() => expect(imageCache.stats().entries).toBe(1), { timeout: 5000, interval: 20 });
+    const again = await image('//img.example/b.gif');
+    expect(again.status).toBe(200);
+    expect(Buffer.compare(Buffer.from(await again.arrayBuffer()), PNG)).toBe(0);
+    expect(safeFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('an open while the background fetch runs waits for it instead of asking again', async () => {
+    query.mockResolvedValue({ rows: [{ body_html: BODY }] });
+    safeFetch.mockImplementationOnce(neverAnswers).mockImplementationOnce(answersAfter(700, PNG));
+    expect((await image('//img.example/b.gif')).status).toBe(504);
+    const again = await image('//img.example/b.gif');
+    expect(again.status).toBe(200);
+    expect(Buffer.compare(Buffer.from(await again.arrayBuffer()), PNG)).toBe(0);
+    expect(safeFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('remembers a sender too slow even for the background fetch, and stops asking', async () => {
+    query.mockResolvedValue({ rows: [{ body_html: BODY }] });
+    safeFetch.mockImplementation(neverAnswers);
+    expect((await image('//img.example/b.gif')).status).toBe(504);
+    // This open joins the background fetch, which times out too: final, and remembered.
+    const joined = await image('//img.example/b.gif');
+    expect(joined.status).toBe(504);
+    expect(joined.headers.get('cache-control')).toBe('private, max-age=600');
+    const later = await image('//img.example/b.gif');
+    expect(later.status).toBe(504);
+    expect(later.headers.get('cache-control')).toBe('private, max-age=600');
+    expect(safeFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('a background fetch that fails is remembered like any other failure', async () => {
+    query.mockResolvedValue({ rows: [{ body_html: BODY }] });
+    safeFetch.mockImplementationOnce(neverAnswers).mockResolvedValueOnce(upstream('gone', 'text/html', 404));
+    expect((await image('//img.example/b.gif')).status).toBe(504);
+    await vi.waitFor(() => expect(imageCache.failure(imageCacheKey('user-1', 'https://img.example/b.gif', null))).toBe(404), { timeout: 5000, interval: 20 });
+    const again = await image('//img.example/b.gif');
+    expect(again.status).toBe(404);
+    expect(safeFetch).toHaveBeenCalledTimes(2);
   });
 
   it('fits an image to the width the email shows it at', async () => {

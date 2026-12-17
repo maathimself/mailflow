@@ -1,6 +1,6 @@
 // The image proxy: its URLs, what it accepts as an image, and how it fetches.
 import { describe, it, expect } from 'vitest';
-import { imageProxyPath, sniffImageType, fetchProxiedImage, createUserLimiter } from './imageProxy.js';
+import { imageProxyPath, sniffImageType, fetchProxiedImage, createUserLimiter, createBackgroundLimiter } from './imageProxy.js';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const response = (body, { status = 200, type = 'image/png', length } = {}) => ({
@@ -73,6 +73,41 @@ describe('fetchProxiedImage', () => {
     await failsWith(415, response('<svg xmlns="http://www.w3.org/2000/svg"/>', { type: 'image/svg+xml' }));
     await failsWith(415, response('<html>not an image</html>', { type: 'image/png' }));
   });
+  // A server that never answers, as the fetch sees it: nothing until the request is aborted.
+  const neverAnswers = async (_url, { signal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+  it('answers 504 when the server has not started answering in time', async () => {
+    const started = Date.now();
+    await expect(fetchProxiedImage('https://img.example/x', { fetchImpl: neverAnswers, headersTimeoutMs: 30, timeoutMs: 5000 }))
+      .rejects.toMatchObject({ status: 504, reason: 'timed out' });
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+  it('answers 504 when the image does not all arrive in time', async () => {
+    // Headers at once, then one chunk and nothing more: the body is cut off by the overall limit.
+    const trickle = async (_url, { signal }) => ({
+      status: 200,
+      headers: new Headers({ 'content-type': 'image/png' }),
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(PNG.subarray(0, 8));
+          signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+        },
+      }),
+    });
+    await expect(fetchProxiedImage('https://img.example/x', { fetchImpl: trickle, headersTimeoutMs: 5000, timeoutMs: 50 }))
+      .rejects.toMatchObject({ status: 504, reason: 'timed out' });
+  });
+  it('still answers 502, not 504, for a fetch that fails quickly', async () => {
+    await expect(fetchProxiedImage('https://img.example/x', { fetchImpl: async () => { throw new TypeError('fetch failed'); }, headersTimeoutMs: 30 }))
+      .rejects.toMatchObject({ status: 502 });
+    const broken = async () => ({
+      status: 200,
+      headers: new Headers({ 'content-type': 'image/png' }),
+      body: new ReadableStream({ start(controller) { controller.error(new Error('reset')); } }),
+    });
+    await expect(fetchProxiedImage('https://img.example/x', { fetchImpl: broken })).rejects.toMatchObject({ status: 502 });
+  });
   it('refuses images over the size limit, declared or not', async () => {
     await expect(fetchProxiedImage('https://img.example/x', { maxBytes: 10, fetchImpl: async () => response(PNG, { length: 1000 }) }))
       .rejects.toMatchObject({ status: 413 });
@@ -106,5 +141,28 @@ describe('createUserLimiter', () => {
     const run = createUserLimiter(1);
     await expect(run('a', async () => { throw new Error('boom'); })).rejects.toThrow('boom');
     await expect(run('a', async () => 'ok')).resolves.toBe('ok');
+  });
+});
+
+describe('createBackgroundLimiter', () => {
+  it('starts at most `limit` tasks per user, refuses the rest, and frees a slot when one ends', async () => {
+    const start = createBackgroundLimiter(2);
+    const finish = [];
+    const task = () => new Promise((resolve, reject) => finish.push({ resolve, reject }));
+    const first = start('a', task);
+    const second = start('a', task);
+    expect(start('a', task)).toBeNull();
+    const other = start('b', task);
+    expect(other).not.toBeNull();
+    await new Promise(r => setTimeout(r, 0));
+    expect(finish).toHaveLength(3);
+    finish[0].resolve('done');
+    await expect(first).resolves.toBe('done');
+    finish[1].reject(new Error('boom'));
+    await expect(second).rejects.toThrow('boom');
+    const again = start('a', async () => 'ok');
+    await expect(again).resolves.toBe('ok');
+    finish[2].resolve();
+    await other;
   });
 });

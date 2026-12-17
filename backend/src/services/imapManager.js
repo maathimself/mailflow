@@ -1773,7 +1773,7 @@ export function shouldPrewarmPool(profile) {
 export function hasIdlePooledClient(pools, accountId) {
   const pool = pools.get(accountId);
   if (!pool) return false;
-  return pool.clients.some(c => c && c.usable !== false && !pool.inUse.has(c));
+  return pool.clients.some(c => c && c.usable !== false && !pooledClientTokenExpired(c) && !pool.inUse.has(c));
 }
 
 // Per-account connection pool for body fetches — avoids TLS handshake on every click
@@ -2201,9 +2201,36 @@ export function isPooledClientDead(client) {
   return client.socket?.destroyed === true;
 }
 
+// Exchange Online ends an IMAP session when the OAuth token it logged in with expires: the next
+// command fails with "Connection not available" (BYE, a few minutes after expiry). A pooled
+// session outlived it, so once an hour, 8 minutes after the token refresh, the folder-status pass
+// on a Microsoft account failed and its counts waited out a backoff (#875 put that pass on the
+// pool). A session logged in with such a token is therefore retired a minute before the token
+// expires, by acquirePooledClient, which logs in again with the refreshed one at once. Only there:
+// a session handed back to a queue (drainWaiters) is not retired, since nothing would replace it
+// and the queued request would wait out ACQUIRE_TIMEOUT_MS; it prefers a session with time left
+// and otherwise takes it as before. Nor is it "dead" (isPooledClientDead): it still works, and
+// reconcile must not give up its folders over it. Gmail keeps an XOAUTH2 session past its token's
+// expiry, so only Microsoft logins are stamped (loginTokenExpiry).
+export const POOL_TOKEN_MARGIN_MS = 60_000;
+export function pooledClientTokenExpired(client, now = Date.now()) {
+  const expiry = client?.mfLoginTokenExpiry;
+  return typeof expiry === 'number' && now >= expiry - POOL_TOKEN_MARGIN_MS;
+}
+// When a session logged in with `account`'s token must be retired, or null when it need not be.
+// A token already inside the margin (its refresh failed, and it still logged in) is not stamped:
+// stamped, the session would be retired on the next acquisition and every request would log in
+// again until the token stopped working. Such a session lives until the server ends it, as before.
+export function loginTokenExpiry(account, now = Date.now()) {
+  if (account?.oauth_provider !== 'microsoft' || !account.oauth_token_expiry) return null;
+  const at = new Date(account.oauth_token_expiry).getTime();
+  return Number.isFinite(at) && at - POOL_TOKEN_MARGIN_MS > now ? at : null;
+}
+
 // Takes dead sessions out of the pool and closes them, so they stop counting toward its cap.
-function pruneDeadPooledClients(pool) {
-  const dead = pool.clients.filter(c => !pool.inUse.has(c) && isPooledClientDead(c));
+function pruneDeadPooledClients(pool, { retireExpired = false } = {}) {
+  const dead = pool.clients.filter(c => !pool.inUse.has(c)
+    && (isPooledClientDead(c) || (retireExpired && pooledClientTokenExpired(c))));
   if (!dead.length) return;
   pool.clients = pool.clients.filter(c => !dead.includes(c));
   for (const c of dead) { try { c.close(); } catch { /* already closed */ } }
@@ -2212,7 +2239,8 @@ function pruneDeadPooledClients(pool) {
 function drainWaiters(pool) {
   pruneDeadPooledClients(pool);
   while (pool.waiters.length > 0) {
-    const free = pool.clients.find(c => !pool.inUse.has(c));
+    const idle = pool.clients.filter(c => !pool.inUse.has(c));
+    const free = idle.find(c => !pooledClientTokenExpired(c)) || idle[0];
     if (!free) break;
     const entry = pool.waiters.shift();
     clearTimeout(entry.timer);
@@ -2254,8 +2282,11 @@ export async function acquirePooledClient(account, { background = false } = {}) 
   const pool = connectionPools.get(id);
   const poolCap = Math.min(POOL_SIZE, providerProfile(account).poolSize ?? POOL_SIZE);
 
-  // Find an idle client, never a dead one (#832)
-  pruneDeadPooledClients(pool);
+  // Find an idle client, never a dead one (#832), nor one whose login token is about to end the
+  // session, as long as this acquisition can grow a replacement below. While the provider is
+  // refusing logins the session is kept: it still works for a few minutes, and nothing could
+  // replace it.
+  pruneDeadPooledClients(pool, { retireExpired: !poolSecondaryGate.isBlocked(id) });
   const idleClients = pool.clients.filter(c => !pool.inUse.has(c));
   const leaveForUser = background && idleClients.length === 1
     && pool.clients.length + pool.pending < poolCap && !poolSecondaryGate.isBlocked(id);
@@ -2295,6 +2326,9 @@ export async function acquirePooledClient(account, { background = false } = {}) 
       // Connect with the shared IPv4-fallback helper (#382); it attaches the #360 handshake-error
       // listener and recovers from a stalled IPv6 handshake by retrying IPv4-only.
       const client = await connectImapClient(freshAccount, resolved, { policy }, 30000, 'IMAP pool connect');
+      // The token this session logged in with, for pooledClientTokenExpired.
+      const tokenExpiry = loginTokenExpiry(freshAccount);
+      if (tokenExpiry != null) client.mfLoginTokenExpiry = tokenExpiry;
       // Remove from pool immediately when the server closes the socket, then
       // wake any waiters so they can claim another idle connection if one exists.
       client.on('close', () => {

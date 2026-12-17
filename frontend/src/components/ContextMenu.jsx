@@ -4,6 +4,7 @@ import { copyToClipboard } from '../utils/clipboard.js';
 import { useStore } from '../store/index.js';
 import { useAccountFolders } from '../hooks/useAccountFolders.js';
 import { api } from '../utils/api.js';
+import { isStarredRow } from '../utils/listSort.js';
 import { getContextMenuPolicy, resolveContextMenuMessage } from '../utils/contextMenuPolicy.js';
 import { downloadEml } from '../utils/downloadEml.js';
 import { isSnoozed } from '../utils/snoozeActions.js';
@@ -223,10 +224,10 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
           action: () => onAction(hasUnread ? 'markRead' : 'markUnread'),
         },
         {
-          label: message.is_starred ? t('contextMenu.unstar') : t('contextMenu.star'),
+          label: isStarredRow(message) ? t('contextMenu.unstar') : t('contextMenu.star'),
           icon: <svg width="14" height="14" viewBox="0 0 24 24"
-            fill={message.is_starred ? 'var(--amber)' : 'none'}
-            stroke={message.is_starred ? 'var(--amber)' : 'currentColor'} strokeWidth="1.75">
+            fill={isStarredRow(message) ? 'var(--amber)' : 'none'}
+            stroke={isStarredRow(message) ? 'var(--amber)' : 'currentColor'} strokeWidth="1.75">
             <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
           </svg>,
           action: () => onAction('toggleStar'),

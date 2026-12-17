@@ -63,8 +63,11 @@ const senderKey = m => String(m.from_name || m.from_email || '').toLowerCase();
 const time = m => new Date(m.date || 0).getTime();
 
 // A conversation row counts as starred when any of its messages is: its own, or another one
-// (others_starred, from the server), as listOrderSql orders threads.
-const starredOf = m => Boolean(m.is_starred || m.others_starred);
+// (others_starred, from the server), as listOrderSql orders threads. The row shows its star, and
+// toggling it unstars the conversation, by the same rule (#903). A single message has no
+// others_starred, so this is its own flag.
+export const isStarredRow = m => Boolean(m?.is_starred || m?.others_starred);
+const starredOf = isStarredRow;
 
 // A comparator for rows in the given order, as listOrderSql in messageService.js sorts them.
 // Rows with nothing to sort on go last; ties fall back to newest first.

@@ -8,6 +8,12 @@
 // fetch goes through safeFetch, which refuses private and reserved addresses on every redirect
 // hop, whatever the admin's private-hosts setting, and plaintext HTTP.
 //
+// A server too slow for the email view (IMAGE_PROXY_HEADERS_TIMEOUT_MS to start answering,
+// IMAGE_PROXY_TIMEOUT_MS to finish) gets a 504, and the route then fetches the image again in the
+// background with the longer IMAGE_PROXY_SLOW_* limits, into the image cache: the next open shows
+// it. A sender's image server can be slow for a day (heartlight.org, Dec 2026: 10 to 15 seconds
+// before the first byte of a 4 KB logo), and then every image of its emails timed out each time.
+//
 // What comes back is served only if its bytes are a raster image of a known type, under a size
 // limit; never SVG, which opened in a tab would be a document running on MailFlow's own origin. It
 // is served under that detected type, with nosniff and a sandbox CSP, and cached privately by the
@@ -20,6 +26,11 @@ export const IMAGE_PROXY_TIMEOUT_MS = 15_000;
 // A server that has not started answering by then is not going to: give the slot to the next image.
 export const IMAGE_PROXY_HEADERS_TIMEOUT_MS = 8_000;
 export const IMAGE_PROXY_PER_USER = 6;
+// The background fetch after a timeout: longer limits, and at most this many per user at once,
+// outside the IMAGE_PROXY_PER_USER slots, so a slow sender does not hold up the rest of an email.
+export const IMAGE_PROXY_SLOW_HEADERS_TIMEOUT_MS = 45_000;
+export const IMAGE_PROXY_SLOW_TIMEOUT_MS = 60_000;
+export const IMAGE_PROXY_SLOW_PER_USER = 6;
 
 // The proxy URL for a reference as written in a message's HTML. Percent-encoded beyond
 // encodeURIComponent (which leaves ! ' ( ) * alone), so it is safe in any attribute, inline style
@@ -59,7 +70,8 @@ async function cancelBody(body) {
 }
 
 // Fetches one remote image. Returns { bytes, type }; throws an error carrying the HTTP status to
-// answer with (404 nothing there, 413 too large, 415 not an image we serve, 502 upstream failed).
+// answer with (404 nothing there, 413 too large, 415 not an image we serve, 502 upstream failed,
+// 504 too slow: no answer within headersTimeoutMs, or not all of it within timeoutMs).
 export async function fetchProxiedImage(url, {
   fetchImpl = safeFetch, timeoutMs = IMAGE_PROXY_TIMEOUT_MS, headersTimeoutMs = IMAGE_PROXY_HEADERS_TIMEOUT_MS,
   maxBytes = IMAGE_PROXY_MAX_BYTES,
@@ -68,10 +80,12 @@ export async function fetchProxiedImage(url, {
   // Two limits: the answer must start within headersTimeoutMs, and be complete within timeoutMs.
   const headers = new AbortController();
   const headersTimer = setTimeout(() => headers.abort(), headersTimeoutMs);
+  const deadline = AbortSignal.any([headers.signal, AbortSignal.timeout(timeoutMs)]);
+  const timedOut = () => failure(504, 'timed out');
   try {
     upstream = await fetchImpl(url, {
       redirect: 'follow',
-      signal: AbortSignal.any([headers.signal, AbortSignal.timeout(timeoutMs)]),
+      signal: deadline,
       // No cookies, no referrer: a fresh request that says only what it is.
       headers: {
         Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8',
@@ -79,7 +93,7 @@ export async function fetchProxiedImage(url, {
       },
     });
   } catch {
-    throw failure(502, 'fetch failed');
+    throw deadline.aborted ? timedOut() : failure(502, 'fetch failed');
   } finally {
     clearTimeout(headersTimer);
   }
@@ -95,7 +109,8 @@ export async function fetchProxiedImage(url, {
   try {
     bytes = await readBodyLimited(upstream.body, maxBytes);
   } catch (error) {
-    throw failure(error?.code === 'ERR_BODY_TOO_LARGE' ? 413 : 502, 'body failed');
+    if (error?.code === 'ERR_BODY_TOO_LARGE') throw failure(413, 'too large');
+    throw deadline.aborted ? timedOut() : failure(502, 'body failed');
   }
   const type = sniffImageType(bytes);
   if (!type) throw failure(415, 'not a raster image');
@@ -121,5 +136,21 @@ export function createUserLimiter(limit = IMAGE_PROXY_PER_USER) {
         if (entry.active === 0) users.delete(userId);
       }
     }
+  };
+}
+
+// Starts a background task for a user unless IMAGE_PROXY_SLOW_PER_USER of theirs are already
+// running. Returns the task's promise, or null when it was not started.
+export function createBackgroundLimiter(limit = IMAGE_PROXY_SLOW_PER_USER) {
+  const active = new Map();
+  return function start(userId, task) {
+    const running = active.get(userId) || 0;
+    if (running >= limit) return null;
+    active.set(userId, running + 1);
+    return Promise.resolve().then(task).finally(() => {
+      const left = active.get(userId) - 1;
+      if (left > 0) active.set(userId, left);
+      else active.delete(userId);
+    });
   };
 }
