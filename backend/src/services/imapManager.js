@@ -32,8 +32,8 @@ import { mimeToExtension, standardImageType, rasterImageTypeOfName, sniffImageTy
 import { truncateFilename } from '../utils/contentDisposition.js';
 import { BLOCK, WARN } from './attachmentExtensions.js';
 import { randomBytes, randomUUID } from 'crypto';
-import { PROVIDERS, providerProfile } from './providers.js';
-export { PROVIDERS, providerProfile };
+import { PROVIDERS, providerProfile, untrustedUidExpunge } from './providers.js';
+export { PROVIDERS, providerProfile, untrustedUidExpunge };
 
 
 // Shorthand for log lines — keeps domain visible while masking the local part.
@@ -119,6 +119,7 @@ async function connectImapClient(account, resolved, cfgOpts, timeoutMs, label) {
   let sawRefusal = false; // a provider refusal ('Connection not available' etc.) fired mid-attempt
   const attempt = async (res, tag) => {
     const client = new ImapFlow(makeClientCfg(account, res, cfgOpts));
+    if (untrustedUidExpunge(account)) client.mfUntrustedUidExpunge = true;
     // Set immediately before we deliberately tear this client down, so the 'error' the
     // close itself emits is not reported as a failure. Abandoning a stalled attempt is the
     // recovery path (#382), not a fault: logging it as `IMAP error … Connection not
@@ -2853,6 +2854,23 @@ async function moveOneUid(client, uid, fromFolder, toFolder) {
   }
 }
 
+// The UIDs a UID set such as "4,7:9" names, or null for one this cannot list exactly (a `*`, a
+// malformed part, or a range too wide to be a set MailFlow built).
+export function uidSetMembers(set) {
+  const out = [];
+  for (const part of String(set).split(',')) {
+    const m = /^(\d+)(?::(\d+))?$/.exec(part.trim());
+    if (!m) return null;
+    const a = Number(m[1]);
+    const b = m[2] === undefined ? a : Number(m[2]);
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    if (hi - lo > 10_000 || out.length > 10_000) return null;
+    for (let uid = lo; uid <= hi; uid++) out.push(uid);
+  }
+  return out;
+}
+
 // client.messageMove without its data loss. On a server without MOVE (RFC 6851) imapflow
 // emulates it as COPY, then \Deleted + EXPUNGE, and expunges even when the COPY failed: its
 // COPY resolves false on a NO rather than throwing, so a full quota or a missing destination
@@ -2868,16 +2886,32 @@ async function moveOneUid(client, uid, fromFolder, toFolder) {
 // other flagged messages are unflagged for the duration and reflagged afterwards, and nothing is
 // expunged if they cannot be unflagged. A refused \Deleted STORE on our own UIDs stops here too,
 // instead of being reported as a delete that did not happen.
+//
+// A server whose UID EXPUNGE cannot be trusted (client.mfUntrustedUidExpunge, see
+// untrustedUidExpunge) gets the same protection as one without UIDPLUS, and two more checks. QQ
+// Mail answered `UID EXPUNGE 8362:8367` by removing 8362 and UID 2, an old message outside the
+// set, and left 8363-8367 behind still flagged (#911): as if it ran a plain EXPUNGE over a view
+// of the mailbox that did not yet hold mail delivered in the last minute or so. So every UID must
+// be visible to a UID SEARCH before anything is flagged, and the delete only counts as done when a
+// SEARCH afterwards no longer finds any of them.
 export async function expungeUids(client, range) {
   const set = [].concat(range).join(',');
+  const untrusted = client.mfUntrustedUidExpunge === true;
   let others = [];
-  if (!client.capabilities?.has('UIDPLUS')) {
+  if (untrusted || !client.capabilities?.has('UIDPLUS')) {
     const ours = await client.search({ uid: set }, { uid: true });
     const flagged = await client.search({ deleted: true }, { uid: true });
     // A non-array result means the SEARCH failed; carrying on would read as "nothing else is
     // flagged" and the EXPUNGE would destroy them.
     if (!Array.isArray(ours) || !Array.isArray(flagged)) return false;
     const mine = new Set(ours.map(Number));
+    if (untrusted) {
+      const wanted = uidSetMembers(set);
+      if (!wanted || wanted.some(uid => !mine.has(uid))) {
+        console.warn(`Not expunging UID(s) ${set} in ${client.mailbox?.path}: the server does not list all of them yet`);
+        return false;
+      }
+    }
     others = flagged.filter(uid => !mine.has(Number(uid)));
     if (others.length && (await client.messageFlagsRemove(others.join(','), ['\\Deleted'], { uid: true })) === false) {
       return false;
@@ -2885,7 +2919,24 @@ export async function expungeUids(client, range) {
   }
   try {
     if ((await client.messageFlagsAdd(set, ['\\Deleted'], { uid: true })) === false) return false;
-    return (await client.messageDelete(set, { uid: true })) !== false;
+    const existsBefore = client.mailbox?.exists;
+    if ((await client.messageDelete(set, { uid: true })) === false) return false;
+    if (!untrusted) return true;
+    // Nothing can bring back a message the server removed outside the set, but it must not go
+    // unnoticed: imapflow lowers `exists` for every EXPUNGE response.
+    const removed = typeof existsBefore === 'number' && typeof client.mailbox?.exists === 'number'
+      ? existsBefore - client.mailbox.exists : null;
+    const asked = uidSetMembers(set)?.length;
+    if (removed != null && asked != null && removed > asked) {
+      console.error(`Expunge of UID(s) ${set} in ${client.mailbox?.path} removed ${removed} message(s), ${removed - asked} more than asked: the server removed mail outside the set`);
+    }
+    const left = await client.search({ uid: set }, { uid: true });
+    if (!Array.isArray(left)) return false;
+    if (left.length) {
+      console.warn(`Expunge of UID(s) ${set} in ${client.mailbox?.path} left ${left.join(',')} in place`);
+      return false;
+    }
+    return true;
   } finally {
     if (others.length) {
       const restored = await client.messageFlagsAdd(others.join(','), ['\\Deleted'], { uid: true }).catch(() => false);
@@ -7887,7 +7938,8 @@ export class ImapManager {
   async _deleteAllInFolder(client, folder, opts = {}) {
     return this._chunkedFolderOp(
       client, folder, { all: true },
-      (c, range) => c.messageDelete(range, { uid: true }),
+      // On a server whose UID EXPUNGE cannot be trusted, each chunk is checked (see expungeUids).
+      (c, range) => (c.mfUntrustedUidExpunge ? expungeUids(c, range) : c.messageDelete(range, { uid: true })),
       { label: 'messageDelete', ...opts },
     );
   }

@@ -30,7 +30,7 @@ vi.mock('./connectionPolicy.js', () => ({ getConnectionPolicy: vi.fn() }));
 vi.mock('./spamPipeline.js', () => ({ classifyAndTagMessage: vi.fn() }));
 vi.mock('./mailAccess.js', () => ({ getAccountAddresses: vi.fn(async () => []) }));
 
-import { ImapManager, evictPool } from './imapManager.js';
+import { ImapManager, evictPool, uidSetMembers } from './imapManager.js';
 import { ImapFlow } from 'imapflow';
 import { pluginRegistry } from '../plugins/registry.js';
 import { query } from './db.js';
@@ -47,9 +47,15 @@ const acct = {
 // quota, and `refuseExpunge` and `refuseStatus` do the same for EXPUNGE and STATUS.
 // `flagged` pre-marks UIDs \Deleted, as another client leaves them; `refuseStore` and
 // `refuseUnflag` make the server answer a +\Deleted or -\Deleted STORE with NO.
-function makeServer({ capabilities = ['IMAP4rev1', 'UIDPLUS'], enabled = [], refuseCopy = false, refuseExpunge = false, refuseStatus = false, flagged = [], refuseStore = false, refuseUnflag = false } = {}) {
+// `plainUidExpunge` and `lagging` model QQ Mail (#911): its UID EXPUNGE removes everything flagged
+// \Deleted that it can see, as a plain EXPUNGE would, and mail delivered in the last minute or so
+// (the `lagging` UIDs) is not yet in the view that SEARCH, FETCH and EXPUNGE work from, though a
+// STORE still flags it. `expungeKeeps` lists UIDs an EXPUNGE leaves in place for no stated reason,
+// and `expungeAlsoRemoves` UIDs it removes although nothing asked for them.
+function makeServer({ capabilities = ['IMAP4rev1', 'UIDPLUS'], enabled = [], refuseCopy = false, refuseExpunge = false, refuseStatus = false, flagged = [], refuseStore = false, refuseUnflag = false, plainUidExpunge = false, lagging = [], expungeKeeps = [], expungeAlsoRemoves = [] } = {}) {
   return {
     capabilities, enabled, refuseCopy, refuseExpunge, refuseStatus, refuseStore, refuseUnflag,
+    plainUidExpunge, lagging: new Set(lagging), expungeKeeps: new Set(expungeKeeps), expungeAlsoRemoves,
     folders: {
       INBOX: { uids: [4, 5, 6], uidNext: 7, deleted: new Set(flagged) },
       Archive: { uids: [], uidNext: 1, deleted: new Set() },
@@ -125,7 +131,7 @@ function connectionTo(server) {
       const path = this.mailbox.path;
       // `failFetchIn` makes a FETCH in that folder break off, as a stalled session's would.
       if (server.failFetchIn === path) throw new Error('Connection not available');
-      for (const uid of uidSet(range, server.folders[path].uids)) {
+      for (const uid of uidSet(range, server.folders[path].uids.filter(u => !server.lagging.has(u)))) {
         const c = contentOf(server, path, uid);
         yield {
           uid,
@@ -139,10 +145,12 @@ function connectionTo(server) {
       // A folder's `searchResult` stands in for imapflow's answers that are not a list:
       // undefined when no mailbox is selected, false when the SEARCH fails.
       if ('searchResult' in f) return f.searchResult;
-      if (q.deleted) return f.uids.filter(u => f.deleted.has(u));
+      const seen = f.uids.filter(u => !server.lagging.has(u));
+      if (q.all) return seen;
+      if (q.deleted) return seen.filter(u => f.deleted.has(u));
       // A header SEARCH matches substrings, as servers do.
-      if (q.header?.['Message-ID']) return f.uids.filter(u => contentOf(server, this.mailbox.path, u).messageId.includes(q.header['Message-ID']));
-      return uidSet(q.uid, f.uids);
+      if (q.header?.['Message-ID']) return seen.filter(u => contentOf(server, this.mailbox.path, u).messageId.includes(q.header['Message-ID']));
+      return uidSet(q.uid, seen);
     },
     // imapflow's store.js: a NO resolves false rather than throwing.
     async messageFlagsAdd(range, flags, options) {
@@ -182,12 +190,16 @@ function connectionTo(server) {
       if (!options?.uid) throw new Error('EXPUNGE by sequence number');
       const src = server.folders[this.mailbox.path];
       await this.messageFlagsAdd(range, ['\\Deleted'], options);
-      const scope = this.capabilities.has('UIDPLUS') ? uidSet(range, src.uids) : src.uids;
-      const uids = scope.filter(u => src.deleted.has(u));
+      const seen = src.uids.filter(u => !server.lagging.has(u));
+      const scope = this.capabilities.has('UIDPLUS') && !server.plainUidExpunge ? uidSet(range, seen) : seen;
+      const uids = scope.filter(u => src.deleted.has(u) && !server.expungeKeeps.has(u));
       server.commands.push(['EXPUNGE', uids]);
       if (server.refuseExpunge) return false; // imapflow expunge.js: a NO resolves false
-      src.uids = src.uids.filter(u => !uids.includes(u));
-      uids.forEach(u => src.deleted.delete(u));
+      const gone = [...uids, ...server.expungeAlsoRemoves.filter(u => src.uids.includes(u))];
+      src.uids = src.uids.filter(u => !gone.includes(u));
+      gone.forEach(u => src.deleted.delete(u));
+      // imapflow lowers `exists` for each EXPUNGE response.
+      if (this.mailbox) this.mailbox.exists -= gone.length;
       return true;
     },
     // The native branch of imapflow's move command talks to the connection directly.
@@ -362,6 +374,77 @@ describe('expunging on a server without UIDPLUS, when another message is already
     expect(r.succeeded).toEqual([]);
     expect(server.folders.INBOX.uids).toEqual([4, 5, 6]);
     expect(server.commands.filter(([c]) => c === 'EXPUNGE')).toEqual([]);
+  });
+});
+
+// QQ Mail (#911): `UID EXPUNGE 8362:8367` removed 8362 and UID 2, an old message outside the set,
+// and left 8363-8367 in place, flagged \Deleted.
+describe('expunging on QQ Mail, whose UID EXPUNGE cannot be trusted', () => {
+  const qq = { ...acct, imap_host: 'imap.qq.com' };
+
+  it('the fake server loses the other message, as QQ did, when the host is not recognized', async () => {
+    server = makeServer({ flagged: [4], plainUidExpunge: true });
+    await expect(mgr.permanentDeleteMessage(acct, 6, 'INBOX')).resolves.toBe(true);
+    expect(server.folders.INBOX.uids).toEqual([5]);
+  });
+
+  it('permanentDeleteMessage deletes only its message and leaves the flagged one, still flagged', async () => {
+    server = makeServer({ flagged: [4], plainUidExpunge: true });
+    await expect(mgr.permanentDeleteMessage(qq, 6, 'INBOX')).resolves.toBe(true);
+    expect(server.folders.INBOX.uids).toEqual([4, 5]);
+    expect(server.folders.INBOX.deleted.has(4)).toBe(true);
+  });
+
+  it('bulkPermanentDelete deletes only its batch', async () => {
+    server = makeServer({ flagged: [4], plainUidExpunge: true });
+    const r = await mgr.bulkPermanentDelete(qq, [5, 6], 'INBOX');
+    expect(r.succeeded).toEqual([5, 6]);
+    expect(server.folders.INBOX.uids).toEqual([4]);
+    expect(server.folders.INBOX.deleted.has(4)).toBe(true);
+  });
+
+  it('expunges nothing, and flags nothing, while part of the batch is not yet visible', async () => {
+    server = makeServer({ flagged: [4], plainUidExpunge: true, lagging: [6] });
+    await mgr.bulkPermanentDelete(qq, [5, 6], 'INBOX');
+    expect(server.commands.filter(([c]) => c === 'EXPUNGE')).toEqual([]);
+    expect(server.folders.INBOX.uids).toEqual([4, 5, 6]);
+    expect([...server.folders.INBOX.deleted]).toEqual([4]);
+  });
+
+  it('reports a delete the EXPUNGE left in place as failed', async () => {
+    server = makeServer({ plainUidExpunge: true, expungeKeeps: [6] });
+    await expect(mgr.permanentDeleteMessage(qq, 6, 'INBOX')).rejects.toThrow();
+    expect(server.folders.INBOX.uids).toEqual([4, 5, 6]);
+  });
+
+  it('a move that has to be emulated keeps the copy and deletes only its source', async () => {
+    server = makeServer({ capabilities: ['IMAP4rev1', 'UIDPLUS'], flagged: [4], plainUidExpunge: true });
+    await mgr.moveMessage(qq, 5, 'INBOX', 'Archive');
+    expect(server.folders.INBOX.uids).toEqual([4, 6]);
+    expect(server.folders.Archive.uids).toHaveLength(1);
+  });
+
+  it('says so in the log when the server removes mail outside the set', async () => {
+    server = makeServer({ plainUidExpunge: true, expungeAlsoRemoves: [4] });
+    await mgr.permanentDeleteMessage(qq, 6, 'INBOX');
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('1 more than asked'));
+  });
+
+  it('checks each chunk when a folder is emptied, and fails when the EXPUNGE leaves mail behind', async () => {
+    server = makeServer({ plainUidExpunge: true, expungeKeeps: [8] });
+    const client = connectionTo(server);
+    client.mfUntrustedUidExpunge = true;
+    await client.getMailboxLock('Trash');
+    await expect(mgr._deleteAllInFolder(client, 'Trash', { retryBackoffMs: 0 })).rejects.toThrow(/could not be confirmed/);
+    expect(server.folders.Trash.uids).toEqual([8]);
+  });
+
+  it('leaves other hosts on the UIDPLUS path, with no SEARCH before the expunge', async () => {
+    server = makeServer();
+    const search = vi.fn();
+    ImapFlow.mockImplementation(function () { const c = connectionTo(server); const orig = c.search; c.search = (...a) => { search(...a); return orig.apply(c, a); }; return c; });
+    await expect(mgr.permanentDeleteMessage(acct, 6, 'INBOX')).resolves.toBe(true);
+    expect(search).not.toHaveBeenCalled();
   });
 });
 
@@ -574,5 +657,20 @@ describe('removeMessageCopy', () => {
   it('expunges nothing for a uid with no row to check it against', async () => {
     await expect(mgr.removeMessageCopy(acct.id, 7, 'Trash')).resolves.toBe(0);
     expect(server.folders.Trash.uids).toEqual([7, 8]);
+  });
+});
+
+describe('uidSetMembers', () => {
+  it('lists single UIDs and ranges in either order', () => {
+    expect(uidSetMembers('4')).toEqual([4]);
+    expect(uidSetMembers('4,7:9')).toEqual([4, 7, 8, 9]);
+    expect(uidSetMembers('9:7')).toEqual([7, 8, 9]);
+  });
+
+  it('gives null for a set it cannot list exactly', () => {
+    expect(uidSetMembers('5:*')).toBeNull();
+    expect(uidSetMembers('a')).toBeNull();
+    expect(uidSetMembers('')).toBeNull();
+    expect(uidSetMembers('1:20001')).toBeNull();
   });
 });
