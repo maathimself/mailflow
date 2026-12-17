@@ -32,8 +32,8 @@ import { mimeToExtension, standardImageType, rasterImageTypeOfName, sniffImageTy
 import { truncateFilename } from '../utils/contentDisposition.js';
 import { BLOCK, WARN } from './attachmentExtensions.js';
 import { randomBytes, randomUUID } from 'crypto';
-import { PROVIDERS, providerProfile } from './providers.js';
-export { PROVIDERS, providerProfile };
+import { PROVIDERS, providerProfile, untrustedUidExpunge } from './providers.js';
+export { PROVIDERS, providerProfile, untrustedUidExpunge };
 
 
 // Shorthand for log lines — keeps domain visible while masking the local part.
@@ -119,6 +119,7 @@ async function connectImapClient(account, resolved, cfgOpts, timeoutMs, label) {
   let sawRefusal = false; // a provider refusal ('Connection not available' etc.) fired mid-attempt
   const attempt = async (res, tag) => {
     const client = new ImapFlow(makeClientCfg(account, res, cfgOpts));
+    if (untrustedUidExpunge(account)) client.mfUntrustedUidExpunge = true;
     // Set immediately before we deliberately tear this client down, so the 'error' the
     // close itself emits is not reported as a failure. Abandoning a stalled attempt is the
     // recovery path (#382), not a fault: logging it as `IMAP error … Connection not
@@ -2853,6 +2854,23 @@ async function moveOneUid(client, uid, fromFolder, toFolder) {
   }
 }
 
+// The UIDs a UID set such as "4,7:9" names, or null for one this cannot list exactly (a `*`, a
+// malformed part, or a range too wide to be a set MailFlow built).
+export function uidSetMembers(set) {
+  const out = [];
+  for (const part of String(set).split(',')) {
+    const m = /^(\d+)(?::(\d+))?$/.exec(part.trim());
+    if (!m) return null;
+    const a = Number(m[1]);
+    const b = m[2] === undefined ? a : Number(m[2]);
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    if (hi - lo > 10_000 || out.length > 10_000) return null;
+    for (let uid = lo; uid <= hi; uid++) out.push(uid);
+  }
+  return out;
+}
+
 // client.messageMove without its data loss. On a server without MOVE (RFC 6851) imapflow
 // emulates it as COPY, then \Deleted + EXPUNGE, and expunges even when the COPY failed: its
 // COPY resolves false on a NO rather than throwing, so a full quota or a missing destination
@@ -2868,16 +2886,32 @@ async function moveOneUid(client, uid, fromFolder, toFolder) {
 // other flagged messages are unflagged for the duration and reflagged afterwards, and nothing is
 // expunged if they cannot be unflagged. A refused \Deleted STORE on our own UIDs stops here too,
 // instead of being reported as a delete that did not happen.
+//
+// A server whose UID EXPUNGE cannot be trusted (client.mfUntrustedUidExpunge, see
+// untrustedUidExpunge) gets the same protection as one without UIDPLUS, and two more checks. QQ
+// Mail answered `UID EXPUNGE 8362:8367` by removing 8362 and UID 2, an old message outside the
+// set, and left 8363-8367 behind still flagged (#911): as if it ran a plain EXPUNGE over a view
+// of the mailbox that did not yet hold mail delivered in the last minute or so. So every UID must
+// be visible to a UID SEARCH before anything is flagged, and the delete only counts as done when a
+// SEARCH afterwards no longer finds any of them.
 export async function expungeUids(client, range) {
   const set = [].concat(range).join(',');
+  const untrusted = client.mfUntrustedUidExpunge === true;
   let others = [];
-  if (!client.capabilities?.has('UIDPLUS')) {
+  if (untrusted || !client.capabilities?.has('UIDPLUS')) {
     const ours = await client.search({ uid: set }, { uid: true });
     const flagged = await client.search({ deleted: true }, { uid: true });
     // A non-array result means the SEARCH failed; carrying on would read as "nothing else is
     // flagged" and the EXPUNGE would destroy them.
     if (!Array.isArray(ours) || !Array.isArray(flagged)) return false;
     const mine = new Set(ours.map(Number));
+    if (untrusted) {
+      const wanted = uidSetMembers(set);
+      if (!wanted || wanted.some(uid => !mine.has(uid))) {
+        console.warn(`Not expunging UID(s) ${set} in ${client.mailbox?.path}: the server does not list all of them yet`);
+        return false;
+      }
+    }
     others = flagged.filter(uid => !mine.has(Number(uid)));
     if (others.length && (await client.messageFlagsRemove(others.join(','), ['\\Deleted'], { uid: true })) === false) {
       return false;
@@ -2885,7 +2919,24 @@ export async function expungeUids(client, range) {
   }
   try {
     if ((await client.messageFlagsAdd(set, ['\\Deleted'], { uid: true })) === false) return false;
-    return (await client.messageDelete(set, { uid: true })) !== false;
+    const existsBefore = client.mailbox?.exists;
+    if ((await client.messageDelete(set, { uid: true })) === false) return false;
+    if (!untrusted) return true;
+    // Nothing can bring back a message the server removed outside the set, but it must not go
+    // unnoticed: imapflow lowers `exists` for every EXPUNGE response.
+    const removed = typeof existsBefore === 'number' && typeof client.mailbox?.exists === 'number'
+      ? existsBefore - client.mailbox.exists : null;
+    const asked = uidSetMembers(set)?.length;
+    if (removed != null && asked != null && removed > asked) {
+      console.error(`Expunge of UID(s) ${set} in ${client.mailbox?.path} removed ${removed} message(s), ${removed - asked} more than asked: the server removed mail outside the set`);
+    }
+    const left = await client.search({ uid: set }, { uid: true });
+    if (!Array.isArray(left)) return false;
+    if (left.length) {
+      console.warn(`Expunge of UID(s) ${set} in ${client.mailbox?.path} left ${left.join(',')} in place`);
+      return false;
+    }
+    return true;
   } finally {
     if (others.length) {
       const restored = await client.messageFlagsAdd(others.join(','), ['\\Deleted'], { uid: true }).catch(() => false);
@@ -4883,7 +4934,10 @@ export class ImapManager {
         // \Noselect (e.g. Gmail's "[Gmail]" parent) and \NonExistent mailboxes cannot be
         // SELECTed. Persist that so role resolvers never route to them and the folder-mapping
         // UI can hide them — see migration 0047 and mailUtils.mappedFolderUsable.
-        const noSelect = !!(mb.flags && (mb.flags.has('\\Noselect') || mb.flags.has('\\NonExistent')));
+        // Attributes are atoms, so case-insensitive (RFC 3501 §9): QQ Mail lists its "Other
+        // folders" parent as \NoSelect, and a case-sensitive check sent it STATUS every cycle (#914).
+        const attrs = new Set([...(mb.flags || [])].map(f => String(f).toLowerCase()));
+        const noSelect = attrs.has('\\noselect') || attrs.has('\\nonexistent');
         await query(`
           INSERT INTO folders (account_id, path, name, delimiter, special_use, no_select)
           VALUES ($1, $2, $3, $4, $5, $6)
@@ -5040,13 +5094,17 @@ export class ImapManager {
         const serverModseq = mailbox.highestModseq ?? null;
         let storedModseq = null;        // decimal string from the DB, or null (no baseline yet)
         let uidValidityChanged = false; // true resets the modseq baseline (epoch changed)
+        let storedNotifyFrom;           // folders.notify_from_uid: undefined (no row) or null = never looked
+        let storedNotifyValidity;       // the UIDVALIDITY that boundary belongs to
         if (currentValidity) {
           const foldRow = await query(
-            'SELECT uid_validity, highest_modseq FROM folders WHERE account_id = $1 AND path = $2',
+            'SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders WHERE account_id = $1 AND path = $2',
             [account.id, folder]
           );
           const storedValidity = foldRow.rows[0]?.uid_validity ? Number(foldRow.rows[0].uid_validity) : null;
           storedModseq = foldRow.rows[0]?.highest_modseq ?? null;
+          storedNotifyFrom = foldRow.rows[0]?.notify_from_uid;
+          storedNotifyValidity = foldRow.rows[0]?.notify_uid_validity;
           if (storedValidity !== null && storedValidity !== currentValidity) {
             uidValidityChanged = true;
             recordSyncSignal('uidvalidity_change', { accountId: account.id });
@@ -5077,6 +5135,36 @@ export class ImapManager {
                 this._bgConnSem.release(reindexHost);
               }
             });
+          }
+        }
+
+        // Which mail may alert (#912): only what arrived after MailFlow first looked at this
+        // folder. The first look, and the first after a UIDVALIDITY change, records the folder's
+        // UIDNEXT; mail below it was already there, so a first sync (a new account, or the purge
+        // above) stores it without notifying, while mail that lands during that sync is above it
+        // and alerts as usual. Recorded before the empty-mailbox return below, so mail arriving
+        // in a folder that was empty at the first look still alerts. 0 alerts for everything:
+        // folders from before this, and a server that reports no UIDVALIDITY or UIDNEXT.
+        // The boundary belongs to the UIDVALIDITY it was taken under, so a change noticed first
+        // by backfill, which purges and stamps the folder too, still counts as a first look here.
+        // Of two first looks racing on different connections, the one stored first stands.
+        let notifyFromUid = 0;
+        if (currentValidity && storedNotifyFrom != null && String(storedNotifyValidity) === String(currentValidity)) {
+          notifyFromUid = Number(storedNotifyFrom) || 0;
+        } else if (currentValidity && mailbox.uidNext) {
+          const firstLook = await query(`
+            INSERT INTO folders (account_id, path, name, notify_from_uid, notify_uid_validity) VALUES ($1, $2, $2, $3, $4)
+            ON CONFLICT (account_id, path) DO UPDATE SET notify_from_uid = $3, notify_uid_validity = $4
+            WHERE folders.notify_from_uid IS NULL OR folders.notify_uid_validity IS DISTINCT FROM $4
+            RETURNING notify_from_uid
+          `, [account.id, folder, Number(mailbox.uidNext), currentValidity]);
+          if (firstLook.rows[0]) {
+            notifyFromUid = Number(firstLook.rows[0].notify_from_uid);
+          } else {
+            const { rows: [stored] } = await query(
+              'SELECT notify_from_uid FROM folders WHERE account_id = $1 AND path = $2 AND notify_uid_validity = $3',
+              [account.id, folder, currentValidity]);
+            notifyFromUid = Number(stored?.notify_from_uid) || 0;
           }
         }
 
@@ -5529,6 +5617,12 @@ export class ImapManager {
           let mutedIds = new Set();
           // Mail a "Notify me" rule filed out of the Inbox (#588), alerted for like inbox mail.
           let notifyMessages = [];
+          // Mail that was already in the folder when MailFlow first looked (see notifyFromUid).
+          // Decided by id before the rules run, since a rule that moves a message gives it
+          // another folder's UID.
+          const alreadyThere = new Set(notifyFromUid
+            ? newMessages.filter(m => Number(m.uid) < notifyFromUid).map(m => m.id)
+            : []);
           if (folder === 'INBOX') {
             // Snapshot the unread candidates before the block-list / rules run, so the ingest
             // re-eval below can exclude any they move out of INBOX. Only needed with an ingest plugin.
@@ -5577,7 +5671,10 @@ export class ImapManager {
           const notificationsEnabled = (folder === 'INBOX' && newMessages.length > 0)
             ? await this._notificationsEnabled(account.id)
             : true;
-          const { alertMessages, alertCount, send } = newMailAlerts({ remaining: newMessages, mutedIds, notifyMessages, notificationsEnabled });
+          const alerts = newMailAlerts({ remaining: newMessages, mutedIds, notifyMessages, notificationsEnabled });
+          const { send } = alerts;
+          const alertMessages = alreadyThere.size ? alerts.alertMessages.filter(m => !alreadyThere.has(m.id)) : alerts.alertMessages;
+          const alertCount = alertMessages.length;
           if (send) this.broadcast({
             type: 'new_messages', accountId: account.id,
             folder, messages: newMessages.slice(-5), count: newMessages.length,
@@ -7884,7 +7981,8 @@ export class ImapManager {
   async _deleteAllInFolder(client, folder, opts = {}) {
     return this._chunkedFolderOp(
       client, folder, { all: true },
-      (c, range) => c.messageDelete(range, { uid: true }),
+      // On a server whose UID EXPUNGE cannot be trusted, each chunk is checked (see expungeUids).
+      (c, range) => (c.mfUntrustedUidExpunge ? expungeUids(c, range) : c.messageDelete(range, { uid: true })),
       { label: 'messageDelete', ...opts },
     );
   }

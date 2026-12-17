@@ -1966,7 +1966,7 @@
       "mfaEnforcementOff": "Volitelné",
       "mfaEnforcementRequired": "Povinné",
       "mfaDeviceTrustTitle": "Doba důvěry zařízení",
-      "mfaDeviceTrustDesc": "Jak dlouho bude ověřené zařízení považováno za důvěryhodné, než znovu vyžádá 2FA. Platí pouze při povinném MFA.",
+      "mfaDeviceTrustDesc": "Jak dlouho bude ověřené zařízení považováno za důvěryhodné, než znovu vyžádá 2FA. Platí pro každé přihlášení s 2FA, ať už je 2FA povinné, nebo ne.",
       "mfaDeviceTrustNever": "Nikdy",
       "mfaDeviceTrust7d": "7 dní",
       "mfaDeviceTrust30d": "30 dní",

@@ -1593,7 +1593,7 @@
       "mfaEnforcementOff": "Opcional",
       "mfaEnforcementRequired": "Obrigatório",
       "mfaDeviceTrustTitle": "Duração da confiança no dispositivo",
-      "mfaDeviceTrustDesc": "Por quanto tempo um dispositivo verificado é confiável antes de exigir o 2FA novamente. Aplica-se apenas quando o MFA é obrigatório.",
+      "mfaDeviceTrustDesc": "Por quanto tempo um dispositivo verificado é confiável antes de exigir o 2FA novamente. Aplica-se a todo login com 2FA, seja o 2FA obrigatório ou não.",
       "mfaDeviceTrustNever": "Nunca",
       "mfaDeviceTrust7d": "7 dias",
       "mfaDeviceTrust30d": "30 dias",
