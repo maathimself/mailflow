@@ -26,16 +26,17 @@ export const UNFETCHABLE_RETRY_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 /**
  * Record that these UIDs were requested and not returned. Called per backfill batch with
  * whatever the server omitted, so a UID that fails repeatedly climbs toward the threshold
- * while one that succeeds next time is cleared by clearUnfetchable.
+ * while one that succeeds next time is cleared by clearUnfetchable. Returns the UIDs this
+ * call left at or over the threshold: the ones no longer counted as missing.
  */
 export async function recordUnfetchable(accountId, folder, uids, uidValidity) {
-  if (!uids?.length) return;
+  if (!uids?.length) return [];
   // A record with no epoch cannot be scoped, and an unscoped record suppresses a UID under
   // every future generation: after a renumbering that UID number belongs to a different
   // message, which we would then silently never fetch. Better to forget the ghost than to
   // risk skipping real mail, so if the server did not tell us the UIDVALIDITY, record nothing.
-  if (uidValidity == null) return;
-  await query(
+  if (uidValidity == null) return [];
+  const { rows } = await query(
     `INSERT INTO unfetchable_uids (account_id, folder, uid, uid_validity)
      SELECT $1, $2, unnest($3::bigint[]), $4
      ON CONFLICT (account_id, folder, uid) DO UPDATE
@@ -43,9 +44,11 @@ export async function recordUnfetchable(accountId, folder, uids, uidValidity) {
        SET attempts = CASE WHEN unfetchable_uids.uid_validity IS DISTINCT FROM EXCLUDED.uid_validity
                            THEN 1 ELSE unfetchable_uids.attempts + 1 END,
            last_attempt_at = now(),
-           uid_validity = EXCLUDED.uid_validity`,
+           uid_validity = EXCLUDED.uid_validity
+     RETURNING uid, attempts`,
     [accountId, folder, uids.map(String), uidValidity == null ? null : String(uidValidity)]
   );
+  return (rows || []).filter(r => Number(r.attempts) >= UNFETCHABLE_ATTEMPT_THRESHOLD).map(r => Number(r.uid));
 }
 
 /**
