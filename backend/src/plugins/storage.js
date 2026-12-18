@@ -57,3 +57,42 @@ export async function getBlob(pluginId, key) {
 export async function del(pluginId, key) {
   await query(`DELETE FROM plugin_data WHERE plugin_id = $1 AND key = $2`, [pluginId, key]);
 }
+
+// Many records in one statement. Rows for absent keys are simply missing.
+export async function getValues(pluginId, keys) {
+  if (!keys?.length) return [];
+  const { rows } = await query(
+    `SELECT key, owner_id, value, visibility FROM plugin_data WHERE plugin_id = $1 AND key = ANY($2::text[])`,
+    [pluginId, keys]
+  );
+  return rows;
+}
+
+// Prefix reads and deletes must name one account (`<kind>:<accountId>:`), so a bug cannot list or
+// sweep every user's records with '' or a bare kind.
+const ACCOUNT_PREFIX_RE = /^[^:]+:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:/i;
+function assertAccountPrefix(prefix) {
+  if (typeof prefix !== 'string' || !ACCOUNT_PREFIX_RE.test(prefix)) {
+    throw new Error('A storage prefix must name an account: <kind>:<accountId>:');
+  }
+}
+
+// starts_with, not LIKE: keys can contain '_' and '%'.
+export async function listKeys(pluginId, prefix, ownerId) {
+  assertAccountPrefix(prefix);
+  if (!ownerId) throw new Error('An owner is required to list plugin data');
+  const { rows } = await query(
+    `SELECT key FROM plugin_data WHERE plugin_id = $1 AND owner_id = $2 AND starts_with(key, $3)`,
+    [pluginId, ownerId, prefix]
+  );
+  return rows.map(r => r.key);
+}
+
+export async function deleteByPrefix(pluginId, prefix) {
+  assertAccountPrefix(prefix);
+  const { rowCount } = await query(
+    `DELETE FROM plugin_data WHERE plugin_id = $1 AND starts_with(key, $2)`,
+    [pluginId, prefix]
+  );
+  return rowCount;
+}

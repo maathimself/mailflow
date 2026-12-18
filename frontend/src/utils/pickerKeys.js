@@ -1,6 +1,7 @@
 // A folder picker used from the keyboard (#849): its filter field has focus when it opens; ↓ and ↑
 // move through its rows, Enter on a row picks it, and Enter in the filter picks the first folder it
-// matched. Rows are marked data-picker-row ("folder", or "action" for a plugin's extra entry) and
+// matched (any row but an "action" one). Rows are marked data-picker-row ("folder", "contact", or
+// "action" for a plugin's extra entry) and
 // are focusable (tabIndex -1), so the browser's focus ring shows which one Enter would pick.
 //
 // While the picker has focus, its keys stay in it: a letter typed on a row goes into the filter
@@ -27,7 +28,7 @@ export function pickerKeyDown(event, container, { onType } = {}) {
       event.preventDefault();
       rows[at].click();
     } else if (active === field && field.value.trim()) {
-      const first = container.querySelector('[data-picker-row="folder"]');
+      const first = container.querySelector('[data-picker-row]:not([data-picker-row="action"])');
       if (first) { event.preventDefault(); first.click(); }
     }
     return;

@@ -2357,6 +2357,23 @@
     "doneFailed": "Impossibile segnare come completato",
     "doneArchiveFailed": "Segnato come completato, ma archiviazione non riuscita: è ancora nella posta in arrivo",
     "doneThreadRemains": "Alcuni messaggi di questa conversazione non sono stati rimossi, quindi resta nella sua sezione GTD",
+    "delegate": {
+      "title": "Delega messaggio",
+      "titleMany": "Delega messaggi · {{total}}",
+      "hint": "Scegli un contatto oppure delega senza assegnare una persona.",
+      "search": "Cerca contatti",
+      "empty": "Nessun contatto trovato",
+      "retry": "Riprova",
+      "loadFailed": "Impossibile caricare i contatti",
+      "withoutPerson": "Delega senza persona",
+      "success": "Delegato",
+      "partial": "{{done}} di {{total}} delegati",
+      "failed": "Impossibile delegare",
+      "tooMany": "Puoi delegare al massimo {{max}} messaggi alla volta",
+      "shortcutLabel": "Delega a contatto",
+      "shortcutDescription": "Scegli un contatto per il messaggio selezionato",
+      "pillAria": "Delegato a {{name}}"
+    },
     "state": {
       "todo": "Da fare",
       "watch": "Osservare",

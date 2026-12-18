@@ -42,8 +42,8 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('label metadata Postgre
     await insert('Archive', '<archive@test>', 'thread', '2026-09-01');
 
     expect(await getLabelMetadata(account, [target], ['Todo', 'Watch', 'Delegated', 'Reference', 'Someday'])).toEqual([
-      { messageId: target, folder: 'Todo', date: '2026-10-01T00:00:00.000Z' },
-      { messageId: target, folder: 'Watch', date: '2026-10-02T00:00:00.000Z' },
+      { messageId: target, threadKey: 'thread', folder: 'Todo', date: '2026-10-01T00:00:00.000Z' },
+      { messageId: target, threadKey: 'thread', folder: 'Watch', date: '2026-10-02T00:00:00.000Z' },
     ]);
   });
 
@@ -59,7 +59,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('label metadata Postgre
     await insert('Todo', null, 'headerless-other', '2026-10-01');
     await insert('Watch', null, 'headerless-target', null);
     expect(await getLabelMetadata(account, [target], ['Todo', 'Watch'])).toEqual([
-      { messageId: target, folder: 'Watch', date: null },
+      { messageId: target, threadKey: 'headerless-target', folder: 'Watch', date: null },
     ]);
   });
 
@@ -89,7 +89,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('label metadata Postgre
     }
     const labels = ['Todo', 'Watch', 'Delegated', 'Reference', 'Someday'];
     const { rows: expected } = await database.query(
-      `SELECT target.id AS message_id, sibling.folder, MIN(sibling.date) AS date
+      `SELECT target.id AS message_id, target.thread_key, sibling.folder, MIN(sibling.date) AS date
          FROM messages target
          JOIN messages sibling
            ON sibling.account_id = target.account_id
@@ -98,12 +98,13 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('label metadata Postgre
           AND sibling.folder = ANY($3::text[])
           AND sibling.is_deleted = false
         WHERE target.account_id = $1 AND target.id = ANY($2::uuid[]) AND target.is_deleted = false
-        GROUP BY target.id, sibling.folder
+        GROUP BY target.id, target.thread_key, sibling.folder
         ORDER BY target.id, sibling.folder`,
       [account, targets.slice(0, 100), labels]);
     expect(expected.length).toBeGreaterThan(100);
     expect(await getLabelMetadata(account, targets.slice(0, 100), labels)).toEqual(expected.map(row => ({
       messageId: row.message_id,
+      threadKey: row.thread_key,
       folder: row.folder,
       date: row.date == null ? null : new Date(row.date).toISOString(),
     })));

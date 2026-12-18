@@ -964,6 +964,23 @@
     "doneFailed": "Nepodařilo se označit jako hotové",
     "doneArchiveFailed": "Označeno jako hotové, ale archivace se nezdařila — zpráva zůstává v Doručené poště",
     "doneThreadRemains": "Některé zprávy v této konverzaci nebylo možné odebrat, proto zůstává ve své sekci GTD",
+    "delegate": {
+      "title": "Delegovat zprávu",
+      "titleMany": "Delegovat zprávy · {{total}}",
+      "hint": "Vyberte kontakt nebo delegujte bez přiřazení osoby.",
+      "search": "Hledat kontakty",
+      "empty": "Nebyly nalezeny žádné kontakty",
+      "retry": "Zkusit znovu",
+      "loadFailed": "Kontakty se nepodařilo načíst",
+      "withoutPerson": "Delegovat bez osoby",
+      "success": "Delegováno",
+      "partial": "Delegováno {{done}} z {{total}}",
+      "failed": "Delegování se nezdařilo",
+      "tooMany": "Najednou lze delegovat nejvýše {{max}} zpráv",
+      "shortcutLabel": "Delegovat kontaktu",
+      "shortcutDescription": "Vybrat kontakt pro označenou zprávu",
+      "pillAria": "Delegováno kontaktu {{name}}"
+    },
     "state": {
       "todo": "K vyřízení",
       "watch": "Sledovat",

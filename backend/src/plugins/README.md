@@ -58,12 +58,12 @@ Everything a plugin may do, grouped:
 - **Archive:** `archiveInboxCopy`
 - **Realtime:** `broadcast` (scoped to one user)
 - **Summarize:** `summarizeMessage({ userId, … })`, `summarizeAvailable(userId)` (both fail closed when the AI provider or summaries are off, or AI is turned off for that user)
-- **Per-plugin storage:** `storage.*` (the `plugin_data` table — KV + blobs, owner-scoped, cascade-cleaned)
+- **Per-plugin storage:** `storage.*` (the `plugin_data` table — KV + blobs, owner-scoped, cascade-cleaned). `storage.getValues(pluginId, keys)` reads many keys in one query. `storage.listKeys(pluginId, prefix, ownerId)` and `storage.deleteByPrefix(pluginId, prefix)` refuse any prefix that does not start `<kind>:<accountId>:`, so a bug cannot list or delete every user's keys; `deleteByPrefix` returns the number deleted
 - **Per-account plugin config:** `getAccountConfig`, `setAccountConfig` (the `plugin_account_config` table)
 - **Per-message annotations:** `getMessageAnnotations`, `setMessageAnnotation` (namespaced `messages.plugin_annotations`)
 - **Activation:** `isPluginActivated`, `isPluginActivatedForAccount`
 - **Logging:** `logger` · **Auth middleware:** `requireAuth` · **Folder resolution:** `resolveAllDraftsPaths`, `resolveAllTrashPaths`, `resolveAllSpamPaths`
-- **Ownership-scoped mail/account reads:** `loadOwnedMessage`, `getOwnedAccount`, `listUserAccounts`, `getAccountAddresses`, `getMessagesByThreadKeys`, `getMessageCopyFolders`, `getMessageFields`, the thread-key resolvers, …
+- **Ownership-scoped mail/account reads:** `loadOwnedMessage`, `getOwnedAccount`, `listUserAccounts`, `getAccountAddresses`, `getMessagesByThreadKeys`, `getMessageCopyFolders`, `getMessageFields`, the thread-key resolvers, `folderCacheMatchesServer(accountId, folder)` (whether the folder's cached rows number what the server last reported; false with no sample, and equal counts do not prove equal UID sets), …
 
 If you need something not here, **don't reach around the boundary** — ask, and we add a reviewed
 capability to `api.js`. That's a small, deliberate core change; the boundary stays intact.
@@ -74,7 +74,7 @@ A plugin exports a manifest (see `gtd/index.js`): `{ id, name, version, tier, ro
 Core mounts the router and fires the hooks through the registry — core never calls a plugin directly.
 `hooks` are the plugin's halves of generic core events (e.g. `inboxIngest`, `afterLabelCopy`,
 `onSentMessage`, `validateAccountSettings`, `enrichAccount`, …); `sync` is an optional periodic tick.
-`messageRowsDeleted` receives `{ account, folder, threadKeys }` after explicit cached-message
+`messageRowsDeleted` receives `{ account, folder, threadKeys, purged? }` after explicit cached-message
 removals commit, including reconciliation, UIDVALIDITY purges, folder cleanup, labels, drafts,
 and physical row deletions from user/rule actions. Soft deletion (`is_deleted = true`) retains
 the cached row and is reported only when that row is physically removed. Keys come from deleted rows, grouped and deduplicated per account/folder;
@@ -84,8 +84,10 @@ rows there (for example, a UIDPLUS move replaces a stale destination row), so ch
 Associated count adjustments/recounts settle before notifications; a failed count write is
 logged and the committed deletion is still dispatched. Dispatch is nonblocking; plugin failures are logged.
 `afterLabelRemove` retains its separate contract and includes the removed copy’s `threadKey`.
-Account/user FK cascades are whole-parent lifecycle operations outside this row hook. The
-account-removal hook and account-scoped plugin storage cleanup are follow-up work in #342.
+`purged: true` marks rows the same sync re-adds, including UIDVALIDITY purges and refused-removal evictions.
+Account/user FK cascades are whole-parent lifecycle operations outside this row hook.
+`onAccountDelete` receives `{ accountId, userId }` after an account is removed; account-scoped
+`plugin_data` keys do not cascade with it, so a plugin deletes them there with `deleteByPrefix`.
 On a non-UIDPLUS COPY, `afterLabelCopy` receives `destinationSync`, core's single fresh
 post-copy completion promise. It rejects on timeout or sync failure, so GTD refreshes/re-evaluates
 the copied thread only after successful sync.
@@ -102,7 +104,8 @@ No plugin-specific columns/tables in core. Plugin data lives in generic stores: 
 (KV/blobs), `plugin_account_config` (per-account config), `messages.plugin_annotations` (per-message,
 namespaced by plugin id). `plugin_account_config` cascades with its account and annotations
 with their message row. `plugin_data.owner_id` refers to a user, so user-owned entries cascade
-on user deletion; account removal does not cascade account-scoped keys in `plugin_data`.
+on user deletion; account removal does not cascade account-scoped keys in `plugin_data`, which is
+what `onAccountDelete` is for.
 
 ---
 
@@ -153,6 +156,20 @@ GTD fills it for inbox/search with its own metadata endpoint, account gating and
 core message queries remain plugin-agnostic. Waiting ages use the oldest labeled message date,
 not a classification timestamp. GTD batches row IDs per account, refreshes after mutations and
 realtime events, and clears its cache when the plugin or session ends.
+
+The neutral `gtd-entry-meta` slot receives `{ message }` on the rail and GTD tab rows; GTD fills it
+with the delegate pill. The `context-menu-actions` context carries `targetMessageIds`: the whole
+selection when the right-clicked row is one of several selected rows on screen, else the clicked
+message alone.
+
+GTD records who a thread was delegated to under `delegation:<accountId>:<threadKey>`, owned by the
+user, as `{ version: 1, contact: { id, name, email } | null, delegatedAt }`. Readers skip unknown versions and cleanup preserves records with unreadable timestamps. `POST /api/gtd/delegations
+{ messageIds, contact }` delegates 1 to 100 messages to one contact or to nobody (`null`) and
+answers `{ results }` with one `{ messageId, accountId, threadKey, ok, delegation, sourceRemoved, undoToken }` or `{ messageId, ok:
+false, error, rolledBack? }` per message; a retry is safe. The metadata endpoint returns each
+delegated row's `delegation`, or `null`. A record goes when the thread's last Delegated copy does
+(`afterLabelRemove`, `messageRowsDeleted`, or the tick's sweep once the folder cache matches the
+server) and when its account is removed.
 
 **Caveat — the one place core still knows about GTD:** the inbox pill-tab strip (Inbox/Todo/Waiting/…)
 in `MessageList.jsx` is interleaved with the core *category* tabs (shared tab strip + active-tab
