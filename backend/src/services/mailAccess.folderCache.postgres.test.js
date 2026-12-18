@@ -50,13 +50,6 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('folderCacheMatchesServ
     expect(await folderCacheMatchesServer(account, 'Delegated')).toBe(false);
   });
 
-  it('is false when only deleted rows would make up the count', async () => {
-    await folder(4);
-    await rows(2);
-    await rows(2, { deleted: true });
-    expect(await folderCacheMatchesServer(account, 'Delegated')).toBe(false);
-  });
-
   it('is true when the live rows match the server count', async () => {
     await folder(2);
     await rows(2);

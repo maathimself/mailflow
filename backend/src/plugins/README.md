@@ -84,7 +84,7 @@ rows there (for example, a UIDPLUS move replaces a stale destination row), so ch
 Associated count adjustments/recounts settle before notifications; a failed count write is
 logged and the committed deletion is still dispatched. Dispatch is nonblocking; plugin failures are logged.
 `afterLabelRemove` retains its separate contract and includes the removed copy’s `threadKey`.
-`purged: true` marks a UIDVALIDITY purge, whose rows the same sync re-adds.
+`purged: true` marks rows the same sync re-adds, including UIDVALIDITY purges and refused-removal evictions.
 Account/user FK cascades are whole-parent lifecycle operations outside this row hook.
 `onAccountDelete` receives `{ accountId, userId }` after an account is removed; account-scoped
 `plugin_data` keys do not cascade with it, so a plugin deletes them there with `deleteByPrefix`.

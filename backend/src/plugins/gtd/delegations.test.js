@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../api.js', () => ({
+vi.mock('../api.js', async () => ({
+  UUID_RE: (await import('../../utils/uuid.js')).UUID_RE,
   storage: { listKeys: vi.fn(), getValues: vi.fn(), put: vi.fn(), del: vi.fn() },
   logger: { debug: vi.fn(), info: vi.fn() },
   folderCacheMatchesServer: vi.fn(),
@@ -10,7 +11,7 @@ vi.mock('../api.js', () => ({
 }));
 
 import { storage, folderCacheMatchesServer, getThreadKeysInFolders, getThreadKeysForMessageIdHeaders, getMessagesByThreadKeys } from '../api.js';
-import { clearUndelegated, sweepDelegations } from './delegations.js';
+import { parseContact, clearUndelegated, sweepDelegations } from './delegations.js';
 
 const ACCT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const account = { id: ACCT, user_id: 'u1' };
@@ -117,7 +118,7 @@ describe('sweepDelegations', () => {
 
 describe('clearUndelegated', () => {
   it('deletes the record of a thread with no row left in the folder and keeps one that has a row', async () => {
-    stub({ records: [record('gone')] });
+    stub({ records: [record('gone'), record('kept')] });
     getMessagesByThreadKeys.mockResolvedValue([
       { thread_key: 'kept', folder: 'Delegated' },
       { thread_key: 'gone', folder: 'INBOX' },
@@ -125,6 +126,7 @@ describe('clearUndelegated', () => {
     await clearUndelegated(account, 'Delegated', ['kept', 'gone']);
     expect(getMessagesByThreadKeys).toHaveBeenCalledWith(ACCT, ['kept', 'gone']);
     expect(deletedKeys()).toEqual([key('gone')]);
+    expect(storage.del).not.toHaveBeenCalledWith('gtd', key('kept'));
   });
   it('keeps records in an unknown format or with an unreadable timestamp', async () => {
     stub({ records: [{ ...record('future'), value: { version: 2, delegatedAt: OLD } }, { ...record('unversioned'), value: { delegatedAt: OLD } }, record('bad', 'bad')] });
@@ -132,4 +134,16 @@ describe('clearUndelegated', () => {
     expect(deletedKeys()).toEqual([]);
   });
 
+});
+
+describe('parseContact', () => {
+  const id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  it.each([
+    { name: 'Ada', email: null }, { id: 'x', name: 'Ada' },
+    { id, name: '  ', email: null }, { id, name: 5 },
+    { id, name: 'a'.repeat(256) }, { id, email: 'a'.repeat(321) }, [],
+  ])('rejects invalid contact %j', value => { expect(parseContact(value)).toBeUndefined(); });
+  it('trims the contact', () => {
+    expect(parseContact({ id, name: '  Ada ', email: '' })).toEqual({ id, name: 'Ada', email: null });
+  });
 });

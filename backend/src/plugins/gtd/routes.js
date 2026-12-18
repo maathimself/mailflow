@@ -409,7 +409,7 @@ router.post('/delegations', async (req, res) => {
   const userId = req.session.userId;
   const saved = new Set();
   const results = [];
-  for (const messageId of new Set(messageIds)) {
+  for (const messageId of messageIds) {
     try {
       results.push(await delegateMessage(userId, messageId, contact, saved));
     } catch (err) {

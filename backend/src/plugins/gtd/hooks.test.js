@@ -9,12 +9,14 @@ vi.mock('./gtdConfig.js', () => ({
 }));
 vi.mock('./gtdTransitions.js', () => ({ runGtdTransitions: vi.fn(), threadKeysForMessageIds: vi.fn(), threadKeysInFolders: vi.fn(), runTransitionsForSentMessage: vi.fn(), invalidateOwnerAddressesCache: vi.fn() }));
 vi.mock('./gtdSections.js', () => ({ emitGtdIfRelevant: vi.fn() }));
+vi.mock('./delegations.js', () => ({ clearUndelegated: vi.fn(), sweepDelegations: vi.fn(), delegationPrefix: id => `delegation:${id}:` }));
 vi.mock('./gtdPet.js', () => ({ deleteUserPet: vi.fn() }));
 // Per-account plugin config store (backs enrichAccount / persistAccountSettings and the effective
 // gate inside getGtdConfig). Mocked at the source module so the api.js barrel re-export resolves to
 // these fns too.
 vi.mock('../accountConfig.js', () => ({ getAccountConfig: vi.fn(), setAccountConfig: vi.fn() }));
 import { query } from '../../services/db.js';
+import { clearUndelegated } from './delegations.js';
 import { getGtdFolderSet, getGtdConfig, sanitizeGtdFoldersDetailed, findGtdFolderCollisions, invalidateGtdConfigCache } from './gtdConfig.js';
 import { getAccountConfig, setAccountConfig } from '../accountConfig.js';
 import { runGtdTransitions, threadKeysForMessageIds, runTransitionsForSentMessage, invalidateOwnerAddressesCache } from './gtdTransitions.js';
@@ -179,7 +181,7 @@ describe('gtd hooks — emitAfterDeferredCopySync', () => {
 
 describe('gtd hooks — afterLabelCopy / afterLabelRemove', () => {
   beforeEach(() => {
-    query.mockReset(); runGtdTransitions.mockReset();
+    query.mockReset(); runGtdTransitions.mockReset(); clearUndelegated.mockReset();
     getGtdConfig.mockReset();
     getGtdConfig.mockResolvedValue({ enabled: false, folders: { delegated: 'Delegated' } });
   });
@@ -206,41 +208,19 @@ describe('gtd hooks — afterLabelCopy / afterLabelRemove', () => {
     await afterLabelRemove({ mgr, account: { id: 'a1', user_id: 'u1' } });
     expect(mgr.broadcast).toHaveBeenCalledWith({ type: 'gtd_sections_updated', accountId: 'a1' }, 'u1');
   });
-});
 
-describe('gtd hooks — delegation records', () => {
   const ACCT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const account = { id: ACCT, user_id: 'u1' };
-  const KEY = `delegation:${ACCT}:t1`;
-  const stubRows = rows => query.mockImplementation(async sql => {
-    if (sql.includes('FROM messages')) return { rows };
-    if (sql.includes('FROM plugin_data') && sql.startsWith('SELECT')) return { rows: [{ key: KEY, value: { version: 1, delegatedAt: '2020-01-01T00:00:00Z' } }] };
-    return { rows: [], rowCount: 0 };
-  });
-  const deletes = () => query.mock.calls.filter(([sql]) => sql.startsWith('DELETE FROM plugin_data')).map(([, params]) => params);
-  beforeEach(() => {
-    query.mockReset();
-    getGtdConfig.mockReset();
-    // GTD off: a copy removed after GTD was turned off still ends its delegation.
-    getGtdConfig.mockResolvedValue({ enabled: false, folders: { delegated: 'Delegated' } });
-  });
   afterEach(() => vi.restoreAllMocks());
 
-  it('afterLabelRemove in the Delegated folder deletes the record when no row is left', async () => {
-    stubRows([{ thread_key: 't1', folder: 'INBOX' }]);
+  it('afterLabelRemove clears the Delegated thread', async () => {
     await afterLabelRemove({ mgr: { broadcast: vi.fn() }, account, folder: 'Delegated', threadKey: 't1' });
-    expect(deletes()).toEqual([['gtd', KEY]]);
-  });
-
-  it('afterLabelRemove keeps the record while another Delegated row remains', async () => {
-    stubRows([{ thread_key: 't1', folder: 'Delegated' }]);
-    await afterLabelRemove({ mgr: { broadcast: vi.fn() }, account, folder: 'Delegated', threadKey: 't1' });
-    expect(deletes()).toEqual([]);
+    expect(clearUndelegated).toHaveBeenCalledWith(account, 'Delegated', ['t1']);
   });
 
   it('afterLabelRemove in another folder reads nothing', async () => {
     await afterLabelRemove({ mgr: { broadcast: vi.fn() }, account, folder: 'Todo', threadKey: 't1' });
-    expect(query).not.toHaveBeenCalled();
+    expect(clearUndelegated).not.toHaveBeenCalled();
   });
 
   it('afterLabelRemove still broadcasts when the config read fails, and warns instead of throwing', async () => {
@@ -250,27 +230,26 @@ describe('gtd hooks — delegation records', () => {
     await expect(afterLabelRemove({ mgr, account, folder: 'Delegated', threadKey: 't1' })).resolves.toBeUndefined();
     expect(mgr.broadcast).toHaveBeenCalledWith({ type: 'gtd_sections_updated', accountId: ACCT }, 'u1');
     expect(warn).toHaveBeenCalledWith(`GTD delegation clear failed for ${ACCT}:`, 'db down');
+    expect(clearUndelegated).not.toHaveBeenCalled();
   });
 
   it('onAccountDelete deletes every record under the account prefix', async () => {
     query.mockResolvedValue({ rowCount: 2 });
     await onAccountDelete({ accountId: ACCT, userId: 'u1' });
-    expect(deletes()).toEqual([['gtd', `delegation:${ACCT}:`]]);
+    expect(query.mock.calls.find(([sql]) => sql.startsWith('DELETE FROM plugin_data'))[1]).toEqual(['gtd', `delegation:${ACCT}:`]);
   });
 
   it('messageRowsDeleted clears a record for an ordinary Delegated removal', async () => {
-    stubRows([]);
     await messageRowsDeleted({ account, folder: 'Delegated', threadKeys: ['t1'] });
-    expect(deletes()).toEqual([['gtd', KEY]]);
+    expect(clearUndelegated).toHaveBeenCalledWith(account, 'Delegated', ['t1']);
   });
 
   it.each([
     ['a UIDVALIDITY purge', { folder: 'Delegated', purged: true }],
     ['another folder', { folder: 'Todo' }],
   ])('messageRowsDeleted clears nothing for %s', async (_, ctx) => {
-    stubRows([]);
     await messageRowsDeleted({ account, threadKeys: ['t1'], ...ctx });
-    expect(deletes()).toEqual([]);
+    expect(clearUndelegated).not.toHaveBeenCalled();
   });
 });
 

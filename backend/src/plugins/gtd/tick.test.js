@@ -146,23 +146,22 @@ describe('gtd hooks — gtdSyncTick', () => {
   });
 
   describe('delegation sweep', () => {
-    const twoFolders = { todo: 'Todo', watch: 'Todo', delegated: 'Delegated', someday: 'Todo', reference: 'Todo' };
+    const delegatedAndTodo = { todo: 'Todo', watch: 'Todo', delegated: 'Delegated', someday: 'Todo', reference: 'Todo' };
 
     it('sweeps the Delegated folder after its claimed sync, with the time that sync started', async () => {
-      getAccountConfig.mockResolvedValueOnce({ enabled: true, folders: twoFolders });
+      getAccountConfig.mockResolvedValueOnce({ enabled: true, folders: delegatedAndTodo });
       const mgr = mgrWithConnection('acct-tick-sweep', { folderFingerprint: vi.fn().mockResolvedValue('1:0:1:1') });
       const account = { id: 'acct-tick-sweep', user_id: 'user-1' };
-      const before = Date.now();
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-01T12:00:00Z'));
       await gtdSyncTick({ mgr, account });
       expect(sweepDelegations).toHaveBeenCalledTimes(1);
-      const [sweptAccount, folder, startedAt] = sweepDelegations.mock.calls[0];
-      expect([sweptAccount, folder]).toEqual([account, 'Delegated']);
-      expect(startedAt).toBeGreaterThanOrEqual(before);
-      expect(startedAt).toBeLessThanOrEqual(Date.now());
+      expect(sweepDelegations).toHaveBeenCalledWith(account, 'Delegated', Date.parse('2026-12-01T12:00:00Z'));
+      vi.useRealTimers();
     });
 
     it('does not sweep when the Delegated folder was not claimed', async () => {
-      getAccountConfig.mockResolvedValueOnce({ enabled: true, folders: twoFolders });
+      getAccountConfig.mockResolvedValueOnce({ enabled: true, folders: delegatedAndTodo });
       const mgr = mgrWithConnection('acct-tick-sweep-busy', {
         folderFingerprint: vi.fn().mockResolvedValue('1:0:1:1'),
         tryClaimFolderSync: vi.fn((_, folder) => folder !== 'Delegated'),
@@ -172,7 +171,7 @@ describe('gtd hooks — gtdSyncTick', () => {
     });
 
     it('does not sweep when the Delegated folder sync threw', async () => {
-      getAccountConfig.mockResolvedValueOnce({ enabled: true, folders: twoFolders });
+      getAccountConfig.mockResolvedValueOnce({ enabled: true, folders: delegatedAndTodo });
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const mgr = mgrWithConnection('acct-tick-sweep-err', {
         folderFingerprint: vi.fn().mockResolvedValue('1:0:1:1'),

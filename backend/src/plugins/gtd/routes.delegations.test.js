@@ -98,12 +98,6 @@ describe('POST /api/gtd/delegations — validation', () => {
     ['a bad id', { messageIds: ['bad'], contact: null }],
     ['a missing contact', { messageIds: [M1] }],
     ['a contact without an id', { messageIds: [M1], contact: { name: 'Ada', email: null } }],
-    ['a contact with a bad id', { messageIds: [M1], contact: { id: 'x', name: 'Ada' } }],
-    ['a contact with neither name nor email', { messageIds: [M1], contact: { id: CONTACT.id, name: '  ', email: null } }],
-    ['a contact with a non-string name', { messageIds: [M1], contact: { id: CONTACT.id, name: 5 } }],
-    ['a contact name over 255', { messageIds: [M1], contact: { id: CONTACT.id, name: 'a'.repeat(256) } }],
-    ['a contact email over 320', { messageIds: [M1], contact: { id: CONTACT.id, email: 'a'.repeat(321) } }],
-    ['a contact that is an array', { messageIds: [M1], contact: [] }],
   ])('rejects %s with 400 before any lookup', async (_, body) => {
     const res = await delegate(body);
     expect(res.status).toBe(400);
@@ -112,6 +106,11 @@ describe('POST /api/gtd/delegations — validation', () => {
 });
 
 describe('POST /api/gtd/delegations', () => {
+  it('returns one result for each repeated message id', async () => {
+    const items = await results(await delegate({ messageIds: [M1, M1], contact: CONTACT }));
+    expect(items.map(item => item.messageId)).toEqual([M1, M1]);
+  });
+
   it('saves each message on its own and reports a per-item error for the one that fails', async () => {
     const res = await delegate({ messageIds: [M1, M3, M2], contact: CONTACT });
     expect(res.status).toBe(200);
@@ -123,11 +122,6 @@ describe('POST /api/gtd/delegations', () => {
     // Two messages of one thread write the same key twice.
     expect(storage.put.mock.calls.map(([plugin, key]) => [plugin, key])).toEqual([['gtd', KEY], ['gtd', KEY]]);
     expect(storage.put.mock.calls[0][2]).toEqual({ value: { version: 1, contact: CONTACT, delegatedAt: items[0].delegation.delegatedAt }, ownerId: 'u1' });
-  });
-
-  it('trims the contact before storing it', async () => {
-    await delegate({ messageIds: [M1], contact: { id: CONTACT.id, name: '  Ada ', email: '' } });
-    expect(storage.put.mock.calls[0][2].value.contact).toEqual({ id: CONTACT.id, name: 'Ada', email: null });
   });
 
   it('copies nothing on a retry that finds the label and rewrites the record', async () => {
@@ -157,6 +151,7 @@ describe('POST /api/gtd/delegations', () => {
     fixture.threadCopies = [{ ...message(M2), folder: 'Todo', uid: 5 }];
     engine.removeMessageCopy.mockRejectedValueOnce(Object.assign(new Error('changed'), { copyChanged: true }));
     expect((await results(await delegate({ messageIds: [M1], contact: CONTACT })))[0]).toEqual({ messageId: M1, ok: false, error: 'changed' });
+    // The record was stored before the old-label removal reported changed.
     expect(storage.put).toHaveBeenCalledTimes(1);
   });
 

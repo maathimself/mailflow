@@ -60,6 +60,7 @@ export async function clearUndelegated(account, folder, threadKeys) {
 // older delegation look orphaned. A record whose thread key sync rewrote (the root arrived, or a
 // heal) follows the thread to its new key instead of being deleted. A record written since this
 // sync started stays: without UIDPLUS its copy reaches the cache only on a later sync.
+// A rewritten key is followed only while a live row still carries the old key as its Message-ID; if that row was removed first the contact is lost and re-delegating restores it.
 export async function sweepDelegations(account, folder, syncStartedAt) {
   if (!(await folderCacheMatchesServer(account.id, folder))) {
     logger.debug(`GTD delegation sweep skipped for ${account.id}: ${folder} cache does not match the server`);

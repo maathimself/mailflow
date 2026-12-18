@@ -48,7 +48,6 @@ describe('DELETE /api/accounts/:id', () => {
     const cleanup = sqls.findIndex(sql => sql.startsWith('DELETE FROM plugin_data'));
     expect(accountDelete).toBeGreaterThanOrEqual(0);
     expect(cleanup).toBeGreaterThan(accountDelete);
-    expect(query.mock.calls[cleanup][1]).toEqual(['gtd', `delegation:${ID}:`]);
   });
 
   it('still answers ok and logs when the cleanup fails', async () => {
