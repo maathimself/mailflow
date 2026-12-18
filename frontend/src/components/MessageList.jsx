@@ -2378,7 +2378,12 @@ function MailboxList({ searchTarget }) {
         bulkArchiveRef.current(ids, msgs);
       } else if (selectedMessageId) {
         const msg = findVisibleArchiveMessage(pool, selectedMessageId, threadMessages);
-        if (!msg) return;
+        if (!msg) {
+          // A GTD-tab reader is not a row of this list: the pane showing it archives it, as its own
+          // Archive button does (like the spam and move shortcuts).
+          if (getState().activeGtdTab && selectedMessage(getState())) shortcutBus.emit('archiveOpen');
+          return;
+        }
         // In one account's view a message opened from a notification, a link or the GTD sidebar
         // speaks for its own account (ReadingPane), even when a row's cached conversation also
         // holds it (#476). Archiving a row of another account would take that account's copies,

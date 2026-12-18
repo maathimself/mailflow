@@ -645,6 +645,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
 
   // Keep pane action refs current every render
   paneActionsRef.current = {
+    archive: () => { if (message) handleArchive(); },
     snooze: () => {
       const rect = moveBtnRef.current?.getBoundingClientRect();
       if (rect && message) setContextMenu({ x: rect.left, y: rect.bottom + 4, message, defaultSnoozeView: true });
@@ -689,6 +690,13 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       if (windowMessageId == null && topOpenMessageWindow(useStore.getState())) return;
       paneActionsRef.current.openMove();
     };
+    // The archive key or palette entry on a GTD-tab reader, which the list cannot archive: this pane's
+    // own Archive button.
+    const onArchiveOpen = () => {
+      if (!active()) return;
+      if (windowMessageId == null && topOpenMessageWindow(useStore.getState())) return;
+      paneActionsRef.current.archive();
+    };
     // The command palette's Snooze: the toolbar's snooze picker, opened the way Move's is.
     const onSnoozeOpen = () => {
       if (!active()) return;
@@ -711,6 +719,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     shortcutBus.on('markSpamOpen', onMarkSpam);
     shortcutBus.on('moveToFolderOpen', onMoveToFolder);
     shortcutBus.on('snoozeOpen', onSnoozeOpen);
+    shortcutBus.on('archiveOpen', onArchiveOpen);
 
     return () => {
       shortcutBus.off('reply',         onReply);
@@ -723,6 +732,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       shortcutBus.off('markSpamOpen', onMarkSpam);
       shortcutBus.off('moveToFolderOpen', onMoveToFolder);
       shortcutBus.off('snoozeOpen', onSnoozeOpen);
+      shortcutBus.off('archiveOpen', onArchiveOpen);
     };
   }, [windowMessageId]);
 

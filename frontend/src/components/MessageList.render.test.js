@@ -96,6 +96,7 @@ const { resolveConversationSelection } = await import('../utils/conversation.js'
 const { openAdjacentRow, advanceSelectionAfterRemoval } = await import('../utils/listSelection.js');
 const MessageList = (await import('./MessageList.jsx')).default;
 const MessagePane = (await import('./MessagePane.jsx')).default;
+const CommandPalette = (await import('./CommandPalette.jsx')).default;
 
 const ACCOUNT = { id: 'acct-1', email_address: 'a@example.com', name: 'A', color: '#6366f1', include_in_unified_inbox: true };
 const MESSAGE = {
@@ -112,7 +113,7 @@ let container, root;
 
 // Mount fresh for each scenario. MessageList refetches on mount and overwrites anything seeded
 // in the store, so the fixture is served through fetch rather than set as state.
-async function mount({ rows, threadedView, folder = 'INBOX', accountId = 'acct-1', accounts = [ACCOUNT], pane = false }) {
+async function mount({ rows, threadedView, folder = 'INBOX', accountId = 'acct-1', accounts = [ACCOUNT], pane = false, palette = false }) {
   SERVED = rows;
   if (root) await React.act(async () => root.unmount());
   container = dom.window.document.getElementById('root');
@@ -125,7 +126,7 @@ async function mount({ rows, threadedView, folder = 'INBOX', accountId = 'acct-1
   });
   await React.act(async () => {
     root = createRoot(container);
-    root.render(pane ? React.createElement(React.Fragment, null, React.createElement(MessageList), React.createElement(MessagePane)) : React.createElement(MessageList));
+    root.render(pane ? React.createElement(React.Fragment, null, React.createElement(MessageList), React.createElement(MessagePane), palette && React.createElement(CommandPalette, { open: true, onClose() {} })) : React.createElement(MessageList));
   });
 }
 
@@ -2776,8 +2777,8 @@ test('removing a GTD reader advances in the displayed section only', async (t) =
 });
 
 
-// The reading pane's own Archive button: the archive key has no GTD reader to act on.
-const archiveButton = () => container.querySelector('button[aria-label="message.archive"]');
+// The command palette's Archive entry, as a user would pick it.
+const paletteArchive = () => [...container.querySelectorAll('div')].find(el => el.style.cursor === 'pointer' && el.textContent === 'message.archive');
 
 test('GTD archive carries rapid reader navigation across a cleared selection', async (t) => {
   const { api } = await import('../utils/api.js');
@@ -2799,12 +2800,12 @@ test('GTD archive carries rapid reader navigation across a cleared selection', a
     useStore.setState({ layout: original.layout, selectedMessageId: null, activeGtdTab: null, gtdSections: null, enabledPlugins: original.enabledPlugins, markReadBehavior: original.markReadBehavior, afterRemove: original.afterRemove, notifications: [] });
   });
   useStore.setState({ layout: 'superhuman', selectedMessageId: null, afterRemove: 'next', notifications: [], markReadBehavior: 'manual' });
-  await mount({ rows: [MESSAGE], threadedView: false, accounts: [{ ...ACCOUNT, gtd_enabled: true }], pane: true });
+  await mount({ rows: [MESSAGE], threadedView: false, accounts: [{ ...ACCOUNT, gtd_enabled: true }], pane: true, palette: true });
   for (const row of rows) ROUTES[`/mail/messages/${row.id}`] = [200, row];
   await React.act(async () => useStore.setState({ enabledPlugins: ['gtd'], activeGtdTab: 'todo', gtdSections: { todo: { threads: rows } } }));
   await React.act(async () => { container.querySelector('[data-gtd-rowid="gtd-chain-2"]').click(); });
   api.getMessage = async id => { requested.push(id); await gate; return rows.find(row => row.id === id); };
-  await React.act(async () => archiveButton().click());
+  await React.act(async () => paletteArchive().click());
   assert.equal(useStore.getState().selectedMessageId, null);
   await React.act(async () => { shortcutBus.emit('nextMessage'); shortcutBus.emit('nextMessage'); shortcutBus.emit('prevMessage'); });
   assert.deepEqual(requested, [rows[2].id, rows[3].id, rows[0].id, rows[3].id]);
@@ -2823,7 +2824,7 @@ test('GTD reader archive advances and respects changed folder or reader', async 
   api.getGtdSections = async () => ({ sections: { todo: { threads: rows } } });
   t.after(async () => { await React.act(async () => { flushUndoables(); }); api.bulkArchive = archive; api.getGtdSections = getSections; if (root) await React.act(async () => root.unmount()); root = null; ROUTES = {}; useStore.setState({ layout: original.layout, selectedMessageId: null, activeGtdTab: null, gtdSections: null, enabledPlugins: original.enabledPlugins, markReadBehavior: original.markReadBehavior, afterRemove: original.afterRemove, notifications: [] }); });
   useStore.setState({ layout: 'superhuman', selectedMessageId: null, afterRemove: 'next', notifications: [], markReadBehavior: 'manual' });
-  await mount({ rows: [MESSAGE], threadedView: false, accounts: [{ ...ACCOUNT, gtd_enabled: true }], pane: true });
+  await mount({ rows: [MESSAGE], threadedView: false, accounts: [{ ...ACCOUNT, gtd_enabled: true }], pane: true, palette: true });
   for (const row of rows) ROUTES[`/mail/messages/${row.id}`] = [200, row];
   await React.act(async () => useStore.setState({ enabledPlugins: ['gtd'], activeGtdTab: 'todo', gtdSections: { todo: { threads: rows } } }));
   const getMessage = api.getMessage;
@@ -2836,7 +2837,7 @@ test('GTD reader archive advances and respects changed folder or reader', async 
     await React.act(async () => useStore.setState({ activeGtdTab: 'todo', gtdSections: { todo: { threads: rows } } }));
     await React.act(async () => { container.querySelector('[data-gtd-rowid="gtd-action-2"]').click(); });
     api.getMessage = async id => { await gate; return rows.find(row => row.id === id); };
-    await React.act(async () => archiveButton().click());
+    await React.act(async () => paletteArchive().click());
     await React.act(async () => useStore.setState(change === 'folder'
       ? { selectedFolder: 'Archive', selectedMessageId: null }
       : { selectedMessageId: MESSAGE.id }));
@@ -2847,7 +2848,7 @@ test('GTD reader archive advances and respects changed folder or reader', async 
   api.getMessage = getMessage;
   await React.act(async () => { useStore.setState({ selectedFolder: 'INBOX', activeGtdTab: 'todo', gtdSections: { todo: { threads: rows } } }); });
   await React.act(async () => { container.querySelector('[data-gtd-rowid="gtd-action-2"]').click(); });
-  await React.act(async () => { archiveButton().click(); });
+  await React.act(async () => { paletteArchive().click(); });
   assert.equal(useStore.getState().selectedMessageId, rows[2].id);
   await React.act(async () => useStore.getState().notifications.find(n => n.title === 'message.archived.title').onUndo());
 });

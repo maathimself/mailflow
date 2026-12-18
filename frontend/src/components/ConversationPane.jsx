@@ -256,6 +256,9 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
     const button = moveButtonRef.current;
     if (button) openPicker({ currentTarget: button }, 'move');
   };
+  // And the archive key or palette entry on a GTD-tab reader, which the list cannot archive: this bar's Archive.
+  const archiveShortcutRef = useRef(null);
+  archiveShortcutRef.current = () => runAction('archive', archiveThread);
   // And the palette's Snooze: this bar's Snooze picker, under its button.
   const snoozeShortcutRef = useRef(null);
   snoozeShortcutRef.current = () => {
@@ -269,13 +272,16 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
     const onMarkSpam = () => { if (!onTop()) spamShortcutRef.current(); };
     const onMoveToFolder = () => { if (!onTop()) moveShortcutRef.current(); };
     const onSnoozeOpen = () => { if (!onTop()) snoozeShortcutRef.current(); };
+    const onArchiveOpen = () => { if (!onTop()) archiveShortcutRef.current(); };
     shortcutBus.on('markSpamOpen', onMarkSpam);
     shortcutBus.on('moveToFolderOpen', onMoveToFolder);
     shortcutBus.on('snoozeOpen', onSnoozeOpen);
+    shortcutBus.on('archiveOpen', onArchiveOpen);
     return () => {
       shortcutBus.off('markSpamOpen', onMarkSpam);
       shortcutBus.off('moveToFolderOpen', onMoveToFolder);
       shortcutBus.off('snoozeOpen', onSnoozeOpen);
+      shortcutBus.off('archiveOpen', onArchiveOpen);
     };
   }, [selectedHere]);
 
