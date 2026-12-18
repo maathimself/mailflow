@@ -40,6 +40,24 @@ android {
             }
         }
     }
+    buildFeatures {
+        buildConfig = true
+    }
+    // github: the APK attached to GitHub releases, which checks GitHub for new versions and
+    // installs them itself. play: the Google Play build, which Play updates. Play forbids apps
+    // that update themselves, so it has no updater and no REQUEST_INSTALL_PACKAGES permission
+    // (that permission is declared only in src/github/AndroidManifest.xml).
+    flavorDimensions = ["distribution"]
+    productFlavors {
+        github {
+            dimension "distribution"
+            buildConfigField "boolean", "SELF_UPDATE", "true"
+        }
+        play {
+            dimension "distribution"
+            buildConfigField "boolean", "SELF_UPDATE", "false"
+        }
+    }
     buildTypes {
         release {
             if (hasReleaseSigning) {
@@ -53,7 +71,7 @@ android {
 
 gradle.taskGraph.whenReady { taskGraph ->
     def releaseBuildRequested = taskGraph.allTasks.any { task ->
-        task.project == project && ['assembleRelease', 'bundleRelease'].contains(task.name)
+        task.project == project && task.name ==~ /(assemble|bundle)\w*Release/
     }
 
     if (releaseBuildRequested && !hasReleaseSigning) {

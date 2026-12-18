@@ -101,8 +101,18 @@ public class MailFlowNativePlugin extends Plugin {
     public void load() {
         instance = this;
         createNotificationChannel(getContext());
+        if (!BuildConfig.SELF_UPDATE) return;
         restoreDownloadedUpdateState();
         checkForUpdatesInBackground(false, null);
+    }
+
+    // The Google Play build is updated by Play and must not fetch or install APKs itself.
+    private static JSObject storeManagedUpdateResult() {
+        JSObject result = new JSObject();
+        result.put("updateAvailable", false);
+        result.put("installed", false);
+        result.put("reason", "store-managed");
+        return result;
     }
 
     @PluginMethod
@@ -208,6 +218,10 @@ public class MailFlowNativePlugin extends Plugin {
 
     @PluginMethod
     public void checkForUpdates(PluginCall call) {
+        if (!BuildConfig.SELF_UPDATE) {
+            call.resolve(storeManagedUpdateResult());
+            return;
+        }
         checkForUpdatesInBackground(Boolean.TRUE.equals(call.getBoolean("verbose")), call);
     }
 
@@ -284,12 +298,20 @@ public class MailFlowNativePlugin extends Plugin {
 
     @PluginMethod
     public void installDownloadedUpdate(PluginCall call) {
+        if (!BuildConfig.SELF_UPDATE) {
+            call.resolve(storeManagedUpdateResult());
+            return;
+        }
         JSObject result = showUpdateReadyDialog();
         call.resolve(result);
     }
 
     @PluginMethod
     public void openDownloadedUpdate(PluginCall call) {
+        if (!BuildConfig.SELF_UPDATE) {
+            call.resolve(storeManagedUpdateResult());
+            return;
+        }
         JSObject result = showUpdateReadyDialog();
         call.resolve(result);
     }
@@ -689,13 +711,13 @@ public class MailFlowNativePlugin extends Plugin {
     }
 
     static void installDownloadedUpdateFromIntent() {
-        if (instance != null) {
+        if (BuildConfig.SELF_UPDATE && instance != null) {
             instance.showUpdateReadyDialog();
         }
     }
 
     static void resumePendingUpdateInstall() {
-        if (instance != null) {
+        if (BuildConfig.SELF_UPDATE && instance != null) {
             instance.continuePendingUpdateInstall();
         }
     }
@@ -1284,13 +1306,15 @@ public class MailFlowNativePlugin extends Plugin {
         if (manager != null) {
             manager.createNotificationChannel(channel);
 
-            NotificationChannel updatesChannel = new NotificationChannel(
-                CHANNEL_UPDATES,
-                "Updates",
-                NotificationManager.IMPORTANCE_DEFAULT
-            );
-            updatesChannel.setDescription("MailFlow app update notifications.");
-            manager.createNotificationChannel(updatesChannel);
+            if (BuildConfig.SELF_UPDATE) {
+                NotificationChannel updatesChannel = new NotificationChannel(
+                    CHANNEL_UPDATES,
+                    "Updates",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                );
+                updatesChannel.setDescription("MailFlow app update notifications.");
+                manager.createNotificationChannel(updatesChannel);
+            }
 
             NotificationChannel connectionChannel = new NotificationChannel(
                 CHANNEL_CONNECTION,
