@@ -126,3 +126,10 @@ test('the header clears the status bar that the workspace no longer pads for', (
   assert.match(header['min-height'], /var\(--sat\)/);
   assert.match(decls('[data-mailflow-layout="gmail"] .gmail-shell')['grid-template-rows'], /var\(--sat\)/);
 });
+
+test('a header search slot with nothing in it takes no room', () => {
+  // The Scheduled view has no search of its own to place there, so the slot stays empty.
+  const values = {};
+  css.walkRules('[data-mailflow-layout="gmail"] .gmail-search-slot:empty', rule => rule.walkDecls(decl => { values[decl.prop] = decl.value; }));
+  assert.equal(values.display, 'none');
+});
