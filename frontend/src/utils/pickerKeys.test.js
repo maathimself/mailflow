@@ -56,3 +56,14 @@ test('keys stay in the picker, a letter on a row goes to the filter, Escape is l
   assert.equal(p.press('j').stopped, true, 'typed into the filter, kept from the list');
   assert.deepEqual(p.press('Escape'), { prevented: false, stopped: false });
 });
+
+test('Enter in the filter picks the first contact row, and still skips an action row', () => {
+  const p = picker();
+  const box = p.field.parentElement;
+  box.querySelectorAll('[data-picker-row="folder"]').forEach(row => row.remove());
+  box.insertAdjacentHTML('beforeend', '<button data-picker-row="contact" tabindex="-1">Casey Lee</button>');
+  box.querySelector('[data-picker-row="contact"]').addEventListener('click', () => p.clicked.push('Casey Lee'));
+  p.field.value = 'ca';
+  p.press('Enter');
+  assert.deepEqual(p.clicked, ['Casey Lee'], 'the contact row, not the action row above it');
+});

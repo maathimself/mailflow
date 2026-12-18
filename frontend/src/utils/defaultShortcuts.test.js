@@ -41,6 +41,9 @@ describe('general shortcut resolution', () => {
     // #849: Shift+V moves; a plain v stays GTD Reference.
     assert.equal(resolveShortcutAction(keyEvent('V', { shiftKey: true })), 'moveToFolder');
     assert.equal(resolveShortcutAction(keyEvent('v')), 'gtdReference');
+    // Shift+D picks a person for the delegation; a plain d stays GTD Delegated.
+    assert.equal(resolveShortcutAction(keyEvent('D', { shiftKey: true })), 'gtdDelegateContact');
+    assert.equal(resolveShortcutAction(keyEvent('d')), 'gtdDelegated');
     assert.equal(resolveShortcutAction(keyEvent('e', { ctrlKey: true })), null);
     assert.equal(resolveShortcutAction(keyEvent('Enter', { ctrlKey: true, shiftKey: true })), null);
     assert.equal(resolveShortcutAction(keyEvent('r', { shiftKey: true })), null);

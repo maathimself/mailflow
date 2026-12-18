@@ -2379,6 +2379,23 @@
     "doneFailed": "Nie udało się oznaczyć jako gotowe",
     "doneArchiveFailed": "Oznaczono jako gotowe, ale archiwizacja nie powiodła się — wiadomość nadal znajduje się w skrzynce odbiorczej",
     "doneThreadRemains": "Nie udało się usunąć niektórych wiadomości z tej rozmowy, więc pozostaje ona w swojej sekcji GTD",
+    "delegate": {
+      "title": "Deleguj wiadomość",
+      "titleMany": "Deleguj wiadomości · {{total}}",
+      "hint": "Wybierz kontakt lub deleguj bez przypisywania osoby.",
+      "search": "Szukaj kontaktów",
+      "empty": "Nie znaleziono kontaktów",
+      "retry": "Spróbuj ponownie",
+      "loadFailed": "Nie udało się wczytać kontaktów",
+      "withoutPerson": "Deleguj bez osoby",
+      "success": "Delegowano",
+      "partial": "Delegowano {{done}} z {{total}}",
+      "failed": "Nie udało się delegować",
+      "tooMany": "Jednocześnie można delegować najwyżej {{max}} wiadomości",
+      "shortcutLabel": "Deleguj kontaktowi",
+      "shortcutDescription": "Wybierz kontakt dla zaznaczonej wiadomości",
+      "pillAria": "Delegowano kontaktowi {{name}}"
+    },
     "state": {
       "todo": "Do zrobienia",
       "watch": "Do obserwowania",

@@ -2357,6 +2357,23 @@
     "doneFailed": "Couldn't mark done",
     "doneArchiveFailed": "Marked done, but archiving failed — still in your Inbox",
     "doneThreadRemains": "Some messages in this conversation couldn't be cleared, so it stays in its GTD section",
+    "delegate": {
+      "title": "Delegate message",
+      "titleMany": "Delegate messages · {{total}}",
+      "hint": "Choose a contact, or delegate without assigning a person.",
+      "search": "Search contacts",
+      "empty": "No contacts found",
+      "retry": "Try again",
+      "loadFailed": "Couldn't load contacts",
+      "withoutPerson": "Delegate without person",
+      "success": "Delegated",
+      "partial": "Delegated {{done}} of {{total}}",
+      "failed": "Could not delegate",
+      "tooMany": "You can delegate at most {{max}} messages at once",
+      "shortcutLabel": "Delegate to contact",
+      "shortcutDescription": "Choose a contact for the selected message",
+      "pillAria": "Delegated to {{name}}"
+    },
     "state": {
       "todo": "Todo",
       "watch": "Watch",

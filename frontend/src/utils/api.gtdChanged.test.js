@@ -16,3 +16,20 @@ test('a refused label removal carries the server\'s changed flag, and only-copy 
     globalThis.fetch = originalFetch;
   }
 });
+
+test('gtdDelegate posts the message ids and the contact snapshot, or null for nobody', async () => {
+  const originalFetch = globalThis.fetch;
+  const sent = [];
+  try {
+    globalThis.fetch = async (url, init) => { sent.push([url, init.method, JSON.parse(init.body)]); return { ok: true, status: 200, json: async () => ({ results: [] }) }; };
+    const contact = { id: '11111111-1111-4111-8111-111111111111', name: 'Casey Lee', email: 'casey@example.invalid' };
+    await api.gtdDelegate(['a', 'b'], contact);
+    await api.gtdDelegate(['a'], null);
+    assert.deepEqual(sent, [
+      ['/api/gtd/delegations', 'POST', { messageIds: ['a', 'b'], contact }],
+      ['/api/gtd/delegations', 'POST', { messageIds: ['a'], contact: null }],
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

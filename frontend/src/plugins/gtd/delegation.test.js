@@ -1,0 +1,234 @@
+import { afterEach, beforeEach, describe, it, mock } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  MAX_DELEGATION_MESSAGES, closeDelegation, contactSnapshot, getDelegationSnapshot,
+  startDelegation, submitDelegation, subscribeDelegation,
+} from './delegation.js';
+import { getGtdMetadataRefreshGeneration } from './metadataStore.js';
+import { beginGtdClassification, endGtdClassification, rememberGtdRailSelection, getGtdRailSelection } from '../../utils/gtdHotkeys.js';
+
+const t = (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key);
+const CASEY = { id: '11111111-1111-4111-8111-111111111111', name: 'Casey Lee', email: 'casey@example.invalid' };
+
+function harness({ connected = true, statusError = false, reply, replyError } = {}) {
+  const calls = { status: 0, delegate: [], notifications: [], removed: [], fetches: 0, deselected: 0 };
+  const state = {
+    selectedMessageId: 'a',
+    addNotification: n => calls.notifications.push(n),
+    removeMessage: id => calls.removed.push(id),
+    setSelectedMessage: () => { calls.deselected += 1; },
+    scheduleGtdSectionsFetch: () => { calls.fetches += 1; },
+  };
+  const api = {
+    carddav: { status: async () => { calls.status += 1; if (statusError) throw new Error('offline'); return { connected }; } },
+    gtdDelegate: async (...args) => {
+      calls.delegate.push(args);
+      if (replyError) throw new Error(replyError);
+      return reply ?? { results: args[0].map(messageId => ({ messageId, ok: true, delegation: null, sourceRemoved: false })) };
+    },
+  };
+  const phases = [];
+  const unsubscribe = subscribeDelegation(() => phases.push({ ...getDelegationSnapshot() }));
+  return { calls, phases, unsubscribe, deps: { api, store: { getState: () => state }, t } };
+}
+
+describe('contactSnapshot', () => {
+  it('keeps the id, trims, and clips a name to the server limits', () => {
+    assert.deepEqual(contactSnapshot({ id: CASEY.id, display_name: '  Casey Lee ', primary_email: ' casey@example.invalid ' }), CASEY);
+    assert.equal(contactSnapshot({ id: CASEY.id, display_name: 'x'.repeat(300), primary_email: 'a@example.invalid' }).name.length, 255);
+  });
+
+  it('drops an email past 320 characters and treats an empty one as absent', () => {
+    const long = `${'x'.repeat(320)}@example.invalid`;
+    assert.deepEqual(contactSnapshot({ id: CASEY.id, display_name: 'Casey', primary_email: long }), { id: CASEY.id, name: 'Casey', email: null });
+    assert.deepEqual(contactSnapshot({ id: CASEY.id, display_name: 'Casey', primary_email: '   ' }), { id: CASEY.id, name: 'Casey', email: null });
+  });
+
+  it('is null when neither a name nor an email is left, or there is no id', () => {
+    assert.equal(contactSnapshot({ id: CASEY.id, display_name: ' ', primary_email: '' }), null);
+    assert.equal(contactSnapshot({ id: CASEY.id, display_name: null, primary_email: `${'x'.repeat(330)}@example.invalid` }), null);
+    assert.equal(contactSnapshot({ display_name: 'Casey' }), null);
+    assert.equal(contactSnapshot(null), null);
+  });
+});
+
+describe('startDelegation', () => {
+  beforeEach(() => { closeDelegation(); mock.method(console, 'error', () => {}); });
+  afterEach(() => mock.restoreAll());
+
+  it('refuses more than 100 messages with a notification, no request and nothing open', async () => {
+    const h = harness();
+    await startDelegation(Array.from({ length: MAX_DELEGATION_MESSAGES + 1 }, (_, i) => `m${i}`), h.deps);
+    assert.equal(h.calls.notifications.length, 1);
+    assert.equal(h.calls.notifications[0].type, 'error');
+    assert.match(h.calls.notifications[0].title, /gtd\.delegate\.tooMany .*100/);
+    assert.deepEqual(h.calls.delegate, []);
+    assert.equal(h.calls.status, 0);
+    assert.equal(getDelegationSnapshot().phase, 'closed');
+    h.unsubscribe();
+  });
+
+  it('collapses duplicates, drops empty ids, and does nothing for none', async () => {
+    const h = harness();
+    await startDelegation(['a', 'b', 'a', null], h.deps);
+    assert.deepEqual([...getDelegationSnapshot().ids], ['a', 'b']);
+    assert.ok(Object.isFrozen(getDelegationSnapshot().ids));
+    closeDelegation();
+    await startDelegation([], h.deps);
+    assert.equal(h.calls.status, 1);
+    h.unsubscribe();
+  });
+
+  it('opens the picker without a request when CardDAV is connected', async () => {
+    const h = harness({ connected: true });
+    await startDelegation(['a'], h.deps);
+    assert.equal(getDelegationSnapshot().phase, 'picker');
+    assert.equal(getDelegationSnapshot().busy, false);
+    assert.deepEqual(h.calls.delegate, []);
+    h.unsubscribe();
+  });
+
+  it('opens the picker when the status call throws, so its own load shows the error', async () => {
+    const h = harness({ statusError: true });
+    await startDelegation(['a'], h.deps);
+    assert.equal(getDelegationSnapshot().phase, 'picker');
+    assert.deepEqual(h.calls.delegate, []);
+    h.unsubscribe();
+  });
+
+  it('delegates to nobody at once without CardDAV, and the picker never shows', async () => {
+    const h = harness({ connected: false });
+    await startDelegation(['a', 'b'], h.deps);
+    assert.deepEqual(h.calls.delegate, [[['a', 'b'], null]]);
+    assert.ok(h.phases.length > 0);
+    assert.ok(h.phases.every(snapshot => snapshot.phase !== 'picker'), 'no snapshot opens the dialog');
+    assert.ok(h.phases.some(snapshot => snapshot.busy), 'but the request is marked running');
+    assert.equal(getDelegationSnapshot().phase, 'closed');
+    assert.equal(h.calls.notifications[0].title, 'gtd.delegate.success');
+    h.unsubscribe();
+  });
+});
+
+describe('submitDelegation', () => {
+  beforeEach(() => { closeDelegation(); mock.method(console, 'error', () => {}); });
+  afterEach(() => mock.restoreAll());
+
+  async function open(h, ids = ['a']) {
+    await startDelegation(ids, h.deps);
+    assert.equal(getDelegationSnapshot().phase, 'picker');
+  }
+
+  it('sends the snapshot of the chosen contact for the frozen ids and closes', async () => {
+    const h = harness();
+    await open(h, ['a', 'b']);
+    await submitDelegation(CASEY, h.deps);
+    assert.deepEqual(h.calls.delegate, [[['a', 'b'], CASEY]]);
+    assert.equal(getDelegationSnapshot().phase, 'closed');
+    assert.equal(getDelegationSnapshot().busy, false);
+    h.unsubscribe();
+  });
+
+  it('refreshes metadata and sections once for the whole batch', async () => {
+    const h = harness();
+    await open(h, ['a', 'b', 'c']);
+    const before = getGtdMetadataRefreshGeneration();
+    await submitDelegation(null, h.deps);
+    assert.equal(getGtdMetadataRefreshGeneration(), before + 1);
+    assert.equal(h.calls.fetches, 1);
+    h.unsubscribe();
+  });
+
+  it('reports success, partial and failed from the per-message results, with no Undo', async () => {
+    for (const [oks, title, type] of [
+      [[true, true], 'gtd.delegate.success', undefined],
+      [[true, false], 'gtd.delegate.partial {"done":1,"total":2}', undefined],
+      [[false, false], 'gtd.delegate.failed', 'error'],
+    ]) {
+      const h = harness({ reply: { results: oks.map((ok, i) => (ok ? { messageId: `m${i}`, ok, delegation: null } : { messageId: `m${i}`, ok, error: 'failed' })) } });
+      await open(h, ['m0', 'm1']);
+      await submitDelegation(CASEY, h.deps);
+      assert.equal(h.calls.notifications.length, 1);
+      const [notification] = h.calls.notifications;
+      assert.equal(notification.title, title);
+      assert.equal(notification.type, type);
+      assert.equal(notification.pluginId, 'gtd');
+      assert.equal(notification.onUndo, undefined);
+      h.unsubscribe();
+      closeDelegation();
+    }
+  });
+
+  it('takes a delegated message whose source was removed out of the list and the selection', async () => {
+    rememberGtdRailSelection({ id: 'a', message_id: '<a@example.invalid>' }, 'todo');
+    const h = harness({ reply: { results: [
+      { messageId: 'a', ok: true, delegation: null, sourceRemoved: true },
+      { messageId: 'b', ok: true, delegation: null, sourceRemoved: false },
+      { messageId: 'c', ok: false, error: 'failed', sourceRemoved: true },
+    ] } });
+    await open(h, ['a', 'b', 'c']);
+    await submitDelegation(null, h.deps);
+    assert.deepEqual(h.calls.removed, ['a']);
+    assert.equal(h.calls.deselected, 1, 'a is the selected message');
+    assert.equal(getGtdRailSelection(), null);
+    h.unsubscribe();
+  });
+
+  it('returns to the picker with the error when the request throws', async () => {
+    const h = harness({ replyError: 'Network down' });
+    await open(h);
+    await submitDelegation(CASEY, h.deps);
+    const snapshot = getDelegationSnapshot();
+    assert.equal(snapshot.phase, 'picker');
+    assert.equal(snapshot.busy, false);
+    assert.equal(snapshot.error, 'Network down');
+    assert.equal(h.calls.notifications[0].type, 'error');
+    // A retry sends again and clears the error on success.
+    h.deps.api.gtdDelegate = async ids => ({ results: ids.map(messageId => ({ messageId, ok: true })) });
+    await submitDelegation(CASEY, h.deps);
+    assert.equal(getDelegationSnapshot().phase, 'closed');
+    h.unsubscribe();
+  });
+
+  it('closes quietly when a request without the dialog throws', async () => {
+    const h = harness({ connected: false, replyError: 'Network down' });
+    await startDelegation(['a'], h.deps);
+    assert.equal(getDelegationSnapshot().phase, 'closed');
+    assert.equal(getDelegationSnapshot().busy, false);
+    assert.equal(h.calls.notifications.length, 1);
+    assert.equal(h.calls.notifications[0].type, 'error');
+    h.unsubscribe();
+  });
+
+  it('sends nothing and closes when every message is already being classified', async () => {
+    const h = harness();
+    await open(h, ['a', 'b']);
+    assert.ok(beginGtdClassification('a') && beginGtdClassification('b'));
+    try {
+      await submitDelegation(CASEY, h.deps);
+      assert.deepEqual(h.calls.delegate, []);
+      assert.equal(getDelegationSnapshot().phase, 'closed');
+    } finally { endGtdClassification('a'); endGtdClassification('b'); }
+    h.unsubscribe();
+  });
+
+  it('skips a message in flight, and holds the others until the request ends', async () => {
+    const h = harness();
+    await open(h, ['a', 'b']);
+    assert.ok(beginGtdClassification('a'));
+    let during;
+    const sent = [];
+    h.deps.api.gtdDelegate = async ids => {
+      sent.push(ids);
+      during = beginGtdClassification('b');
+      return { results: ids.map(messageId => ({ messageId, ok: true })) };
+    };
+    try {
+      await submitDelegation(CASEY, h.deps);
+      assert.deepEqual(sent, [['b']], 'a is skipped');
+      assert.equal(during, false, 'b is held while its request runs');
+      assert.equal(beginGtdClassification('b'), true, 'and released afterwards');
+      endGtdClassification('b');
+    } finally { endGtdClassification('a'); }
+    h.unsubscribe();
+  });
+});

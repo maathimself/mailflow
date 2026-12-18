@@ -29,14 +29,30 @@ function wholeDays(date, now) {
   return Math.max(0, Math.floor((now - timestamp) / DAY_MS));
 }
 
+// The age of a waiting state: whole days since its oldest labeled message (the chip's number), or
+// the message's own date when the metadata names no date for the state. null when unreadable.
+export function waitingDays(metadata, state, now) {
+  const hasStateDate = Object.hasOwn(metadata?.dates || {}, state);
+  return wholeDays(hasStateDate ? metadata.dates[state] : metadata?.date, now);
+}
+
+export const DELEGATED_PILL = { color: COLORS.delegated, background: BACKGROUNDS.delegated };
+
+// The delegate pill: who a thread went to and the same day count as the Delegated chip, or null when
+// the thread has no person (delegated without one, or by d).
+export function buildDelegationPill(metadata, now = Date.now()) {
+  const contact = metadata?.delegation?.contact;
+  const label = contact?.name || contact?.email;
+  if (!label) return null;
+  return { label, email: contact.email || null, days: waitingDays(metadata, 'delegated', now) };
+}
+
 export function buildInboxGtdIndicators(metadata, t, now = Date.now()) {
   if (!Array.isArray(metadata?.states)) return [];
   const states = new Set(metadata.states.filter(state => STATE_ORDER.includes(state)));
   return STATE_ORDER.filter(state => states.has(state)).map(state => {
     const waiting = WAITING_STATES.has(state);
-    const hasStateDate = Object.hasOwn(metadata.dates || {}, state);
-    const stateDate = hasStateDate ? metadata.dates[state] : metadata.date;
-    const days = waiting ? wholeDays(stateDate, now) : null;
+    const days = waiting ? waitingDays(metadata, state, now) : null;
     const stale = waiting && days != null && days > STALE_DAYS;
     return {
       state,

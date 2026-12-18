@@ -3,6 +3,7 @@ import { GTD_STATES, GTD_COLORS, resolveAccountGtdFolders, gtdStatesInFolders, u
 import { useStore } from '../../store/index.js';
 import { api } from '../../utils/api.js';
 import { classifyWithUndo } from '../../utils/gtdClassification.js';
+import { startDelegation } from './delegation.js';
 
 // GTD's context-menu contributions, injected into core's 'context-menu-actions' collector so the
 // menu itself carries no GTD-specific code. Placement is preserved: core splices these items into
@@ -13,7 +14,7 @@ import { classifyWithUndo } from '../../utils/gtdClassification.js';
 // The classify + remove submenu shown when the "GTD" item is opened. Renders its own back row and
 // takes over the menu content area (via core's generic plugin-submenu view). Classify offers every
 // state; "Remove from <state>" is offered only for the states this thread is actually labelled with.
-function GtdContextSubmenu({ message, account, onClose, onBack }) {
+function GtdContextSubmenu({ message, account, targetMessageIds, onClose, onBack }) {
   const { t } = useTranslation();
   const addNotification = useStore(s => s.addNotification);
   const scheduleGtdSectionsFetch = useStore(s => s.scheduleGtdSectionsFetch);
@@ -21,7 +22,13 @@ function GtdContextSubmenu({ message, account, onClose, onBack }) {
   const removableStates = gtdStatesInFolders(message.folders, gtdFolders);
   // Classify = COPY into the state's label folder (message stays put); remove = strip that label.
   // Store-based, so they run the same on every surface — no dependency on the caller's onAction.
+  // Delegated acts on the whole selection and asks for a person when CardDAV is connected.
   const classify = (state) => {
+    if (state === 'delegated') {
+      void startDelegation(targetMessageIds, { api, store: useStore, t });
+      onClose();
+      return;
+    }
     void classifyWithUndo(message.id, state, {
       api,
       store: useStore,
@@ -83,11 +90,11 @@ function GtdContextSubmenu({ message, account, onClose, onBack }) {
 }
 
 // Build GTD's context-menu items for the 'context-menu-actions' collector. ctx (from ContextMenu):
-// { message, account, variant, onAction, onClose, openSubmenu, t }. Returns [] when GTD is off for
+// { message, account, targetMessageIds, variant, onAction, onClose, openSubmenu, t }. Returns [] when GTD is off for
 // the account (so a non-GTD account contributes nothing). The "Done" entry is sidebar-only, mirroring
 // the old menuPolicy.done gate (variant === 'gtdSidebar').
 export function buildGtdContextItems(ctx) {
-  const { message, account, variant, onAction, onClose, openSubmenu, t } = ctx;
+  const { message, account, targetMessageIds, variant, onAction, onClose, openSubmenu, t } = ctx;
   const items = [];
   if (account?.gtd_enabled) {
     items.push({
@@ -96,7 +103,7 @@ export function buildGtdContextItems(ctx) {
       keepOpen: true,
       hasSubmenu: true,
       action: () => openSubmenu((onBack) => (
-        <GtdContextSubmenu message={message} account={account} onClose={onClose} onBack={onBack} />
+        <GtdContextSubmenu message={message} account={account} targetMessageIds={targetMessageIds || [message.id]} onClose={onClose} onBack={onBack} />
       )),
     });
   }

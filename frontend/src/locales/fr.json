@@ -2357,6 +2357,23 @@
     "doneFailed": "Impossible de marquer comme terminé",
     "doneArchiveFailed": "Marqué comme terminé, mais l'archivage a échoué — toujours dans la boîte de réception",
     "doneThreadRemains": "Certains messages de cette conversation n'ont pas pu être retirés, elle reste donc dans sa section GTD",
+    "delegate": {
+      "title": "Déléguer un message",
+      "titleMany": "Déléguer des messages · {{total}}",
+      "hint": "Choisissez un contact ou déléguez sans personne.",
+      "search": "Rechercher des contacts",
+      "empty": "Aucun contact trouvé",
+      "retry": "Réessayer",
+      "loadFailed": "Impossible de charger les contacts",
+      "withoutPerson": "Déléguer sans personne",
+      "success": "Délégué",
+      "partial": "{{done}} sur {{total}} délégués",
+      "failed": "Impossible de déléguer",
+      "tooMany": "Vous pouvez déléguer au maximum {{max}} messages à la fois",
+      "shortcutLabel": "Déléguer à un contact",
+      "shortcutDescription": "Choisir un contact pour le message sélectionné",
+      "pillAria": "Délégué à {{name}}"
+    },
     "state": {
       "todo": "À faire",
       "watch": "Surveiller",

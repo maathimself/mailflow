@@ -2357,6 +2357,23 @@
     "doneFailed": "Konnte nicht als erledigt markiert werden",
     "doneArchiveFailed": "Als erledigt markiert, aber Archivieren fehlgeschlagen – noch im Posteingang",
     "doneThreadRemains": "Einige Nachrichten dieser Konversation konnten nicht entfernt werden, daher bleibt sie in ihrem GTD-Bereich",
+    "delegate": {
+      "title": "Nachricht delegieren",
+      "titleMany": "Nachrichten delegieren · {{total}}",
+      "hint": "Wähle einen Kontakt oder delegiere ohne Person.",
+      "search": "Kontakte suchen",
+      "empty": "Keine Kontakte gefunden",
+      "retry": "Erneut versuchen",
+      "loadFailed": "Kontakte konnten nicht geladen werden",
+      "withoutPerson": "Ohne Person delegieren",
+      "success": "Delegiert",
+      "partial": "{{done}} von {{total}} delegiert",
+      "failed": "Delegieren fehlgeschlagen",
+      "tooMany": "Es können höchstens {{max}} Nachrichten gleichzeitig delegiert werden",
+      "shortcutLabel": "An Kontakt delegieren",
+      "shortcutDescription": "Kontakt für die ausgewählte Nachricht wählen",
+      "pillAria": "An {{name}} delegiert"
+    },
     "state": {
       "todo": "Aufgabe",
       "watch": "Beobachten",
