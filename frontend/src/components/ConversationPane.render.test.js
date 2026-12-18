@@ -419,6 +419,45 @@ describe('conversation pane', () => {
     assert.equal(body().style.background, '');
   });
 
+  test('the palette Snooze opens the conversation bar picker, and does nothing with a message window on top', async () => {
+    const original = useStore.getState();
+    const picker = () => document.body.textContent.includes('contextMenu.snooze.tomorrowMorning');
+    try {
+      await React.act(async () => {
+        useStore.setState({ messages: THREAD, selectedMessageId: 'm3', messageWindows: [{ winId: 'fixture', messageId: 'elsewhere', z: 1 }] });
+        root.render(React.createElement(ConversationPane, { key: 'palette-snooze', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm3' }));
+      });
+      await React.act(async () => shortcutBus.emit('snoozeOpen'));
+      assert.equal(picker(), false, 'the window on top takes the key');
+      await React.act(async () => useStore.setState({ messageWindows: [] }));
+      await React.act(async () => shortcutBus.emit('snoozeOpen'));
+      assert.equal(picker(), true);
+    } finally {
+      await React.act(async () => useStore.setState({ messages: original.messages, selectedMessageId: original.selectedMessageId, messageWindows: original.messageWindows }));
+    }
+  });
+
+  test('archiveOpen archives the conversation from its bar, and does nothing with a message window on top', async () => {
+    const original = useStore.getState();
+    const archived = () => useStore.getState().notifications.filter(n => n.title === 'message.archived.conversationTitle');
+    try {
+      await React.act(async () => {
+        useStore.setState({ messages: THREAD, selectedMessageId: 'm3', notifications: [], messageWindows: [{ winId: 'fixture', messageId: 'elsewhere', z: 1 }] });
+        root.render(React.createElement(ConversationPane, { key: 'archive-open', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm3' }));
+      });
+      await React.act(async () => { await new Promise(r => setTimeout(r, 50)); });
+      assert.ok(cards().length > 0, 'the conversation has loaded');
+      await React.act(async () => shortcutBus.emit('archiveOpen'));
+      assert.equal(archived().length, 0, 'the window on top takes the key');
+      await React.act(async () => useStore.setState({ messageWindows: [] }));
+      await React.act(async () => shortcutBus.emit('archiveOpen'));
+      assert.equal(archived().length, 1);
+      await React.act(async () => archived()[0].onUndo());
+    } finally {
+      await React.act(async () => useStore.setState({ messages: original.messages, selectedMessageId: original.selectedMessageId, messageWindows: original.messageWindows, notifications: original.notifications }));
+    }
+  });
+
   test('selected conversation card handles image and unsubscribe shortcuts', async (t) => {
     blockImages = true;
     THREAD[2].list_unsubscribe = '<https://example.invalid/unsubscribe>';

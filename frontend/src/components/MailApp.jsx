@@ -8,7 +8,7 @@ import { api, setPageClosing } from '../utils/api.js';
 import { flushUndoables } from '../utils/undoableAction.js';
 import { useWebSocket, PUSH_RECEIVED_EVENT } from '../hooks/useWebSocket.js';
 import { useMobile } from '../hooks/useMobile.js';
-import { LAYOUTS } from '../layouts.js';
+import { getLayout } from '../layouts.js';
 import { closeOpenMessage } from '../utils/closeMessage.js';
 import { updateFaviconBadge } from '../themes.js';
 import { installResumeRefresh, RESUME_RETRY_EVENT } from '../utils/resumeRefresh.js';
@@ -21,6 +21,8 @@ import { selectedPickerMessage } from '../utils/labelPicker.js';
 import { applyMarkRead } from '../utils/markRead.js';
 import { buildKeyMap, resolveShortcutAction, shortcutActionText, getEffectiveShortcuts, getGroupedActions, parseModKey, modLabel, SPECIAL_KEYS, SPECIAL_KEY_LABELS } from '../utils/defaultShortcuts.js';
 import Sidebar from './Sidebar.jsx';
+import GmailHeader from './GmailHeader.jsx';
+import { usePaneWidthTier } from '../hooks/usePaneWidthTier.js';
 import MessageList from './MessageList.jsx';
 import ReadingPane from './ReadingPane.jsx';
 import NotificationToasts from './NotificationToasts.jsx';
@@ -129,6 +131,10 @@ export default function MailApp() {
   const labelPickerRef = useRef(null);
   useEffect(() => { labelPickerRef.current = labelPickerMessage; }, [labelPickerMessage]);
   const isMobile = useMobile();
+  const gmailDesktop = layout === 'gmail' && !isMobile;
+  const [searchTarget, setSearchTarget] = useState(null);
+  const listPaneRef = usePaneWidthTier(gmailDesktop);
+  const readerPaneRef = usePaneWidthTier(gmailDesktop);
   const sidebarDragRef = useRef(null);
   const sidebarResizeRef = useRef(null);
   const listResizeRef = useRef(null);
@@ -190,10 +196,12 @@ export default function MailApp() {
     };
   }, []);
 
-  const currentLayout = LAYOUTS[layout] || LAYOUTS.comfortable;
+  const currentLayout = getLayout(layout);
   // List first (#596): on a desktop the list or the open message fills the content area and Back
   // returns to the list, as on a phone.
   const listFirst = !isMobile && Boolean(currentLayout.listFirst);
+  const rail = !isMobile && Boolean(currentLayout.rail);
+  const readerHidesSidebar = rail && Boolean(selectedMessageId);
   const singleView = isMobile || listFirst;
 
   // Shortcut hint (e.g. "⌘/") for the collapse/expand tooltips, derived from the
@@ -311,16 +319,21 @@ export default function MailApp() {
   useEffect(() => {
     if (!listFirst) return undefined;
     const onKey = (e) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || !selectedMessageIdRef.current) return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (composingRef.current || showAdminRef.current || paletteOpenRef.current) return;
       if (document.querySelector('[role="menu"], [role="dialog"], [role="listbox"]')) return;
       const tag = e.target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable) return;
-      closeOpenMessage();
+      if (rail && useStore.getState().mobileSidebarOpen) {
+        setMobileSidebarOpen(false);
+      } else if (selectedMessageIdRef.current) closeOpenMessage();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [listFirst]);
+  }, [listFirst, rail, setMobileSidebarOpen]);
+
+  // The rail drawer and the phone drawer share one flag; neither outlives the surface it opened on.
+  useEffect(() => { setMobileSidebarOpen(false); }, [rail, setMobileSidebarOpen]);
 
   const wsRef = useWebSocket();
 
@@ -706,6 +719,18 @@ export default function MailApp() {
         return;
       }
 
+      // The Superhuman list adds Enter as a default when the user has not bound it.
+      if (rail && resolved === 'Enter' && !action && !Object.hasOwn(shortcuts, 'openMessage') && !e.defaultPrevented) {
+        const { selectedMessageId, mobileSidebarOpen } = useStore.getState();
+        if (!selectedMessageId && !mobileSidebarOpen && !showShortcutHelpRef.current &&
+            !e.target.closest('button, a, [role="button"]') &&
+            !document.querySelector('[role="menu"], [role="dialog"], [role="listbox"]')) {
+          e.preventDefault();
+          dispatchAction('openMessage');
+          return;
+        }
+      }
+
       // Skip non-character keys that aren't bound (arrow keys, F-keys, etc.)
       if (['Tab', 'Enter', 'Backspace', 'Delete',
            'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
@@ -732,7 +757,7 @@ export default function MailApp() {
       document.removeEventListener('keydown', handler);
       clearPending();
     };
-  }, [shortcuts, isMobile, rightSidebarApplicable]);
+  }, [shortcuts, isMobile, rail, rightSidebarApplicable]);
 
   // Subscribe to global actions that MailApp owns
   useEffect(() => {
@@ -772,12 +797,16 @@ export default function MailApp() {
   useEffect(() => {
     const actions = ['toggleLeftSidebar', ...Array.from({ length: 9 }, (_, i) => `goVisibleMailbox${i + 1}`)];
     const handlers = actions.map(action => {
-      const handler = () => runMailboxShortcut(action, useStore.getState(), document.querySelector('[data-mailbox-sidebar]'));
+      const handler = () => {
+        const state = useStore.getState();
+        if (action === 'toggleLeftSidebar' && !isMobile && getLayout(state.layout).rail) state.setMobileSidebarOpen(!state.mobileSidebarOpen);
+        else runMailboxShortcut(action, state, document.querySelector('[data-mailbox-sidebar]'));
+      };
       shortcutBus.on(action, handler);
       return [action, handler];
     });
     return () => handlers.forEach(([action, handler]) => shortcutBus.off(action, handler));
-  }, []);
+  }, [isMobile]);
 
   // Close help overlay on Escape
   useEffect(() => {
@@ -865,7 +894,7 @@ export default function MailApp() {
       width: '100vw', height: 'var(--app-height, 100svh)',
       overflow: 'hidden', background: 'var(--bg-primary)',
     }}>
-    <div data-ui-scale-root="" style={{
+    <div data-ui-scale-root="" className={gmailDesktop ? 'gmail-shell' : undefined} data-sidebar-collapsed={sidebarCollapsed || undefined} style={{
       display: 'flex',
       // Sized in CSS from the 100dvh parent: an innerHeight read on resize is stale during
       // a rotation in an iOS home-screen app, and the sidebar's bottom fell off screen.
@@ -879,6 +908,7 @@ export default function MailApp() {
       overflow: 'hidden',
       background: 'var(--bg-primary)',
     }}>
+      {gmailDesktop && <GmailHeader searchRef={setSearchTarget} />}
       {isMobile ? (
         <>
           {/* Backdrop — covers full screen including status bar area */}
@@ -921,7 +951,7 @@ export default function MailApp() {
             {contactsOpened && <Suspense fallback={lazyFallback}><ContactsPage /></Suspense>}
           </div>
           <div style={{ flex: 1, display: !showContacts && !selectedMessageId ? 'flex' : 'none', overflow: 'hidden', height: '100%' }}>
-            <MessageList />
+            <MessageList searchTarget={gmailDesktop ? searchTarget : null} />
           </div>
           <div style={{ flex: 1, display: !showContacts && selectedMessageId ? 'flex' : 'none', overflow: 'hidden', height: '100%' }}>
             <ReadingPane />
@@ -929,8 +959,13 @@ export default function MailApp() {
         </>
       ) : (
         <>
-          <Sidebar />
-          {!sidebarCollapsed && (
+          {rail ? (
+            <div style={{ width: 60, flexShrink: 0, position: 'relative', zIndex: 901 }}>
+              {mobileSidebarOpen && <div onClick={() => setMobileSidebarOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 0, background: 'var(--overlay-scrim)' }} />}
+              <div style={{ position: 'absolute', top: 0, bottom: 0, left: 0, zIndex: 1, boxShadow: mobileSidebarOpen ? 'var(--shadow-drawer)' : 'none' }}><Sidebar drawer /></div>
+            </div>
+          ) : <Sidebar />}
+          {!rail && !sidebarCollapsed && !gmailDesktop && (
             <div
               onMouseDown={handleSidebarResizeMouseDown}
               style={{
@@ -943,7 +978,7 @@ export default function MailApp() {
               onMouseLeave={e => { e.currentTarget.style.background = 'var(--border-subtle)'; }}
             />
           )}
-          <div style={{
+          <div className="mail-workspace" style={{
             flex: 1, display: 'flex', overflow: 'hidden',
             minWidth: 0, flexDirection: currentLayout.direction,
             height: '100%',
@@ -958,16 +993,16 @@ export default function MailApp() {
               {listFirst ? (
                 <>
                   {/* Both stay mounted, as on a phone, so the list keeps its place behind a message. */}
-                  <div style={{ display: selectedMessageId ? 'none' : 'flex', flex: 1, minWidth: 0, overflow: 'hidden', height: '100%' }}>
-                    <MessageList />
+                  <div ref={listPaneRef} style={{ display: selectedMessageId ? 'none' : 'flex', flex: 1, minWidth: 0, overflow: 'hidden', height: '100%' }}>
+                    <MessageList searchTarget={gmailDesktop ? searchTarget : null} />
                   </div>
-                  <div style={{ display: selectedMessageId ? 'flex' : 'none', flex: 1, minWidth: 0, overflow: 'hidden', height: '100%' }}>
+                  <div ref={readerPaneRef} style={{ display: selectedMessageId ? 'flex' : 'none', flex: 1, minWidth: 0, overflow: 'hidden', height: '100%' }}>
                     <ReadingPane />
                   </div>
                 </>
               ) : (
               <>
-              <MessageList />
+              <MessageList searchTarget={gmailDesktop ? searchTarget : null} />
               {currentLayout.direction === 'row' && (
                 <div
                   onMouseDown={handleListResizeMouseDown}
@@ -987,7 +1022,7 @@ export default function MailApp() {
               {currentLayout.direction === 'row' && rightSidebarContent != null && (
                 <>
                   {/* Resize handle is omitted while the sidebar is hidden. */}
-                  {!rightSidebarHidden && (
+                  {!rightSidebarHidden && !readerHidesSidebar && (
                     <div
                       onMouseDown={handleRightSidebarResizeMouseDown}
                       style={{
@@ -1005,7 +1040,7 @@ export default function MailApp() {
                       directions animate. */}
                   <div style={{
                     position: 'relative', flexShrink: 0, overflow: 'hidden', height: '100%',
-                    width: rightSidebarHidden ? 0 : 'var(--right-sidebar-width, 296px)',
+                    width: rightSidebarHidden || readerHidesSidebar ? 0 : 'var(--right-sidebar-width, 296px)',
                     // Disabled while dragging (mirrors Sidebar's isSidebarResizing guard):
                     // otherwise every mousemove's CSS-var write would animate toward the new
                     // width instead of tracking the cursor.
@@ -1013,14 +1048,14 @@ export default function MailApp() {
                   }}>
                     <div style={{
                       width: 'var(--right-sidebar-width, 296px)', height: '100%',
-                      transform: rightSidebarHidden ? 'translateX(100%)' : 'translateX(0)',
+                      transform: rightSidebarHidden || readerHidesSidebar ? 'translateX(100%)' : 'translateX(0)',
                       transition: 'transform 0.2s ease',
                     }}>
                       {rightSidebarContent}
                     </div>
                   </div>
                   {/* Slim always-visible reopen affordance pinned to the right edge. */}
-                  {rightSidebarHidden && (
+                  {rightSidebarHidden && !readerHidesSidebar && (
                     <button
                       onClick={toggleRightSidebarHidden}
                       aria-label={t('rightSidebar.show')}

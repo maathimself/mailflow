@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/index.js';
 import { api } from '../utils/api.js';
 import { useMobile } from '../hooks/useMobile.js';
-import { LAYOUTS } from '../layouts.js';
+import { getLayout } from '../layouts.js';
 import AccountMark from './AccountMark.jsx';
 import UndoBar from './UndoBar.jsx';
 import { useUndoBarHost } from '../hooks/useUndoBarHost.js';
@@ -64,7 +64,7 @@ export default function ScheduledList() {
   const removeNotification = useStore(s => s.removeNotification);
   const setMobileSidebarOpen = useStore(s => s.setMobileSidebarOpen);
   const layout = useStore(s => s.layout);
-  const currentLayout = LAYOUTS[layout] || LAYOUTS.comfortable;
+  const currentLayout = getLayout(layout);
   const isColumn = currentLayout.direction === 'column';
   const listFirst = Boolean(currentLayout.listFirst) && !isMobile;
 

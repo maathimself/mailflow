@@ -645,6 +645,11 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
 
   // Keep pane action refs current every render
   paneActionsRef.current = {
+    archive: () => { if (message) handleArchive(); },
+    snooze: () => {
+      const rect = moveBtnRef.current?.getBoundingClientRect();
+      if (rect && message) setContextMenu({ x: rect.left, y: rect.bottom + 4, message, defaultSnoozeView: true });
+    },
     reply:      () => handleReply(defaultReplyAll),
     replyAll:   () => handleReply(true),
     toggleStar: handleStarToggle,
@@ -685,6 +690,19 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       if (windowMessageId == null && topOpenMessageWindow(useStore.getState())) return;
       paneActionsRef.current.openMove();
     };
+    // The archive key or palette entry on a GTD-tab reader, which the list cannot archive: this pane's
+    // own Archive button.
+    const onArchiveOpen = () => {
+      if (!active()) return;
+      if (windowMessageId == null && topOpenMessageWindow(useStore.getState())) return;
+      paneActionsRef.current.archive();
+    };
+    // The command palette's Snooze: the toolbar's snooze picker, opened the way Move's is.
+    const onSnoozeOpen = () => {
+      if (!active()) return;
+      if (windowMessageId == null && topOpenMessageWindow(useStore.getState())) return;
+      paneActionsRef.current.snooze();
+    };
     const onExplicitUnread = () => {
       if (!active()) return;
       cancelScheduledMarkRead(autoMarkReadTimerRef.current);
@@ -700,6 +718,8 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     shortcutBus.on('markUnread', onExplicitUnread);
     shortcutBus.on('markSpamOpen', onMarkSpam);
     shortcutBus.on('moveToFolderOpen', onMoveToFolder);
+    shortcutBus.on('snoozeOpen', onSnoozeOpen);
+    shortcutBus.on('archiveOpen', onArchiveOpen);
 
     return () => {
       shortcutBus.off('reply',         onReply);
@@ -711,6 +731,8 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       shortcutBus.off('markUnread', onExplicitUnread);
       shortcutBus.off('markSpamOpen', onMarkSpam);
       shortcutBus.off('moveToFolderOpen', onMoveToFolder);
+      shortcutBus.off('snoozeOpen', onSnoozeOpen);
+      shortcutBus.off('archiveOpen', onArchiveOpen);
     };
   }, [windowMessageId]);
 
@@ -1387,6 +1409,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   return (
     <div
       ref={paneRef}
+      className="mail-message-pane"
       style={{
         flex: 1, display: 'flex', flexDirection: 'column',
         overflow: 'hidden', background: 'var(--bg-primary)',
@@ -1397,7 +1420,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
 
       {/* Back bar: on a phone, and in List first (#596) */}
       {(isMobile || listFirst) && !windowMode && (
-        <div style={{
+        <div className="mail-reader-backbar" style={{
           display: 'flex', alignItems: 'center', gap: 8,
           paddingTop: 'calc(var(--sat) + 10px)',
           paddingBottom: 'calc(10px - var(--sat-trim))', paddingLeft: 14, paddingRight: 14,
@@ -1419,7 +1442,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
             </svg>
             {t('common.back')}
           </button>
-          <div style={{
+          <div className="mail-reader-back-subject" style={{
             flex: 1, minWidth: 0,
             fontSize: 14, fontWeight: 500, color: 'var(--text-primary)',
             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
@@ -1464,7 +1487,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
           giving way down to TOUCH_MIN when a larger font size leaves the row too narrow.
           A labeled group of plain buttons, each its own Tab stop, rather than role="toolbar", which
           promises arrow-key movement between them that the pane has never had. */}
-      <div role="group" aria-label={t('shortcuts.groups.messageActions')} style={{
+      <div className="mail-reader-toolbar" role="group" aria-label={t('shortcuts.groups.messageActions')} style={{
         padding: isMobile ? '0 8px' : '8px 16px', borderBottom: '1px solid var(--border-subtle)',
         display: 'flex', alignItems: 'center', gap: isMobile ? 0 : 6, flexShrink: 0,
         boxShadow: paneScrolled ? '0 1px 10px rgba(0,0,0,0.2)' : 'none',
@@ -1605,14 +1628,15 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       {/* Single scroll container — sender card + email body scroll together */}
       <div
         ref={scrollContainerRef}
+        className="mail-reader-scroll"
         onScroll={e => setPaneScrolled(e.currentTarget.scrollTop > 4)}
         onContextMenu={handlePaneContextMenu}
         style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', background: 'var(--bg-primary)' }}
       >
-      <div style={{ padding: isMobile ? '12px 0 0' : '24px 28px 0' }}>
+      <div className="mail-reader-header" style={{ padding: isMobile ? '12px 0 0' : '24px 28px 0' }}>
 
         {/* Sender card — subject lives here as the card header */}
-        <div className="msg-card" style={{
+        <div className="msg-card mail-reader-sender-card" style={{
           marginBottom: isMobile ? 12 : 24,
           marginLeft: isMobile ? 0 : undefined,
           marginRight: isMobile ? 0 : undefined,
@@ -1625,7 +1649,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
           boxShadow: isMobile ? 'none' : 'var(--shadow-soft), inset 0 1px 0 rgba(255,255,255,0.04)',
         }}>
           {/* Subject */}
-          <div style={{
+          <div className="mail-reader-subject" style={{
             padding: '14px 16px 12px',
             borderBottom: '1px solid var(--border-subtle)',
             fontSize: 17, fontWeight: 600,
@@ -1647,7 +1671,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 16px' }}>
+          <div className="mail-reader-sender" style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 16px' }}>
             {/* Avatar */}
             <div style={{
               width: 40, height: 40, borderRadius: '50%', flexShrink: 0,
@@ -1788,7 +1812,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
             </div>
 
             {/* Date + account */}
-            <div style={{ flexShrink: 0, textAlign: 'right' }}>
+            <div className="mail-reader-date" style={{ flexShrink: 0, textAlign: 'right' }}>
               <div style={{ fontSize: 12, color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
                 {formatMessageDateTime(message.date, { withYear: !isMobile })}
               </div>
@@ -1916,7 +1940,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
 
       {/* HTML email — iframe sized to full content height; outer container scrolls */}
       {!loadingBody && !bodyError && body?.html && (
-        <div style={{ padding: isMobile ? '0 0 16px' : '0 28px 24px' }}>
+        <div className="mail-reader-body-wrap" style={{ padding: isMobile ? '0 0 16px' : '0 28px 24px' }}>
           {/* Unsubscribe banner — shown for newsletter messages that have a List-Unsubscribe header */}
           {message.list_unsubscribe && !message.unsubscribed_at && unsubscribeStatus !== 'done' && (
             <UnsubscribeNotice status={unsubscribeStatus} onUnsubscribe={handleUnsubscribe} />
@@ -1960,7 +1984,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
               saving={savingAllow}
             />
           )}
-          <div className="msg-card" style={{
+          <div className="msg-card mail-reader-body-card" style={{
             position: 'relative',
             padding: '14px 16px 12px',
             // The frame's own background, so the card and the body read as one surface: the
@@ -2017,7 +2041,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
 
       {/* Plain-text email — no internal scroll, outer container handles it */}
       {!loadingBody && !bodyError && body?.text && !body?.html && (
-        <div style={{
+        <div className="mail-reader-body-wrap" style={{
           padding: isMobile ? '0 0px 16px' : '0 28px 24px',
         }}>
           {message.list_unsubscribe && !message.unsubscribed_at && unsubscribeStatus !== 'done' && (
@@ -2043,7 +2067,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
               </button>
             </div>
           )}
-          <div className="msg-card" style={{
+          <div className="msg-card mail-reader-body-card" style={{
             margin: 0, padding: '14px 16px 12px',
             whiteSpace: 'pre-wrap', wordBreak: 'break-word',
             fontSize: 14, color: bodyDark ? 'var(--text-primary)' : '#1a1a1a', lineHeight: 1.7,
@@ -2156,6 +2180,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
           y={contextMenu.y}
           message={contextMenu.message}
           variant="messagePane"
+          defaultSnoozeView={contextMenu.defaultSnoozeView}
           selectedText={getPaneSelectionText()}
           onClose={() => setContextMenu(null)}
           onAction={handlePaneContextAction}

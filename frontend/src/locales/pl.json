@@ -580,6 +580,10 @@
     "changeLayout": "Zmień układ",
     "layout": "Układ",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Skrzynka odbiorcza i widok czytania na pełnej szerokości w stylu Gmaila"
+      },
       "focused": {
         "label": "Skupiony",
         "description": "Minimalny panel listy, maksymalny obszar czytania"
@@ -600,6 +604,7 @@
         "label": "Podział pionowy",
         "description": "Lista wiadomości nad panelem czytania"
       },
+      "superhuman": { "label": "Superhuman", "description": "Lista obsługiwana klawiaturą z wąskim paskiem nawigacji" },
       "list": {
         "label": "Najpierw lista",
         "description": "Lista na całą szerokość; wiadomość otwiera się osobno"

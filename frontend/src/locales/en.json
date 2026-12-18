@@ -566,6 +566,10 @@
     "changeLayout": "Change layout",
     "layout": "Layout",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Gmail-inspired full-width inbox and reading view"
+      },
       "focused": {
         "label": "Focused",
         "description": "Minimal list panel, maximum reading area"
@@ -586,6 +590,7 @@
         "label": "Vertical Split",
         "description": "Message list stacked above the reading pane"
       },
+      "superhuman": { "label": "Superhuman", "description": "Keyboard-first list with a compact navigation rail" },
       "list": {
         "label": "List first",
         "description": "Full-width list; a message opens on its own"
