@@ -43,6 +43,13 @@ export function contactSnapshot(row) {
   return name || email ? { id: row.id, name, email } : null;
 }
 
+// The scope an Undo for a delegated message is held under: the thread's other copies match it too.
+const scopeOf = item => ({ messageId: item.messageId, accountId: item.accountId, threadKey: item.threadKey });
+const scopesFor = (ids, results) => ids.map(id => {
+  const item = results.find(result => result?.ok && result.messageId === id);
+  return item ? scopeOf(item) : { messageId: id };
+});
+
 const read = store => (store.getState ? store.getState() : store);
 
 function notify(store, notification) {
@@ -69,8 +76,8 @@ export async function submitDelegation(contact, { api, store, t }) {
   update({ busy: true, error: null });
   // A later write ends any older Undo for the message. It runs before the outcome is shown, so it
   // cannot end the Undo that outcome carries.
-  const endOlderUndo = () => {
-    for (const id of sendable) dismissThreadUndo(() => read(store), { messageId: id });
+  const endOlderUndo = (results = []) => {
+    for (const scope of scopesFor(sendable, results)) dismissThreadUndo(() => read(store), scope);
   };
   const metadataSession = gtdRowSession();
   try {
@@ -84,13 +91,13 @@ export async function submitDelegation(contact, { api, store, t }) {
     }
     invalidateGtdMetadata();
     current.scheduleGtdSectionsFetch();
-    endOlderUndo();
+    endOlderUndo(results);
     const notification = outcome(results, ids, t);
     // Undo only when every delegated message has a token: a switch or an already-labelled thread has
     // none, and an Undo for the rest would revert part of what the toast reports.
     const undone = results.filter(item => item?.ok && item.undoToken);
     if (undone.length && undone.length === results.filter(item => item?.ok).length) {
-      notification.gtdUndoScopes = undone.map(item => ({ messageId: item.messageId }));
+      notification.gtdUndoScopes = undone.map(scopeOf);
       notification.onUndo = undoClassifications({
         api, currentStore: () => read(store), t, stateLabel: t('gtd.state.delegated'), metadataSession,
         undoTokens: undone.map(item => item.undoToken), undoMessages: undone.map(item => item.messageId),

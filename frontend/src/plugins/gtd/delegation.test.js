@@ -234,15 +234,17 @@ describe('submitDelegation', () => {
 
   it('offers Undo for the results that carry a token, and none when no result does', async () => {
     const h = harness({ reply: { results: [
-      { messageId: 'a', ok: true, undoToken: { messageId: 'a', state: 'delegated' } },
-      { messageId: 'b', ok: true, undoToken: { messageId: 'b', state: 'delegated' } },
+      { messageId: 'a', ok: true, accountId: 'acc', threadKey: 't-a', undoToken: { messageId: 'a', state: 'delegated' } },
+      { messageId: 'b', ok: true, accountId: 'acc', threadKey: 't-b', undoToken: { messageId: 'b', state: 'delegated' } },
       { messageId: 'c', ok: false, error: 'failed' },
     ] } });
     await open(h, ['a', 'b', 'c']);
     await submitDelegation(CASEY, h.deps);
     assert.equal(h.calls.notifications.length, 1, 'the Undo toast outlives the dismissal of older ones');
     const [notification] = h.calls.notifications;
-    assert.deepEqual(notification.gtdUndoScopes, [{ messageId: 'a' }, { messageId: 'b' }]);
+    assert.deepEqual(notification.gtdUndoScopes, [
+      { messageId: 'a', accountId: 'acc', threadKey: 't-a' }, { messageId: 'b', accountId: 'acc', threadKey: 't-b' },
+    ]);
     const before = h.calls.fetches;
     assert.equal(await notification.onUndo(), true);
     assert.deepEqual(h.calls.undone, [{ messageId: 'b', state: 'delegated' }, { messageId: 'a', state: 'delegated' }]);
@@ -278,6 +280,20 @@ describe('submitDelegation', () => {
     assert.equal(none.calls.notifications[0].onUndo, undefined);
     assert.equal(none.calls.notifications[0].gtdUndoScopes, undefined);
     none.unsubscribe();
+  });
+
+  it('ends an older Undo held for another copy of the same thread, by account and thread key', async () => {
+    const h = harness({ reply: { results: [{
+      messageId: 'c', ok: true, accountId: 'acc', threadKey: 'thread-1', undoToken: { messageId: 'c', state: 'delegated' },
+    }] } });
+    await open(h, ['c']);
+    h.deps.store.getState().addNotification({
+      pluginId: 'gtd', title: 'older', onUndo() {}, gtdUndoScope: { messageId: 'a', accountId: 'acc', threadKey: 'thread-1' },
+    });
+    await submitDelegation(CASEY, h.deps);
+    assert.deepEqual(h.calls.notifications.map(n => n.title), ['gtd.delegate.success']);
+    assert.deepEqual(h.calls.notifications[0].gtdUndoScopes, [{ messageId: 'c', accountId: 'acc', threadKey: 'thread-1' }]);
+    h.unsubscribe();
   });
 
   it('closes quietly when a request without the dialog throws', async () => {

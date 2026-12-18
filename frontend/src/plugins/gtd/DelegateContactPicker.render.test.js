@@ -74,7 +74,7 @@ async function open({ answers = { '': [CASEY, DANA] }, busy = false, error = nul
     const answer = typeof answers === 'function' ? answers(params.q) : answers[params.q];
     const contacts = await answer;
     if (contacts instanceof Error) throw contacts;
-    return { contacts: contacts ?? [] };
+    return { contacts: (contacts ?? []).slice(0, params.limit) };
   };
   const opener = document.createElement('button');
   document.body.append(opener);
@@ -127,6 +127,29 @@ test('lists every contact one request returns, past a page of 30', async () => {
   try {
     await settle();
     assert.equal(rows().length, 35);
+  } finally { await h.unmount(); }
+});
+
+test('the list area keeps one fixed height while loading, with results and when empty', async () => {
+  let release;
+  const held = new Promise(resolve => { release = () => resolve([CASEY]); });
+  const h = await open({ answers: { '': [CASEY, DANA], zz: held, none: [] } });
+  const heights = [];
+  const list = () => document.getElementById('gtd-delegate-list');
+  const sample = () => heights.push([list().style.height, list().style.minHeight]);
+  try {
+    await settle();
+    sample();
+    await type('zz');
+    sample();
+    await React.act(async () => release());
+    await settle();
+    sample();
+    await type('none');
+    await settle();
+    sample();
+    assert.equal(names().length, 0);
+    assert.ok(heights.every(([height, min]) => height && height === heights[0][0] && !min), JSON.stringify(heights));
   } finally { await h.unmount(); }
 });
 

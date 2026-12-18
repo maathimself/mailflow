@@ -130,7 +130,7 @@ export default function DelegateContactPicker({ total, busy, error, onSelect, on
           id="gtd-delegate-list"
           role="listbox"
           style={{
-            minHeight: 180, overflowY: 'auto', border: '1px solid var(--border-subtle)', borderRadius: 8,
+            height: 260, overflowY: 'auto', border: '1px solid var(--border-subtle)', borderRadius: 8,
           }}
         >
           {error && !loaded.error && (
