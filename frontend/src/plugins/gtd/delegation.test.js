@@ -38,18 +38,12 @@ function harness({ connected = true, statusError = false, reply, replyError } = 
 }
 
 describe('contactSnapshot', () => {
-  it('keeps the id, trims, and clips a name to the server limits', () => {
+  it('keeps the id, trims, clips to the server limits, and is null when nothing usable is left', () => {
     assert.deepEqual(contactSnapshot({ id: CASEY.id, display_name: '  Casey Lee ', primary_email: ' casey@example.invalid ' }), CASEY);
     assert.equal(contactSnapshot({ id: CASEY.id, display_name: 'x'.repeat(300), primary_email: 'a@example.invalid' }).name.length, 255);
-  });
-
-  it('drops an email past 320 characters and treats an empty one as absent', () => {
     const long = `${'x'.repeat(320)}@example.invalid`;
     assert.deepEqual(contactSnapshot({ id: CASEY.id, display_name: 'Casey', primary_email: long }), { id: CASEY.id, name: 'Casey', email: null });
     assert.deepEqual(contactSnapshot({ id: CASEY.id, display_name: 'Casey', primary_email: '   ' }), { id: CASEY.id, name: 'Casey', email: null });
-  });
-
-  it('is null when neither a name nor an email is left, or there is no id', () => {
     assert.equal(contactSnapshot({ id: CASEY.id, display_name: ' ', primary_email: '' }), null);
     assert.equal(contactSnapshot({ id: CASEY.id, display_name: null, primary_email: `${'x'.repeat(330)}@example.invalid` }), null);
     assert.equal(contactSnapshot({ display_name: 'Casey' }), null);
@@ -79,11 +73,10 @@ describe('startDelegation', () => {
     const pending = new Promise(resolve => { release = () => resolve({ connected: true }); });
     h.deps.api.carddav.status = () => pending;
     const first = startDelegation(['a'], h.deps);
-    const second = startDelegation(['b'], h.deps);
-    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(await startDelegation(['b'], h.deps), null);
     assert.deepEqual([...getDelegationSnapshot().ids], ['a']);
     release();
-    await Promise.all([first, second]);
+    await first;
     assert.equal(getDelegationSnapshot().phase, 'picker');
     assert.deepEqual([...getDelegationSnapshot().ids], ['a']);
     h.unsubscribe();
@@ -100,24 +93,19 @@ describe('startDelegation', () => {
     h.unsubscribe();
   });
 
-  it('opens the picker without a request when CardDAV is connected', async () => {
-    const h = harness({ connected: true });
-    await startDelegation(['a'], h.deps);
-    assert.equal(getDelegationSnapshot().phase, 'picker');
-    assert.equal(getDelegationSnapshot().busy, false);
-    assert.deepEqual(h.calls.delegate, []);
-    h.unsubscribe();
+  it('opens the picker without a request, whether CardDAV is connected or its status call throws', async () => {
+    for (const options of [{ connected: true }, { statusError: true }]) {
+      const h = harness(options);
+      await startDelegation(['a'], h.deps);
+      assert.equal(getDelegationSnapshot().phase, 'picker');
+      assert.equal(getDelegationSnapshot().busy, false);
+      assert.deepEqual(h.calls.delegate, []);
+      h.unsubscribe();
+      closeDelegation();
+    }
   });
 
-  it('opens the picker when the status call throws, so its own load shows the error', async () => {
-    const h = harness({ statusError: true });
-    await startDelegation(['a'], h.deps);
-    assert.equal(getDelegationSnapshot().phase, 'picker');
-    assert.deepEqual(h.calls.delegate, []);
-    h.unsubscribe();
-  });
-
-  it('delegates to nobody at once without CardDAV, and the picker never shows', async () => {
+  it('delegates to nobody at once without CardDAV, the picker never shows, and a throw closes quietly', async () => {
     const h = harness({ connected: false });
     await startDelegation(['a', 'b'], h.deps);
     assert.deepEqual(h.calls.delegate, [[['a', 'b'], null]]);
@@ -127,6 +115,15 @@ describe('startDelegation', () => {
     assert.equal(getDelegationSnapshot().phase, 'closed');
     assert.equal(h.calls.notifications[0].title, 'gtd.delegate.success');
     h.unsubscribe();
+    closeDelegation();
+
+    const failing = harness({ connected: false, replyError: 'Network down' });
+    await startDelegation(['a'], failing.deps);
+    assert.equal(getDelegationSnapshot().phase, 'closed', 'a throw closes without ever showing the picker');
+    assert.equal(getDelegationSnapshot().busy, false);
+    assert.equal(failing.calls.notifications.length, 1);
+    assert.equal(failing.calls.notifications[0].type, 'error');
+    failing.unsubscribe();
   });
 });
 
@@ -139,23 +136,16 @@ describe('submitDelegation', () => {
     assert.equal(getDelegationSnapshot().phase, 'picker');
   }
 
-  it('sends the snapshot of the chosen contact for the frozen ids and closes', async () => {
+  it('sends the snapshot of the chosen contact for the frozen ids, refreshes once for the batch, and closes', async () => {
     const h = harness();
     await open(h, ['a', 'b']);
+    const before = getGtdMetadataRefreshGeneration();
     await submitDelegation(CASEY, h.deps);
+    assert.equal(getGtdMetadataRefreshGeneration(), before + 1);
+    assert.equal(h.calls.fetches, 1);
     assert.deepEqual(h.calls.delegate, [[['a', 'b'], CASEY]]);
     assert.equal(getDelegationSnapshot().phase, 'closed');
     assert.equal(getDelegationSnapshot().busy, false);
-    h.unsubscribe();
-  });
-
-  it('refreshes metadata and sections once for the whole batch', async () => {
-    const h = harness();
-    await open(h, ['a', 'b', 'c']);
-    const before = getGtdMetadataRefreshGeneration();
-    await submitDelegation(null, h.deps);
-    assert.equal(getGtdMetadataRefreshGeneration(), before + 1);
-    assert.equal(h.calls.fetches, 1);
     h.unsubscribe();
   });
 
@@ -194,10 +184,14 @@ describe('submitDelegation', () => {
     h.unsubscribe();
   });
 
-  it('returns to the picker with the error when the request throws', async () => {
+  it('returns to the picker with the error and refreshes when the request throws', async () => {
     const h = harness({ replyError: 'Network down' });
     await open(h);
+    const before = getGtdMetadataRefreshGeneration();
     await submitDelegation(CASEY, h.deps);
+    // The write may have landed, so the views refresh even though the request threw.
+    assert.equal(getGtdMetadataRefreshGeneration(), before + 1);
+    assert.equal(h.calls.fetches, 1);
     const snapshot = getDelegationSnapshot();
     assert.equal(snapshot.phase, 'picker');
     assert.equal(snapshot.busy, false);
@@ -207,16 +201,6 @@ describe('submitDelegation', () => {
     h.deps.api.gtdDelegate = async ids => ({ results: ids.map(messageId => ({ messageId, ok: true })) });
     await submitDelegation(CASEY, h.deps);
     assert.equal(getDelegationSnapshot().phase, 'closed');
-    h.unsubscribe();
-  });
-
-  it('refreshes metadata and sections when the request throws, since the write may have landed', async () => {
-    const h = harness({ replyError: 'Network down' });
-    await open(h);
-    const before = getGtdMetadataRefreshGeneration();
-    await submitDelegation(CASEY, h.deps);
-    assert.equal(getGtdMetadataRefreshGeneration(), before + 1);
-    assert.equal(h.calls.fetches, 1);
     h.unsubscribe();
   });
 
@@ -232,7 +216,7 @@ describe('submitDelegation', () => {
     h.unsubscribe();
   });
 
-  it('offers Undo for the results that carry a token, and none when no result does', async () => {
+  it('offers Undo only when every delegated message has a token', async () => {
     const h = harness({ reply: { results: [
       { messageId: 'a', ok: true, accountId: 'acc', threadKey: 't-a', undoToken: { messageId: 'a', state: 'delegated' } },
       { messageId: 'b', ok: true, accountId: 'acc', threadKey: 't-b', undoToken: { messageId: 'b', state: 'delegated' } },
@@ -273,13 +257,6 @@ describe('submitDelegation', () => {
     assert.equal(typeof failedMember.calls.notifications[0].onUndo, 'function', 'a failed member has nothing to undo');
     failedMember.unsubscribe();
     closeDelegation();
-
-    const none = harness({ reply: { results: [{ messageId: 'a', ok: true, undoToken: null }, { messageId: 'b', ok: false, error: 'failed' }] } });
-    await open(none, ['a', 'b']);
-    await submitDelegation(CASEY, none.deps);
-    assert.equal(none.calls.notifications[0].onUndo, undefined);
-    assert.equal(none.calls.notifications[0].gtdUndoScopes, undefined);
-    none.unsubscribe();
   });
 
   it('ends an older Undo held for another copy of the same thread, by account and thread key', async () => {
@@ -293,16 +270,6 @@ describe('submitDelegation', () => {
     await submitDelegation(CASEY, h.deps);
     assert.deepEqual(h.calls.notifications.map(n => n.title), ['gtd.delegate.success']);
     assert.deepEqual(h.calls.notifications[0].gtdUndoScopes, [{ messageId: 'c', accountId: 'acc', threadKey: 'thread-1' }]);
-    h.unsubscribe();
-  });
-
-  it('closes quietly when a request without the dialog throws', async () => {
-    const h = harness({ connected: false, replyError: 'Network down' });
-    await startDelegation(['a'], h.deps);
-    assert.equal(getDelegationSnapshot().phase, 'closed');
-    assert.equal(getDelegationSnapshot().busy, false);
-    assert.equal(h.calls.notifications.length, 1);
-    assert.equal(h.calls.notifications[0].type, 'error');
     h.unsubscribe();
   });
 

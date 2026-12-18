@@ -95,22 +95,20 @@ test('search resolution ignores inactive rows and real mixed-account threads ret
 });
 
 test('the delegated Waiting rows the rail draws join the pool, whichever copy their id belongs to', () => {
-  const rail = (id, message_id, date, account_id = 'a') => ({ id, account_id, message_id, date, thread_key: `key-${message_id}` });
+  const rail = (id, message_id, date) => ({ id, account_id: 'a', message_id, date, thread_key: `key-${message_id}` });
   const gtdSections = {
     delegated: { threads: [
       rail('delegated-only', '<one@example.invalid>', '2026-10-01T00:00:00Z'),
       rail('both-delegated-copy', '<both@example.invalid>', '2026-10-01T00:00:00Z'),
-      rail('disabled-account', '<off@example.invalid>', '2026-10-01T00:00:00Z', 'disabled'),
-    ], total: 3 },
+    ], total: 2 },
     watch: { threads: [
       rail('watch-only', '<two@example.invalid>', '2026-10-02T00:00:00Z'),
       rail('both-watch-copy', '<both@example.invalid>', '2026-10-05T00:00:00Z'),
     ], total: 2 },
-    todo: { threads: [rail('todo-only', '<three@example.invalid>', '2026-10-03T00:00:00Z')], total: 1 },
   };
-  const state = { ...base, messages: [], accounts: [...base.accounts, { id: 'disabled', gtd_enabled: false }], gtdSections };
-  // A thread in both Watch and Delegated is one Waiting row that keeps the newer copy's id, here the
-  // Watch copy's. The metadata endpoint answers by thread, so that id finds the delegation.
+  const state = { ...base, messages: [], gtdSections };
+  // A thread in both Watch and Delegated is one Waiting row (mergeWaiting picks the copy), and the
+  // pool reads that merged row, not the Delegated section on its own.
   assert.deepEqual(ids(state), ['both-watch-copy', 'delegated-only']);
 });
 

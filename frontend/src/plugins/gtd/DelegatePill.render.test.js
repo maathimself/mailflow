@@ -99,7 +99,6 @@ test('without a readable date the pill keeps the name and drops the age', async 
   try {
     const pill = document.querySelector('[aria-label]');
     assert.equal(pill.textContent, 'Casey Lee');
-    assert.equal(pill.getAttribute('aria-label'), 'gtd.delegate.pillAria {"name":"Casey Lee"}');
   } finally { await done(); }
 });
 

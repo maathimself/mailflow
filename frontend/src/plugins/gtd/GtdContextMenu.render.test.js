@@ -79,7 +79,11 @@ async function pick(state, targetMessageIds) {
   const root = createRoot(document.getElementById('root'));
   await React.act(async () => root.render(submenu));
   const row = [...document.querySelectorAll('span')].find(el => el.textContent === `gtd.state.${state}`);
-  await React.act(async () => { row.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); await new Promise(resolve => setTimeout(resolve, 10)); });
+  await React.act(async () => {
+    row.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    // The picker opens after the carddav.status promise settles.
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  });
   await React.act(async () => root.unmount());
   return calls;
 }
