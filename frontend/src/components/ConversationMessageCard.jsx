@@ -274,7 +274,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
     }
   };
 
-  const openReply = (replyAll) => openReplyFromMessage(message, { accounts, folders: useStore.getState().folders, openCompose, getMessageBody: loadedBody, replyAll });
+  const openReply = (replyAll) => openReplyFromMessage(message, { accounts, folders: useStore.getState().folders, openCompose, getMessageBody: loadedBody, replyAll, quoteStyle: useStore.getState().quoteStyle, t });
   const shortcutRef = useRef(null);
   shortcutRef.current = { loadRemoteImages, handleUnsubscribe, print: handlePrint, openReply, star: handleStar, replyDefault };
   useEffect(() => {
@@ -311,7 +311,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
   // (spam, archive, move, delete: ConversationPane).
   const darkLabel = darkRefused ? t('message.cannotShowDark') : shownDark ? t('message.showOriginal') : t('message.showDark');
   // By Reply, or in More on a phone, as in the reading pane.
-  const aiReply = () => openReplyFromMessage(message, { accounts, folders: useStore.getState().folders, openCompose, getMessageBody: loadedBody, replyAll: replyDefault === 'replyAll', aiReply: true });
+  const aiReply = () => openReplyFromMessage(message, { accounts, folders: useStore.getState().folders, openCompose, getMessageBody: loadedBody, replyAll: replyDefault === 'replyAll', aiReply: true, quoteStyle: useStore.getState().quoteStyle, t });
   const toolItems = [
     aiReplyEnabled && isMobile && { key: 'aiReply', label: t('compose.toolbar.aiReply'), icon: <AiReplyIcon />, onClick: aiReply },
     todoistConnected && { key: 'todoist', label: t('todoist.title'), icon: <TodoistIcon />, onClick: () => setShowTodoistModal(true) },
@@ -381,7 +381,7 @@ export default function ConversationMessageCard({ message, expanded, onToggle, o
                 <AiReplyIcon />
               </ActionBtn>
             )}
-            <ActionBtn onClick={() => openForwardFromMessage(message, { openCompose, getMessageBody: loadedBody })} label={t('message.forward')} touch={isMobile}>
+            <ActionBtn onClick={() => openForwardFromMessage(message, { openCompose, getMessageBody: loadedBody, quoteStyle: useStore.getState().quoteStyle, t })} label={t('message.forward')} touch={isMobile}>
               <ForwardIcon />
             </ActionBtn>
             <div style={{ flex: 1 }} />

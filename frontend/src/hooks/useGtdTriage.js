@@ -272,6 +272,8 @@ export function useGtdTriage() {
             await openForwardFromMessage(message, {
               openCompose,
               getMessageBody: api.getMessageBody,
+              quoteStyle: useStore.getState().quoteStyle,
+              t,
             });
           } else {
             await openReplyFromMessage(message, {
@@ -280,6 +282,8 @@ export function useGtdTriage() {
               openCompose,
               getMessageBody: api.getMessageBody,
               replyAll: action === 'replyAll',
+              quoteStyle: useStore.getState().quoteStyle,
+              t,
             });
           }
         } catch (err) {
