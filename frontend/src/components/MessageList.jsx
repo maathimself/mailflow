@@ -3,7 +3,7 @@ import AccountMark from './AccountMark.jsx';
 import { useTranslation } from 'react-i18next';
 import { useStore, selectSelectedMessageMid, selectSelectedMessageAccountId } from '../store/index.js';
 import { api } from '../utils/api.js';
-import { LAYOUTS } from '../layouts.js';
+import { LAYOUTS, getLayout } from '../layouts.js';
 import { senderColor } from '../themes.js';
 import { useMobile, useCoarsePointer } from '../hooks/useMobile.js';
 import { isAccountInUnifiedInbox } from '../utils/unifiedInbox.js';
@@ -258,7 +258,7 @@ function MailboxList() {
   const undoableNotifications = notifications.filter(n => n.onUndo);
   const undoBarHost = useUndoBarHost();
 
-  const currentLayout = LAYOUTS[layout] || LAYOUTS.comfortable;
+  const currentLayout = getLayout(layout);
   const isColumn = currentLayout.direction === 'column';
   const listFirst = useListFirst();
   // List first has no fixed width (null): it is the widest list, not a narrow one.
