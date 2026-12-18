@@ -169,21 +169,40 @@ export async function getLabelMetadata(accountId, messageIds, labelFolders) {
           AND message_id = ANY(ARRAY(SELECT DISTINCT message_id FROM targets WHERE message_id IS NOT NULL))
         GROUP BY message_id, folder
      )
-     SELECT id AS message_id, folder, MIN(date) AS date
+     SELECT id AS message_id, thread_key, folder, MIN(date) AS date
        FROM (
-         SELECT t.id, b.folder, b.date FROM targets t JOIN by_thread b ON b.thread_key = t.thread_key
+         SELECT t.id, t.thread_key, b.folder, b.date FROM targets t JOIN by_thread b ON b.thread_key = t.thread_key
          UNION ALL
-         SELECT t.id, b.folder, b.date FROM targets t JOIN by_message b ON b.message_id = t.message_id
+         SELECT t.id, t.thread_key, b.folder, b.date FROM targets t JOIN by_message b ON b.message_id = t.message_id
        ) labeled
-      GROUP BY id, folder
+      GROUP BY id, thread_key, folder
       ORDER BY id, folder`,
     [accountId, messageIds, labelFolders]
   );
   return rows.map(row => ({
     messageId: row.message_id,
+    threadKey: row.thread_key,
     folder: row.folder,
     date: row.date == null ? null : new Date(row.date).toISOString(),
   }));
+}
+
+// Whether the cached rows of a folder number what the server last reported for it (the folder
+// status sample folderNeedsSync compares). False with no sample or no folder row. Equal counts do
+// not prove equal UID sets, so this only rules out a cache known to be short, such as one still
+// refilling after a UIDVALIDITY purge.
+export async function folderCacheMatchesServer(accountId, folder) {
+  const { rows } = await query(
+    `SELECT f.server_counts_at IS NOT NULL AND f.server_total_count IS NOT NULL
+            AND f.server_total_count = (
+              SELECT count(*) FROM messages m
+               WHERE m.account_id = f.account_id AND m.folder = f.path AND NOT m.is_deleted
+            ) AS matches
+       FROM folders f
+      WHERE f.account_id = $1 AND f.path = $2`,
+    [accountId, folder]
+  );
+  return rows[0]?.matches === true;
 }
 
 // Merge `patch` into a plugin's namespace of a message's annotations (creating the namespace if

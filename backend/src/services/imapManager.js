@@ -1649,7 +1649,7 @@ async function purgeFolderMessageRows(account, folder) {
   try {
     await recountFolderRows(account.id, folder);
   } finally {
-    notifyMessageRowsDeleted(account, deleted.rows, folder);
+    notifyMessageRowsDeleted(account, deleted.rows, folder, undefined, { purged: true });
   }
   return deleted;
 }
@@ -1677,7 +1677,7 @@ async function deleteReconciledMessageRows(account, folder, orphanUids, reconcil
 // to (account_id, uid, folder) — the messages unique key — so sibling rows in other
 // folders are never touched. Decrements that folder's counts off the removed row's
 // read state. Returns the number of rows removed (0 if it was already gone).
-export async function deleteMessageCopyRow(accountId, uid, folder, account = { id: accountId }) {
+export async function deleteMessageCopyRow(accountId, uid, folder, account = { id: accountId }, options) {
   const res = await query(
     'DELETE FROM messages WHERE account_id = $1 AND uid = $2 AND folder = $3 RETURNING is_read, thread_key',
     [accountId, uid, folder]
@@ -1686,7 +1686,7 @@ export async function deleteMessageCopyRow(accountId, uid, folder, account = { i
   if (row) {
     await adjustFolderCounts(accountId, folder, -1, row.is_read ? 0 : -1);
   }
-  notifyMessageRowsDeleted(account, res.rows, folder);
+  notifyMessageRowsDeleted(account, res.rows, folder, undefined, options);
   return row ? 1 : 0;
 }
 
@@ -8169,7 +8169,7 @@ export class ImapManager {
       } catch (err) {
         console.warn(`removeMessageCopy: looking up the ${folder} copy by Message-ID failed: ${err.message}`);
       }
-      await deleteMessageCopyRow(accountId, uid, folder, account);
+      await deleteMessageCopyRow(accountId, uid, folder, account, { purged: movedUid == null });
       if (movedUid != null) {
         // A sync may have filed the copy at its real uid meanwhile.
         await deleteMessageCopyRow(accountId, movedUid, folder, account);
