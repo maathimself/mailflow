@@ -55,15 +55,16 @@ export default function DelegateContactPicker({ total, busy, error, onSelect, on
     return () => { current = false; clearTimeout(timer); };
   }, [q, attempt]);
 
-  // Rows answer the query they were loaded for. Until the typed query is that one, Enter in the
-  // field must find no row, or it would pick a person from an earlier query.
+  // Rows answer the query they were loaded for. They stay on screen while the next query loads, but
+  // until the typed query is that one Enter must pick nobody, or it would pick a person from an
+  // earlier query.
   const pending = loaded.query !== q;
   const title = total > 1 ? t('gtd.delegate.titleMany', { total }) : t('gtd.delegate.title');
   const guarded = fn => () => { if (!busy) fn(); };
 
   const onKeyDown = event => {
     trapTab(event, dialogRef.current);
-    if (busy) { event.stopPropagation(); return; }
+    if (busy || (pending && event.key === 'Enter')) { event.stopPropagation(); return; }
     if (event.key === 'Escape') { event.stopPropagation(); onCancel(); return; }
     pickerKeyDown(event, dialogRef.current, {
       onType: key => { setQuery(value => value + key); },
@@ -124,7 +125,7 @@ export default function DelegateContactPicker({ total, busy, error, onSelect, on
           {error && !loaded.error && (
             <div role="alert" style={{ padding: '9px 11px', fontSize: 12, color: 'var(--red)' }}>{error}</div>
           )}
-          {pending && <div style={status}>{t('common.loading')}</div>}
+          {pending && loaded.rows.length === 0 && <div style={status}>{t('common.loading')}</div>}
           {!pending && loaded.error && (
             <div style={status}>
               <span>{loaded.error}</span>
@@ -136,7 +137,7 @@ export default function DelegateContactPicker({ total, busy, error, onSelect, on
           {!pending && !loaded.error && loaded.rows.length === 0 && (
             <div style={status}>{t('gtd.delegate.empty')}</div>
           )}
-          {!pending && !loaded.error && loaded.rows.map(contact => {
+          {!loaded.error && loaded.rows.map(contact => {
             const label = contact.name || contact.email;
             return (
               <button

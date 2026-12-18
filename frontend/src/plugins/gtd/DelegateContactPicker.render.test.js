@@ -148,7 +148,7 @@ test('the list area keeps one fixed height while loading, with results and when 
   } finally { await h.unmount(); }
 });
 
-test('Enter picks the first match, only once its answer has landed', async () => {
+test('typing keeps the earlier rows until the new answer lands, and Enter picks only once it has', async () => {
   let release;
   const held = new Promise(resolve => { release = resolve; });
   const h = await open({ answers: { '': [CASEY, DANA], da: held } });
@@ -156,13 +156,27 @@ test('Enter picks the first match, only once its answer has landed', async () =>
     await settle();
     await type('da');
     await press(field(), 'Enter');
-    assert.equal(document.querySelector('[role="listbox"]').textContent, 'common.loading', 'the old rows are gone while the query is pending');
+    assert.deepEqual(names(), ['Casey Lee', 'Dana Fox'], 'the earlier rows stay until the new answer lands');
+    assert.equal(document.querySelector('[role="listbox"]').textContent.includes('common.loading'), false);
     assert.deepEqual(state.picks, [], 'Enter before the answer picks nobody');
     release([DANA]);
     await settle();
     assert.deepEqual(names(), ['Dana Fox']);
     await press(field(), 'Enter');
     assert.deepEqual(state.picks, [snapshot(DANA)]);
+  } finally { await h.unmount(); }
+});
+
+test('Loading shows only while there are no rows yet', async () => {
+  let release;
+  const held = new Promise(resolve => { release = () => resolve([CASEY]); });
+  const h = await open({ answers: { '': held } });
+  try {
+    await settle();
+    assert.equal(document.querySelector('[role="listbox"]').textContent, 'common.loading');
+    await React.act(async () => release());
+    await settle();
+    assert.deepEqual(names(), ['Casey Lee']);
   } finally { await h.unmount(); }
 });
 
