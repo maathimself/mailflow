@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_LIST_ORDER, applyListOrder, compareListOrder, isSortableList, isStarredRow, listOrderFor, listSortKey, pickListSort } from './listSort.js';
+import {
+  DEFAULT_LIST_ORDER, applyListOrder, compareListOrder, effectiveListOrder, isDefaultListOrder, isSortableList, isStarredRow, listOrderFor, listSortKey, pickListSort,
+} from './listSort.js';
 
 // #528 list orders, #196 starred on top.
 test('a folder\'s key names its account, or all for All Inboxes', () => {
@@ -79,4 +81,55 @@ test('a row counts as starred when its own message or another of its conversatio
   assert.equal(isStarredRow({ is_starred: false, others_starred: false }), false);
   assert.equal(isStarredRow({ is_starred: false }), false, 'a single message has no others_starred');
   assert.equal(isStarredRow(null), false);
+});
+
+// #887: unread first, an account Inbox's own order.
+test('unread first is kept for an account Inbox only, and the default order has no such key', () => {
+  const saved = { sort: 'date', dir: 'desc', starredFirst: false, unreadFirst: true };
+  assert.equal('unreadFirst' in DEFAULT_LIST_ORDER, false);
+  assert.deepEqual(listOrderFor({ 'acct-1:INBOX': saved }, 'acct-1', 'INBOX'), saved);
+  assert.deepEqual(listOrderFor({ 'acct-1:Archive': saved }, 'acct-1', 'Archive'), DEFAULT_LIST_ORDER);
+  assert.deepEqual(listOrderFor({ 'all:INBOX': saved }, null, 'INBOX'), DEFAULT_LIST_ORDER);
+  assert.deepEqual(listOrderFor({ 'acct-1:INBOX': { ...saved, unreadFirst: 'true' } }, 'acct-1', 'INBOX'), DEFAULT_LIST_ORDER);
+});
+
+test('unread first is not the default order, and is sent without the earlier sort or starred choice', () => {
+  const order = { ...DEFAULT_LIST_ORDER, unreadFirst: true };
+  assert.equal(isDefaultListOrder(order), false);
+  assert.deepEqual(applyListOrder({ folder: 'INBOX' }, order), { folder: 'INBOX', unreadFirst: 'true' });
+  // The date direction is kept.
+  assert.deepEqual(applyListOrder({}, { sort: 'date', dir: 'asc', starredFirst: false, unreadFirst: true }), { sort: 'date', dir: 'asc', unreadFirst: 'true' });
+  // An earlier sort or starred choice is kept for turning it off, and is not sent.
+  const kept = { sort: 'from', dir: 'asc', starredFirst: true, unreadFirst: true };
+  assert.deepEqual(effectiveListOrder(kept), { sort: 'date', dir: 'desc', starredFirst: false, unreadFirst: true });
+  assert.deepEqual(applyListOrder({}, kept), { unreadFirst: 'true' });
+});
+
+test('unread first lists unread rows first, in the date direction inside each group, whatever sort or starred was kept', () => {
+  const order = { ...DEFAULT_LIST_ORDER, unreadFirst: true };
+  const sorted = (rows, by) => [...rows].sort(compareListOrder(by)).map(r => r.id);
+  // A threaded list: a conversation with any unread message counts as unread.
+  const threads = [
+    { id: 'read-new', date: '2026-10-05T00:00:00Z', is_read: true, unread_count: 0 },
+    { id: 'unread-old', date: '2026-10-01T00:00:00Z', is_read: true, unread_count: 2 },
+    { id: 'unread-new', date: '2026-10-04T00:00:00Z', is_read: false, unread_count: 1 },
+    { id: 'read-old', date: '2026-10-02T00:00:00Z', is_read: true, unread_count: 0 },
+  ];
+  assert.deepEqual(sorted(threads, order), ['unread-new', 'unread-old', 'read-new', 'read-old']);
+  // A flat list, newest first, then oldest first.
+  const flat = [
+    { id: 'read-new', date: '2026-10-05T00:00:00Z', is_read: true },
+    { id: 'unread-new', date: '2026-10-04T00:00:00Z', is_read: false },
+    { id: 'unread-old', date: '2026-10-01T00:00:00Z', is_read: false },
+    { id: 'read-old', date: '2026-10-02T00:00:00Z', is_read: true },
+  ];
+  assert.deepEqual(sorted(flat, order), ['unread-new', 'unread-old', 'read-new', 'read-old']);
+  assert.deepEqual(sorted(flat, { ...order, dir: 'asc' }), ['unread-old', 'unread-new', 'read-old', 'read-new']);
+  const kept = { sort: 'from', dir: 'asc', starredFirst: true, unreadFirst: true };
+  const rows = [
+    { id: 'starred-read', date: '2026-10-05T00:00:00Z', is_read: true, is_starred: true },
+    { id: 'unread-b', from_name: 'B', date: '2026-10-01T00:00:00Z', is_read: false },
+    { id: 'unread-a', from_name: 'A', date: '2026-10-02T00:00:00Z', is_read: false },
+  ];
+  assert.deepEqual(sorted(rows, kept), ['unread-a', 'unread-b', 'starred-read']);
 });

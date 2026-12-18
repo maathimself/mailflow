@@ -24,7 +24,7 @@ import UndoBar from './UndoBar.jsx';
 import { useUndoBarHost } from '../hooks/useUndoBarHost.js';
 import ScheduledList from './ScheduledList.jsx';
 import { SCHEDULED_VIEW } from '../utils/scheduledCompose.js';
-import { applyListOrder, isSortableList, isStarredRow, listOrderFor } from '../utils/listSort.js';
+import { applyListOrder, compareListOrder, isSortableList, isStarredRow, listOrderFor } from '../utils/listSort.js';
 import ListSortMenu from './ListSortMenu.jsx';
 import { useListFirst } from '../hooks/useListFirst.js';
 import { useHeaderControlsFit } from '../hooks/useHeaderControlsFit.js';
@@ -39,7 +39,7 @@ import {
 import { formatDate, formatDateTime, formatSnoozeUntil } from '../utils/formatDate.js';
 import { SNOOZED_FOLDER, unsnooze, changeSnooze, refreshCounts } from '../utils/snoozeActions.js';
 import { isRoleView, listFolderScope, ROLE_VIEW_LABELS } from '../utils/roleViews.js';
-import { listRowKey, uniqueListRows } from '../utils/listRows.js';
+import { holdRow, listRowKey, outOfOrder, uniqueListRows } from '../utils/listRows.js';
 import { advanceSelectionAfterRemoval, registerRowOpener } from '../utils/listSelection.js';
 import { pickMessageReplyAlias, resolveReplyRecipients, openReplyFromMessage, openForwardFromMessage, openForwardAsAttachmentFromMessage } from '../utils/composeFromMessage.js';
 import { selectedMessage, markMessageUnread } from '../utils/messageHotkeys.js';
@@ -148,6 +148,27 @@ function SwipeBackground({ side, actionView, innerRef }) {
       {!isLeft && <SwipeActionSvg icon={actionView.icon} fill={actionView.fill} />}
     </div>
   );
+}
+
+// The row the reader has open: the listed row of the selected message, or in a list of
+// conversations the row of the conversation it belongs to.
+function openRowOf({ messages, selectedMessageId, threadMessages }, threaded) {
+  const listed = messages.find(m => m.id === selectedMessageId);
+  if (listed || !threaded || !selectedMessageId) return listed || null;
+  const { conversationMessage } = resolveConversationSelection({ selectedMessageId, pool: messages, threadMessages });
+  return messages.includes(conversationMessage) ? conversationMessage : null;
+}
+
+// Unread first: the server's rows with the open row held in place (holdRow). heldKeyRef is left
+// holding its key while the server lists it elsewhere, so letting it go reloads the list.
+function holdOpenRow(rows, heldKeyRef) {
+  const state = useStore.getState();
+  const open = openRowOf(state, state.threadedView);
+  heldKeyRef.current = null;
+  if (!open) return rows;
+  const held = holdRow(rows, state.messages, open, state.threadedView);
+  if (held.moved) heldKeyRef.current = listRowKey(open, state.threadedView);
+  return held.rows;
 }
 
 // The center column: a mailbox's messages, or the Scheduled view (#543, design 5.2), whose rows are
@@ -432,6 +453,8 @@ function MailboxList() {
   // Bumped whenever the list is replaced by a fresh first page (folder, filter or page change).
   // A next page still in flight from before belongs to the old list and is dropped.
   const listGenRef = useRef(0);
+  // Unread first: the key of the open row while it is held away from the server's place for it.
+  const heldKeyRef = useRef(null);
   const isSearching = useStore(s => s.isSearching);
   const refreshRequestRef = useRef(null);
   if (refreshRequestRef.current === null) refreshRequestRef.current = createLatestRequest();
@@ -547,6 +570,7 @@ function MailboxList() {
       if (!accountsReady) return;
       const claimsUpTo = listClaimsRef.current.mark();
       listGenRef.current += 1;
+      heldKeyRef.current = null;
       setLoadingMessages(true);
       setMessagesOffset(0);
       setHasMoreMessages(true);
@@ -633,18 +657,35 @@ function MailboxList() {
       if (unreadOnly) params.unreadOnly = 'true';
       if (useStore.getState().threadedView) params.threaded = 'true';
       if (selectedFolder === 'INBOX' && (categorizationEnabled || selectedAccount?.categorization_enabled)) params.category = activeCategory;
+      // Unread first reads one row back: it is a row already listed unless a read since moved rows
+      // on the server, which would leave the page starting past rows never shown.
+      const overlap = params.unreadFirst && currentOffset > 0 ? 1 : 0;
+      params.offset -= overlap;
+      params.limit += overlap;
       const data = await api.getMessages(params);
       if (listGenRef.current !== gen) return;
-      appendMessages(applyReadGuard(data.messages));
-      setMessagesOffset(currentOffset + data.messages.length);
-      setHasMoreMessages(hasMoreRows({ fetched: data.messages.length, limit: pageSize, offset: currentOffset, total: data.total }));
+      const threaded = params.threaded === 'true';
+      const listed = new Set(useStore.getState().messages.map(m => listRowKey(m, threaded)));
+      if (overlap && data.messages.length && !listed.has(listRowKey(data.messages[0], threaded))) {
+        // Reload what is listed, as a refresh does, with one more page.
+        const win = await fetchListWindow(page => api.getMessages({ ...params, ...page }), { limit: currentOffset + pageSize });
+        if (listGenRef.current !== gen) return;
+        setMessagesTotal(win.total);
+        setMessages(holdOpenRow(applyReadGuard(win.messages), heldKeyRef));
+        setMessagesOffset(win.fetched);
+        setHasMoreMessages(win.hasMore);
+        return;
+      }
+      appendMessages(applyReadGuard(overlap ? data.messages.filter(m => !listed.has(listRowKey(m, threaded))) : data.messages));
+      setMessagesOffset(params.offset + data.messages.length);
+      setHasMoreMessages(hasMoreRows({ fetched: data.messages.length, limit: params.limit, offset: params.offset, total: data.total }));
     } catch (err) {
       console.error('Failed to load more messages:', err);
     } finally {
       // The new list's own load owns the flag once the list was replaced.
       if (listGenRef.current === gen) setLoadingMessages(false);
     }
-  }, [selectedAccountId, selectedFolder, unreadOnly, activeCategory, pageSize, loadingMessages, hasMoreMessages, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled, applyReadGuard, appendMessages, setHasMoreMessages, setLoadingMessages, setMessagesOffset]);
+  }, [selectedAccountId, selectedFolder, unreadOnly, activeCategory, pageSize, loadingMessages, hasMoreMessages, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled, applyReadGuard, appendMessages, setHasMoreMessages, setLoadingMessages, setMessages, setMessagesOffset, setMessagesTotal]);
 
   // Listen for background refresh events from WebSocket. If a message was just
   // opened, give its body request a brief head start before reloading the full list.
@@ -688,6 +729,7 @@ function MailboxList() {
                 msgs = uniqueListRows([...msgs.slice(0, at), kept, ...msgs.slice(at)], threaded);
               }
             }
+            if (params.unreadFirst) msgs = holdOpenRow(msgs, heldKeyRef);
             setMessages(msgs);
             if (sm === 'paginated') {
               setHasMoreMessages(false);
@@ -729,12 +771,33 @@ function MailboxList() {
         }
       }
     };
+    // A read or undo the server committed moves rows in an unread-first list, with or without a
+    // socket event, so the list the reader is paging through is reloaded as the server has it now
+    // (the open row stays pinned, as for any refresh). Other orders are untouched.
+    const onReadCommitted = () => { if (listOrder.unreadFirst) handler(); };
     window.addEventListener('mailflow:refresh', handler);
+    window.addEventListener('mailflow:read-committed', onReadCommitted);
     return () => {
       window.removeEventListener('mailflow:refresh', handler);
+      window.removeEventListener('mailflow:read-committed', onReadCommitted);
       clearTimeout(deferredRefreshTimerRef.current);
     };
   }, [selectedAccountId, selectedFolder, unreadOnly, activeCategory, searchQuery, listOrder, categorizationEnabled, selectedAccount?.categorization_enabled, applyReadGuard, setHasMoreMessages, setMessages, setMessagesOffset, setMessagesTotal]);
+
+  // Unread first: the list reloads when the reader lets go of a row that is held or sits out of
+  // order, as a read no socket event announced leaves it, so it takes the server's place.
+  const openKeyRef = useRef(null);
+  useEffect(() => {
+    const state = useStore.getState();
+    const order = listOrderFor(state.listSort, state.selectedAccountId, state.selectedFolder);
+    const open = order.unreadFirst ? openRowOf(state, state.threadedView) : null;
+    const was = openKeyRef.current;
+    openKeyRef.current = open && listRowKey(open, state.threadedView);
+    if (!was || was === openKeyRef.current) return;
+    if (heldKeyRef.current !== was && !outOfOrder(state.messages, was, compareListOrder(order), state.threadedView)) return;
+    heldKeyRef.current = null;
+    window.dispatchEvent(new CustomEvent('mailflow:refresh'));
+  }, [selectedMessageId]);
 
   // Run the refresh held back while a load was in flight, once that load (and any append it
   // made) has finished.
@@ -873,6 +936,7 @@ function MailboxList() {
   const loadPage = useCallback(async (pageNum) => {
     if (loadingMessages) return;
     listGenRef.current += 1;
+    heldKeyRef.current = null;
     setLoadingMessages(true);
     setCurrentPage(pageNum);
     try {

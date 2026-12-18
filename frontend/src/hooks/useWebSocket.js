@@ -385,13 +385,17 @@ export function useWebSocket() {
         const { changes } = data;
         if (Array.isArray(changes) && changes.length) {
           const { updateMessage } = useStore.getState();
+          let read = false;
           for (const c of changes) {
             if (!c || !c.id) continue;
             const patch = {};
-            if (typeof c.is_read === 'boolean') patch.is_read = c.is_read;
+            if (typeof c.is_read === 'boolean') { patch.is_read = c.is_read; read ||= !api.readInFlight(c.id); }
             if (typeof c.is_starred === 'boolean') patch.is_starred = c.is_starred;
             if (Object.keys(patch).length) updateMessage(c.id, patch);
           }
+          // An unread-first list reloads on this (once, coalesced); other orders keep the in-place patch.
+          // Not for this client's own read still awaiting its response: that announces it.
+          if (read) window.dispatchEvent(new CustomEvent('mailflow:read-committed'));
           clearTimeout(flagCountRefreshTimer);
           flagCountRefreshTimer = setTimeout(() => {
             api.getUnreadCounts().then(_applyServerCounts).catch(() => {});

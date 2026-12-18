@@ -619,6 +619,7 @@
     "sortAToZ": "Od A do Z",
     "sortZToA": "Od Z do A",
     "starredOnTop": "Oznaczone gwiazdką na górze",
+    "unreadFirst": "Nieprzeczytane na początku",
     "sortReset": "Wróć do najnowszych na górze",
     "sortedBy": "Sortowanie: {{order}}",
     "sortSummary": "{{sort}}, {{dir}}",

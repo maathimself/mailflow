@@ -57,11 +57,11 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('list sort PostgreSQL',
     await database.query("INSERT INTO folders(account_id,path,name,total_count) VALUES ($1,'INBOX','INBOX',100)", [account]);
   });
 
-  const insert = ({ subject, fromName = null, fromEmail = 'x@example.com', date, starred = false, thread = null, folder = 'INBOX' }) =>
+  const insert = ({ subject, fromName = null, fromEmail = 'x@example.com', date, starred = false, thread = null, folder = 'INBOX', read = false, messageId = null }) =>
     database.query(
-      `INSERT INTO messages(id,account_id,folder,message_id,thread_id,thread_key,date,subject,from_name,from_email,is_starred)
-       VALUES ($1,$2,$3,$4,$5,$5,$6::timestamptz,$7,$8,$9,$10)`,
-      [id(), account, folder, `<${nextId}@t>`, thread ?? `<t${nextId}@t>`, date, subject, fromName, fromEmail, starred],
+      `INSERT INTO messages(id,account_id,folder,message_id,thread_id,thread_key,date,subject,from_name,from_email,is_starred,is_read)
+       VALUES ($1,$2,$3,$4,$5,$5,$6::timestamptz,$7,$8,$9,$10,$11)`,
+      [id(), account, folder, messageId ?? `<${nextId}@t>`, thread ?? `<t${nextId}@t>`, date, subject, fromName, fromEmail, starred, read],
     );
   const subjects = async (opts) => (await listMessages({ userId: 'owner', accountId: account, folder: 'INBOX', ...opts }))
     .messages.map(m => m.subject);
@@ -168,6 +168,49 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('list sort PostgreSQL',
       const rows = (await listMessages({ userId: 'owner', accountId: account, folder: 'INBOX', threaded: 'true', starredFirst: 'true' })).messages;
       expect(rows.map(m => [m.thread_id, m.is_starred, m.others_starred])).toEqual([['A', false, true], ['B', false, false], ['C', false, false]]);
     });
+  });
+
+  it('orders unread groups by date in the chosen direction and pages ties', async () => {
+    await insert({ subject: 'old unread', date: '2026-09-01T10:00Z', starred: true });
+    await insert({ subject: 'new unread', date: '2026-10-01T10:00Z' });
+    await insert({ subject: 'tie unread', date: '2026-10-01T10:00Z' });
+    await insert({ subject: 'old read', date: '2026-08-01T10:00Z', read: true, starred: true });
+    await insert({ subject: 'new read', date: '2026-12-01T10:00Z', read: true });
+    for (const threaded of [false, true]) {
+      for (const options of [{ sort: 'from', dir: 'asc', starredFirst: 'true' }, { sort: 'subject', dir: 'asc' }, { sort: 'date', dir: 'asc' }, { starredFirst: 'true' }]) {
+        const rows = [];
+        for (let offset = 0; offset < 5; offset += 2) {
+          rows.push(...await subjects({ ...options, threaded, unreadFirst: 'true', limit: 2, offset }));
+        }
+        if (options.dir === 'asc') {
+          expect(rows[0]).toBe('old unread');
+          expect(new Set(rows.slice(1, 3))).toEqual(new Set(['new unread', 'tie unread']));
+          expect(rows.slice(3)).toEqual(['old read', 'new read']);
+        } else {
+          expect(new Set(rows.slice(0, 2))).toEqual(new Set(['new unread', 'tie unread']));
+          expect(rows.slice(2)).toEqual(['old unread', 'new read', 'old read']);
+        }
+      }
+    }
+    const response = await fetch(`${base}/api/mail/messages?accountId=${account}&unreadFirst=true&sort=date&dir=asc`);
+    expect((await response.json()).messages.map(m => m.subject).slice(3)).toEqual(['old read', 'new read']);
+  });
+
+  it('keeps thread unread counts consistent with ordering when duplicate copies disagree', async () => {
+    await insert({ subject: 'older copy', date: '2026-09-01T10:00Z', thread: 'A', messageId: '<copy@t>', read: true });
+    await insert({ subject: 'unread copy', date: '2026-09-02T10:00Z', thread: 'A', messageId: '<copy@t>' });
+    await insert({ subject: 'latest reply', date: '2026-09-03T10:00Z', thread: 'A', read: true });
+    const rows = (await listMessages({ userId: 'owner', accountId: account, threaded: true, unreadFirst: true })).messages;
+    expect(rows[0]).toMatchObject({ thread_id: 'A', is_read: true, unread_count: 1 });
+  });
+
+  it('ignores unread-first outside a specific account Inbox', async () => {
+    await insert({ subject: 'unread', date: '2026-09-01T10:00Z' });
+    await insert({ subject: 'read', date: '2026-10-01T10:00Z', read: true });
+    await insert({ subject: 'sent unread', date: '2026-09-01T10:00Z', folder: 'Sent' });
+    await insert({ subject: 'sent read', date: '2026-10-01T10:00Z', folder: 'Sent', read: true });
+    expect(await subjects({ accountId: undefined, unreadFirst: true })).toEqual(['read', 'unread']);
+    expect(await subjects({ folder: 'Sent', unreadFirst: true })).toEqual(['sent read', 'sent unread']);
   });
 
   it('refuses an unknown sort or direction', async () => {
