@@ -69,7 +69,6 @@
   border: 0 !important;
   background: transparent !important;
 }
-[data-mailflow-layout="gmail"] .gmail-shell > .mail-sidebar .mail-sidebar-brand { display: none !important; }
 [data-mailflow-layout="gmail"] .gmail-shell .mail-compose-launcher {
   min-height: 56px;
   width: auto !important;

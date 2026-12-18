@@ -304,7 +304,7 @@ export default function Sidebar() {
     accountsReady,
     sidebarWidth,
     isSidebarResizing,
-    showContacts, setShowContacts,
+    showContacts, setShowContacts, layout,
   } = useStore();
 
   const isMobile = useMobile();
@@ -918,8 +918,8 @@ export default function Sidebar() {
       transition: isSidebarResizing ? 'none' : 'width 0.2s ease, min-width 0.2s ease',
       overflow: 'hidden',
     }}>
-      {/* Header */}
-      <div className="mail-sidebar-brand" style={{
+      {/* Header. The Gmail desktop shell's own header carries the logo and the toggle. */}
+      {(layout !== 'gmail' || isMobile) && <div style={{
         paddingTop: 'calc(var(--sat) + 16px)',
         paddingBottom: 'calc(16px - var(--sat-trim))', paddingLeft: 12, paddingRight: 12,
         display: 'flex', alignItems: 'center',
@@ -972,7 +972,7 @@ export default function Sidebar() {
             </svg>
           )}
         </button>
-      </div>
+      </div>}
 
       {/* Compose button */}
       <div style={{ padding: '12px 10px' }}>
