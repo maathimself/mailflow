@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import pg from 'pg';
 import express from 'express';
+import { readFileSync } from 'node:fs';
 
 vi.mock('../services/db.js', () => ({ query: vi.fn() }));
 vi.mock('../middleware/auth.js', () => ({ requireAuth: (req, _res, next) => { req.session = { userId: 'owner' }; next(); } }));
 vi.mock('../services/gmailServerSearch.js', () => ({ gmailServerMatches: vi.fn(async () => null) }));
-import routes, { freeTextTermCondition } from './search.js';
+import routes, { freeTextTermCondition, englishBodyCondition } from './search.js';
 import { query } from '../services/db.js';
 import { gmailServerMatches } from '../services/gmailServerSearch.js';
 
@@ -108,12 +109,54 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('stop-word body search 
     }
   });
 
+  it('finds a word inside an unspaced CJK run of body text, down to one character', async () => {
+    await database.query(`INSERT INTO messages(id,body_text) VALUES ('cjk','今天的會議記錄已經準備好'),
+      ('cjk-hello','你好世界'), ('kana','会議の資料を送ります'), ('hangul','회의를 시작합니다'), ('cjk-html',NULL);
+      INSERT INTO message_search VALUES ('cjk-html','請查閱附件中的會議記錄')`);
+    try {
+      expect(await search('會議記錄')).toEqual(['cjk', 'cjk-html']);
+      expect(await search('好')).toEqual(['cjk', 'cjk-hello']);
+      expect(await search('會議記錄 -附件')).toEqual(['cjk']);
+      expect(await search('資料')).toEqual(['kana']);
+      expect(await search('회의')).toEqual(['hangul']);
+    } finally {
+      await database.query(`DELETE FROM messages WHERE id IN ('cjk','cjk-hello','kana','hangul','cjk-html');
+        DELETE FROM message_search WHERE message_id = 'cjk-html'`);
+    }
+  });
+
   it('keeps English stemming when a term contains both stop words and significant words', async () => {
-    const result = await database.query(`SELECT ${freeTextTermCondition(1, 2)} AS matched FROM
-      (SELECT ''::text AS from_name, ''::text AS from_email, ''::text AS subject,
-        ''::tsvector AS search_vector, 'runs swiftly'::text AS body_text, NULL::text AS id) m`,
-    ['%the running%', 'the running']);
-    expect(result.rows[0].matched).toBe(true);
+    await database.query(`INSERT INTO messages(id,body_text) VALUES ('stem','runs swiftly')`);
+    try {
+      const result = await database.query(`SELECT ${freeTextTermCondition(1, 2)} AS matched FROM
+        (SELECT ''::text AS from_name, ''::text AS from_email, ''::text AS subject,
+          ''::tsvector AS search_vector, 'runs swiftly'::text AS body_text, 'stem'::text AS id) m`,
+      ['%the running%', 'the running']);
+      expect(result.rows[0].matched).toBe(true);
+    } finally {
+      await database.query(`DELETE FROM messages WHERE id = 'stem'`);
+    }
+  });
+
+  it('looks English body matches up through the real body indexes', async () => {
+    const migration = name => readFileSync(new URL(`../../migrations/${name}`, import.meta.url), 'utf8');
+    const bodyIndex = migration('0001_baseline.sql').match(/CREATE INDEX IF NOT EXISTS idx_messages_body ON[^;]+;/)[0];
+    await database.query('BEGIN');
+    try {
+      await database.query(bodyIndex); // the temp tables shadow the real ones
+      await database.query(migration('0082_message_search_fts_index.sql'));
+      // The real table's primary key, and enough rows that an index beats reading the table.
+      await database.query(`CREATE UNIQUE INDEX ON messages (id);
+        INSERT INTO messages(id) SELECT 'filler' || g FROM generate_series(1, 3000) g;
+        INSERT INTO message_search SELECT 'filler' || g, 'filler text ' || g FROM generate_series(1, 3000) g`);
+      await database.query('ANALYZE messages; ANALYZE message_search');
+      const plan = (await database.query(`EXPLAIN SELECT id FROM messages m WHERE ${englishBodyCondition(1, 2)}`,
+        ['orion', ['main']])).rows.map(row => row['QUERY PLAN']).join('\n');
+      expect(plan).toContain('idx_messages_body');
+      expect(plan).toContain('idx_message_search_body_fts');
+    } finally {
+      await database.query('ROLLBACK');
+    }
   });
 
   it('caps simple-dictionary matching at the same character boundary as English', async () => {

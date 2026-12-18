@@ -6,7 +6,10 @@ import { join, dirname } from 'node:path';
 import { freeTextTermCondition } from '../routes/search.js';
 import { backfillMessageSearch, BACKFILL_SETTING } from './messageSearchBackfill.js';
 
-const migration = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../migrations/0080_message_search.sql'), 'utf8');
+const migrationFile = name => readFileSync(join(dirname(fileURLToPath(import.meta.url)), `../../migrations/${name}`), 'utf8');
+const migration = migrationFile('0080_message_search.sql');
+const ftsIndexMigration = migrationFile('0082_message_search_fts_index.sql');
+const chr2 = (a, b) => String.fromCodePoint(19968 + a, 19968 + b);
 const M1 = '00000000-0000-4000-8000-0000000000c1';
 const M2 = '00000000-0000-4000-8000-0000000000c2';
 const M3 = '00000000-0000-4000-8000-0000000000c3';
@@ -32,6 +35,8 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('message_search (Postgr
         subject text, search_vector tsvector, body_html text, body_text text)`);
     await q(migration);
     await q(migration); // idempotent: the runner may replay it
+    await q(ftsIndexMigration);
+    await q(ftsIndexMigration);
   });
   beforeEach(async () => { await q('DELETE FROM messages; DELETE FROM system_settings'); });
   afterAll(async () => {
@@ -67,6 +72,15 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('message_search (Postgr
       await text(html);
       expect(Date.now() - started, html.slice(0, 12)).toBeLessThan(3000);
     }
+  });
+
+  it('still caches an HTML body whose full text would overflow the indexed tsvector', async () => {
+    // Distinct two-character CJK words: ~4.7 bytes of tsvector per character, so 0080's 600k-char
+    // text would make a 2.8MB tsvector. Only the index's own cap keeps this write from failing.
+    await q(`INSERT INTO messages (id, body_html)
+      SELECT $1, string_agg(chr(19968 + g % 20000) || chr(19968 + g / 20000), ' ') FROM generate_series(1, 200000) g`, [M1]);
+    expect((await stored(M1)).length).toBe(599999); // 200k words and the spaces between them
+    expect(await matches(M1, chr2(5, 0))).toBe(true);
   });
 
   it('fills, refills and clears the row as the body is written', async () => {
