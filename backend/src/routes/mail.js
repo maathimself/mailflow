@@ -1,3 +1,6 @@
+import { kv } from '../services/kvStore.js';
+import { bimiKey, bimiScope } from '../services/senderBimi.js';
+import { validateSquarePng } from '../services/senderFavicon.js';
 import { notifyMessageRowsDeleted } from '../services/messageRowsDeleted.js';
 import { STATUS_STALE_MS } from '../services/folderStatus.js';
 import { Router } from 'express';
@@ -101,7 +104,7 @@ const RELOCATE_COPY_COLS = [
   'spam_analyzed_at', 'spam_details', 'spam_user_override', 'category', 'list_unsubscribe',
   'list_unsubscribe_post', 'unsubscribed_at', 'delivery_addresses', 'plugin_annotations',
   'sender_name', 'sender_email', 'forwarded_from_name', 'forwarded_from_email', 'forwarded_via',
-  'bcc_addresses',
+  'bcc_addresses', 'bimi_logo',
 ];
 // INSERT target list and the matching SELECT projection. account_id + the carried columns come
 // from the deleted row; uid is the UIDPLUS-mapped new uid; folder is the destination ($4).
@@ -992,6 +995,30 @@ function imageRefsFor(key, stored) {
   if (imageRefsCache.size > IMAGE_REFS_MAX) imageRefsCache.delete(imageRefsCache.keys().next().value);
   return refs;
 }
+
+router.get('/messages/:id/bimi', async (req, res) => {
+  const { id } = req.params;
+  if (!UUID_RE.test(id)) return res.status(404).end();
+  const message = await findOwnedMessage(req.session.userId, id, {
+    columns: 'm.account_id, m.bimi_logo, m.from_email, a.bimi_logos, a.trusted_authserv_id',
+    live: true, enabledAccount: true,
+  });
+  const mark = /^([a-f0-9]{32})\.([a-f0-9]{16})$/.exec(message?.bimi_logo || '');
+  if (!message?.bimi_logos || !mark || bimiScope(message.trusted_authserv_id, message.from_email) !== mark[2]) return res.status(404).end();
+  const key = bimiKey(message.account_id, mark[1]);
+  const encoded = await kv.get(key);
+  if (typeof encoded !== 'string' || encoded.length > 87384) return res.status(404).end();
+  const bytes = Buffer.from(encoded, 'base64');
+  if (bytes.toString('base64') !== encoded || !validateSquarePng(bytes, 128)) return res.status(404).end();
+  try { await kv.pExpire(key, 30 * 24 * 60 * 60 * 1000); } catch { /* A cache refresh failure must not block the image. */ }
+  return res.set({
+    'Content-Type': 'image/png',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Cache-Control': 'private, no-store',
+  }).send(bytes);
+});
 
 router.get('/messages/:id/image', async (req, res) => {
   const { id } = req.params;

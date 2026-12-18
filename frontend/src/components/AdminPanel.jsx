@@ -705,7 +705,7 @@ function AccountForm({ initial, onSave, onCancel, prefill, onMicrosoftSignIn, on
           {/* Trusted Authentication-Results authserv-id: only headers written by
               this id are honored; empty means "trust none" (the auth signal is
               then ignored rather than trusted blindly). */}
-          {form.antispam_enabled && (
+          {(form.antispam_enabled || form.bimi_logos) && (
             <div style={{ marginTop: 14 }}>
               <Field label={t('admin.accounts.trustedAuthservLabel')}>
                 <input
@@ -719,7 +719,7 @@ function AccountForm({ initial, onSave, onCancel, prefill, onMicrosoftSignIn, on
                 {t('admin.accounts.trustedAuthservDesc')}
               </div>
 
-              {detectedAuthservIds && detectedAuthservIds.analyzed > 0 && detectedAuthservIds.detected.length > 0 && (
+              {form.antispam_enabled && detectedAuthservIds && detectedAuthservIds.analyzed > 0 && detectedAuthservIds.detected.length > 0 && (
                 <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text-secondary)' }}>
                   <div>{t('admin.accounts.trustedAuthservDetected')}</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
@@ -747,13 +747,44 @@ function AccountForm({ initial, onSave, onCancel, prefill, onMicrosoftSignIn, on
                   </div>
                 </div>
               )}
-              {detectedAuthservIds && (detectedAuthservIds.analyzed === 0 || detectedAuthservIds.detected.length === 0) && (
+              {form.antispam_enabled && detectedAuthservIds && (detectedAuthservIds.analyzed === 0 || detectedAuthservIds.detected.length === 0) && (
                 <div style={{ marginTop: 10, fontSize: 11, color: 'var(--text-tertiary)', lineHeight: 1.5 }}>
                   {t('admin.accounts.trustedAuthservDetectedNone')}
                 </div>
               )}
             </div>
           )}
+
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginTop: 14, marginBottom: 14 }}>
+            <button
+              type="button"
+              aria-pressed={!!form.bimi_logos}
+              aria-label={t('admin.accounts.bimiLogos')}
+              onClick={() => set('bimi_logos', !form.bimi_logos)}
+              style={{
+                width: 36, height: 20, borderRadius: 10, border: 'none',
+                cursor: 'pointer', padding: 0,
+                background: form.bimi_logos ? 'var(--accent)' : TOGGLE_OFF_BACKGROUND,
+                position: 'relative', transition: 'background 0.2s', flexShrink: 0, marginTop: 1,
+              }}
+            >
+              <span style={{
+                position: 'absolute', top: 2,
+                left: form.bimi_logos ? 18 : 2,
+                width: 16, height: 16,
+                borderRadius: '50%', background: 'white', transition: 'left 0.2s',
+              }} />
+            </button>
+            <div>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{t('admin.accounts.bimiLogos')}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2, lineHeight: 1.5 }}>
+                {t('admin.accounts.bimiLogosDesc')}
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 6, lineHeight: 1.5 }}>
+                {t('admin.accounts.bimiLogosScope')}
+              </div>
+            </div>
+          </div>
         </>
       )}
 
@@ -867,7 +898,7 @@ function AccountsTab() {
   };
 
   const handleEdit = async (form) => {
-    const updates = { name: form.name, sender_name: form.sender_name || null, color: form.color, icon: form.icon || null, imap_host: form.imap_host, imap_port: form.imap_port, imap_skip_tls_verify: !!form.imap_skip_tls_verify, smtp_host: form.smtp_host, smtp_port: form.smtp_port, smtp_tls: form.smtp_tls, signature: form.signature || null, categorization_enabled: !!form.categorization_enabled, antispam_enabled: !!form.antispam_enabled, trusted_authserv_id: (form.trusted_authserv_id || '').trim() || null, include_in_unified_inbox: form.include_in_unified_inbox !== false };
+    const updates = { name: form.name, sender_name: form.sender_name || null, color: form.color, icon: form.icon || null, imap_host: form.imap_host, imap_port: form.imap_port, imap_skip_tls_verify: !!form.imap_skip_tls_verify, smtp_host: form.smtp_host, smtp_port: form.smtp_port, smtp_tls: form.smtp_tls, signature: form.signature || null, categorization_enabled: !!form.categorization_enabled, antispam_enabled: !!form.antispam_enabled, bimi_logos: !!form.bimi_logos, trusted_authserv_id: (form.trusted_authserv_id || '').trim() || null, include_in_unified_inbox: form.include_in_unified_inbox !== false };
     Object.assign(updates, autoRecipientFields(form), { signature_enabled: form.signature_enabled !== false, notifications_enabled: form.notifications_enabled !== false });
     if (form.auth_pass) updates.auth_pass = form.auth_pass;
     if (OAUTH_PROVIDERS.has(editTarget.oauth_provider)) {
