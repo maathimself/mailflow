@@ -102,6 +102,39 @@ describe('Gmail layout appearance card', () => {
   });
 });
 
+describe('Superhuman layout appearance card', () => {
+  let root;
+  afterEach(() => React.act(async () => root?.unmount()));
+
+  test('previews a narrow rail of dots and single-line rows, unlike List first', async () => {
+    api.admin.getSettings = async () => ({ settings: {} });
+    api.getUnreadCounts = async () => ({});
+    useStore.setState({ user: { id: 'u1' }, accounts: [ACCOUNT], adminTab: 'appearance', layout: 'comfortable' });
+    root = createRoot(document.getElementById('root'));
+    await React.act(async () => root.render(React.createElement(AdminPanel)));
+    await React.act(async () => {
+      [...document.querySelectorAll('button')].find(button => button.textContent === 'admin.appearance.layout')
+        .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    });
+    const preview = key => [...document.querySelectorAll('button[aria-pressed]')]
+      .find(button => button.textContent.includes(`messageList.layouts.${key}.label`))?.querySelector('svg');
+    const superhuman = preview('superhuman');
+    assert.ok(superhuman, 'Superhuman has a card with a preview');
+    assert.equal(superhuman.querySelectorAll('circle').length, 3, 'three dots in the rail');
+    assert.ok([...superhuman.querySelectorAll('rect')].some(rect => rect.getAttribute('width') === '8'), 'the rail is 8px wide');
+    const topStrip = svg => [...svg.querySelectorAll('line')].filter(line => line.getAttribute('y1') === line.getAttribute('y2') && Number(line.getAttribute('y1')) <= 8);
+    assert.equal(topStrip(superhuman).length, 1, 'a thin tab strip tops the content');
+    // The 1px-high bars are a row's second line.
+    assert.equal(superhuman.querySelectorAll('rect[height="1"]').length, 0, 'rows are one line');
+    const listFirst = preview('list');
+    assert.ok(listFirst, 'List first keeps its card');
+    assert.equal(listFirst.querySelectorAll('circle').length, 0, 'List first draws no rail dots');
+    assert.equal(topStrip(listFirst).length, 0, 'List first has no tab strip');
+    assert.ok(listFirst.querySelectorAll('rect[height="1"]').length > 0, 'List first rows keep their sub-line');
+    assert.notEqual(superhuman.innerHTML, listFirst.innerHTML);
+  });
+});
+
 describe('account form: automatic Cc and Bcc (#491)', () => {
   const sent = [];
   let reply; // what the stubbed PUT /accounts/:id does with each request

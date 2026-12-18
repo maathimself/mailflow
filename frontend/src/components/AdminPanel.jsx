@@ -1923,21 +1923,31 @@ function LayoutDiagram({ layoutKey, layoutConfig, active }) {
   }
 
   if (layoutConfig.listFirst) {
-    // List first (#596): sidebar left, the list across the rest, no reading pane.
+    // List first (#596): sidebar left, the list across the rest, no reading pane. Superhuman swaps
+    // the sidebar for a narrow rail of dots, tops the content with a tab strip and draws one-line rows.
+    const rail = Boolean(layoutConfig.rail);
+    const left = rail ? 8 : sw;
     return (
       <svg width="80" height="52" viewBox="0 0 80 52" xmlns="http://www.w3.org/2000/svg">
         <rect x="0.5" y="0.5" width="79" height="51" rx="4" fill="var(--bg-secondary)" stroke={accent} strokeWidth={active ? 1.5 : 1}/>
-        <rect x="1" y="1" width={sw} height="50" rx="3" fill={bg1}/>
-        <rect x={sw + 2} y="1" width={63} height="50" fill={bg2}/>
-        <line x1={sw + 1} y1="1" x2={sw + 1} y2="51" stroke={accent} strokeWidth="0.8"/>
-        <rect x="3" y="8" width={sw - 4} height="1.5" rx="0.75" fill={accent} opacity="0.5"/>
-        <rect x="3" y="13" width={sw - 6} height="1.5" rx="0.75" fill={accent} opacity="0.3"/>
-        <rect x="3" y="18" width={sw - 5} height="1.5" rx="0.75" fill={accent} opacity="0.3"/>
-        {[5, 15, 25, 35].map((y, i) => (
+        <rect x="1" y="1" width={left} height="50" rx="3" fill={bg1}/>
+        <rect x={left + 2} y="1" width={77 - left} height="50" fill={bg2}/>
+        <line x1={left + 1} y1="1" x2={left + 1} y2="51" stroke={accent} strokeWidth="0.8"/>
+        {rail ? (
+          [10, 17, 24].map((y, i) => <circle key={y} cx="5" cy={y} r="1.5" fill={accent} opacity={i === 0 ? 0.6 : 0.3}/>)
+        ) : (
+          <>
+            <rect x="3" y="8" width={sw - 4} height="1.5" rx="0.75" fill={accent} opacity="0.5"/>
+            <rect x="3" y="13" width={sw - 6} height="1.5" rx="0.75" fill={accent} opacity="0.3"/>
+            <rect x="3" y="18" width={sw - 5} height="1.5" rx="0.75" fill={accent} opacity="0.3"/>
+          </>
+        )}
+        {rail && <line x1={left + 2} y1="7" x2="79" y2="7" stroke={accent} strokeWidth="0.8" opacity="0.5"/>}
+        {(rail ? [12, 19, 26, 33, 40] : [5, 15, 25, 35]).map((y, i) => (
           <g key={y}>
-            <rect x={sw + 4} y={y} width={40 - i * 4} height="1.5" rx="0.75" fill={accent} opacity={0.6 - i * 0.1}/>
-            <rect x={sw + 4} y={y + 4} width={55 - i * 3} height="1" rx="0.5" fill={accent} opacity="0.25"/>
-            <line x1={sw + 2} y1={y + 8} x2="79" y2={y + 8} stroke={accent} strokeWidth="0.5" opacity="0.3"/>
+            <rect x={left + 4} y={y} width={(rail ? 54 : 40) - i * 4} height="1.5" rx="0.75" fill={accent} opacity={0.6 - i * 0.1}/>
+            {!rail && <rect x={left + 4} y={y + 4} width={55 - i * 3} height="1" rx="0.5" fill={accent} opacity="0.25"/>}
+            <line x1={left + 2} y1={rail ? y + 4 : y + 8} x2="79" y2={rail ? y + 4 : y + 8} stroke={accent} strokeWidth="0.5" opacity="0.3"/>
           </g>
         ))}
       </svg>
