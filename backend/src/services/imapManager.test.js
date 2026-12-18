@@ -1463,7 +1463,7 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
       noop: vi.fn(async () => true),
       getMailboxLock: vi.fn().mockResolvedValue({ release: vi.fn() }),
       mailbox: { exists: 1, uidValidity: 100, highestModseq: 500n },
-      fetch: vi.fn(async function* () { yield { uid: 501 }; }),
+      fetch: vi.fn(async function* () { yield { uid: 501, seq: 1 }; }),
     };
     query.mockImplementation((sql) => {
       if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) {
@@ -4456,7 +4456,9 @@ describe('backfill optional metadata fallback', () => {
   it('never invents rows for unfetchable UIDs or accepts unrequested/duplicate responses', async () => {
     const client = { fetch: vi.fn(async function* () { yield {uid:1}; yield {uid:1}; yield {uid:99}; }) };
     expect(await collect(fetchBackfillBatch(client,[1,2],query))).toEqual([1]);
-    expect(client.fetch).toHaveBeenCalledTimes(2);
+    expect(client.fetch).toHaveBeenCalledTimes(3);
+    // The last request reads only the header block, with BODY.PEEK (imapflow's headers: true).
+    expect(client.fetch.mock.calls[2]).toEqual(['2',{uid:true,flags:true,internalDate:true,size:true,headers:true},{uid:true}]);
   });
   it('propagates transport failure rather than declaring a partial batch complete', async () => {
     const client = { fetch: vi.fn(async function* () { yield {uid:1}; throw new Error('Disconnected'); }) };

@@ -614,6 +614,28 @@ export function parseMailboxList(headerValue) {
   return results.filter(r => r.email);
 }
 
+// An imapflow-shaped ENVELOPE read from a message's own header block, for a message whose
+// ENVELOPE could not be fetched: QQ puts a Message-ID such as <1.JavaMail."a@b"@host> into it
+// with the quotes unescaped, and imapflow drops a FETCH line it cannot parse.
+export function envelopeFromHeaders(headers) {
+  const h = parseHeadersInput(headers);
+  const first = name => (h[name] || '').split('\n')[0].trim() || undefined;
+  const addresses = name => parseMailboxList(first(name) || '').map(a => ({ name: a.name, address: a.email }));
+  const date = first('date') ? new Date(first('date')) : null;
+  return {
+    date: date && !Number.isNaN(date.getTime()) ? date : undefined,
+    subject: first('subject') ? decodeMimeWords(first('subject')) : undefined,
+    messageId: first('message-id'),
+    inReplyTo: first('in-reply-to'),
+    from: addresses('from'),
+    sender: addresses('sender'),
+    replyTo: addresses('reply-to'),
+    to: addresses('to'),
+    cc: addresses('cc'),
+    bcc: addresses('bcc'),
+  };
+}
+
 // Headers an MTA/mailbox uses to record the address a message was actually delivered
 // to (BCC, catch-all, forwarded alias) — may be absent from To/Cc entirely.
 const DELIVERY_HEADERS = ['delivered-to', 'x-delivered-to', 'x-original-to', 'envelope-to'];
