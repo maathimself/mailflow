@@ -18,7 +18,7 @@ const key = threadKey => `delegation:${ACCT}:${threadKey}`;
 const SYNC_STARTED = Date.parse('2026-12-01T12:00:00.000Z');
 const OLD = '2026-12-01T11:00:00.000Z';
 const NEW = '2026-12-01T12:00:01.000Z';
-const record = (threadKey, delegatedAt = OLD) => ({ key: key(threadKey), owner_id: 'u1', value: { contact: null, delegatedAt } });
+const record = (threadKey, delegatedAt = OLD) => ({ key: key(threadKey), owner_id: 'u1', value: { version: 1, contact: null, delegatedAt } });
 
 // records: the stored records. live: thread keys in the Delegated folder. rows: messages by thread
 // key for the rename lookup, each { message_id, thread_key }.
@@ -52,7 +52,7 @@ describe('sweepDelegations', () => {
 
   it('lists the owner\'s keys and deletes old orphans, keeping live, recent ones', async () => {
     stub({
-      records: [record('gone'), record('recent', NEW), record('live'), record('unreadable', 'not a date'), { ...record('future'), value: { version: 2, delegatedAt: OLD } }],
+      records: [record('gone'), record('recent', NEW), record('live'), record('unreadable', 'not a date'), { ...record('future'), value: { version: 2, delegatedAt: OLD } }, { ...record('unversioned'), value: { delegatedAt: OLD } }],
       live: ['live'],
     });
     await sweepDelegations(account, 'Delegated', SYNC_STARTED);
@@ -127,8 +127,8 @@ describe('clearUndelegated', () => {
     expect(deletedKeys()).toEqual([key('gone')]);
   });
   it('keeps records in an unknown format or with an unreadable timestamp', async () => {
-    stub({ records: [{ ...record('future'), value: { version: 2, delegatedAt: OLD } }, record('bad', 'bad')] });
-    await clearUndelegated(account, 'Delegated', ['future', 'bad']);
+    stub({ records: [{ ...record('future'), value: { version: 2, delegatedAt: OLD } }, { ...record('unversioned'), value: { delegatedAt: OLD } }, record('bad', 'bad')] });
+    await clearUndelegated(account, 'Delegated', ['future', 'unversioned', 'bad']);
     expect(deletedKeys()).toEqual([]);
   });
 

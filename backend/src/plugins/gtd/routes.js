@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth } from '../api.js';
+import { requireAuth, UUID_RE } from '../api.js';
 import { getGtdSections } from './gtdSections.js';
 import { queueGistGeneration } from './gtdGist.js';
 import { importPet, decodeUploadedSheet, getPetMeta, getPetSheet, parsePetSlug, customPetSlug } from './gtdPet.js';
@@ -17,7 +17,6 @@ router.use(requireAuth);
 // id is a clean 400 rather than a parametrized query that just finds nothing (404) or a
 // driver cast error. Same idiom + regex as mail.js.
 const METADATA_STATE_ORDER = ['todo', 'watch', 'delegated', 'reference', 'someday'];
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Shared classify precondition: an account must have GTD enabled and the request's
 // state must resolve to a designated folder. Returns { folder } to proceed, or
@@ -247,6 +246,7 @@ async function applyGtdState({ account, msg, folders, state, toFolder, beforeRem
   ];
 
   const result = await applyLabel(account, msg, toFolder, { forceCopy: oldCopies.length > 0 });
+  const newCopies = result.applied ? [{ message: msg, uid: result.uid }] : [];
   // A cache-only destination can already be gone on IMAP. Confirm a fresh
   // COPY for each email before expunging any old state, accepting duplicates.
   // An arbitrary stored Message-ID must not collide with a headerless source.
@@ -273,11 +273,12 @@ async function applyGtdState({ account, msg, folders, state, toFolder, beforeRem
     const key = identity(copy.message);
     if (preserved.has(key) && await confirmsIdentity(copy.message, copy.message.uid, copy.folder)) continue;
     const copied = await applyLabel(account, copy.message, toFolder, { forceCopy: true });
+    if (copied.applied) newCopies.push({ message: copy.message, uid: copied.uid });
     // Without COPYUID, an OK response may have copied no stale source UID.
     // Copy each physical sibling unless this request confirmed a destination.
     if (copied.uid != null && await confirmsIdentity(copy.message, copied.uid, toFolder)) preserved.add(key);
   }
-  if (beforeRemove) await beforeRemove(result);
+  if (beforeRemove) await beforeRemove(newCopies);
   // Removal can throw after EXPUNGE. Keep every confirmed target copy;
   // compensation by deletion could erase the last surviving email.
   for (const copy of oldCopies) {
@@ -353,7 +354,7 @@ async function delegateMessage(userId, messageId, contact, saved) {
   let applied;
   try {
     applied = await applyGtdState({ account, msg, folders, state: 'delegated', toFolder,
-      beforeRemove: recordable ? async result => {
+      beforeRemove: recordable ? async newCopies => {
         delegation = { contact, delegatedAt: new Date().toISOString() };
         try {
           await storage.put('gtd', delegationKey(msg.account_id, msg.thread_key), {
@@ -362,11 +363,16 @@ async function delegateMessage(userId, messageId, contact, saved) {
           saved.add(msg.account_id);
         } catch (err) {
           console.error(`GTD delegation save failed for message ${messageId}:`, err.message);
-          let rolledBack = false;
-          if (result.applied && result.uid != null) {
+          let rolledBack = newCopies.length > 0;
+          for (const { message, uid } of newCopies) {
+            if (uid == null) {
+              rolledBack = false;
+              continue;
+            }
             try {
-              rolledBack = (await removeExactLabelCopy(msg, toFolder, result.uid)).removed === true;
+              if (!(await removeExactLabelCopy(message, toFolder, uid)).removed) rolledBack = false;
             } catch (undoErr) {
+              rolledBack = false;
               console.error(`GTD delegation rollback failed for message ${messageId}:`, undoErr.message);
             }
           }

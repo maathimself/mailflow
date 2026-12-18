@@ -127,8 +127,8 @@ describe('POST /api/gtd/metadata', () => {
         { message_id: M3, thread_key: 'thread-3', folder: 'Delegated', date: null },
       ] };
       if (sql.includes('FROM plugin_data')) return { rows: [
-        { key: `delegation:${ACCOUNT}:thread-1`, owner_id: 'u1', value: { contact, delegatedAt: '2026-11-01T00:00:00.000Z' } },
-        { key: `delegation:${ACCOUNT}:thread-3`, owner_id: 'someone-else', value: { contact, delegatedAt: '2026-11-01T00:00:00.000Z' } },
+        { key: `delegation:${ACCOUNT}:thread-1`, owner_id: 'u1', value: { version: 1, contact, delegatedAt: '2026-11-01T00:00:00.000Z' } },
+        { key: `delegation:${ACCOUNT}:thread-3`, owner_id: 'someone-else', value: { version: 1, contact, delegatedAt: '2026-11-01T00:00:00.000Z' } },
       ] };
       return { rows: [] };
     });
@@ -141,11 +141,11 @@ describe('POST /api/gtd/metadata', () => {
     expect(reads[0][1]).toEqual(['gtd', [`delegation:${ACCOUNT}:thread-1`, `delegation:${ACCOUNT}:thread-3`]]);
   });
 
-  it('does not interpret a newer delegation format', async () => {
+  it.each([['newer', 2], ['missing', undefined]])('does not interpret a delegation with a %s version', async (_, version) => {
     query.mockImplementation(async sql => {
       if (sql.startsWith('SELECT * FROM email_accounts')) return { rows: [{ id: ACCOUNT, user_id: 'u1' }] };
       if (sql.includes('FROM messages target')) return { rows: [{ message_id: M1, thread_key: 'thread-1', folder: 'Delegated', date: null }] };
-      if (sql.includes('FROM plugin_data')) return { rows: [{ key: `delegation:${ACCOUNT}:thread-1`, owner_id: 'u1', value: { version: 2, contact: { name: 'Ada' } } }] };
+      if (sql.includes('FROM plugin_data')) return { rows: [{ key: `delegation:${ACCOUNT}:thread-1`, owner_id: 'u1', value: { ...(version === undefined ? {} : { version }), contact: { name: 'Ada' } } }] };
       return { rows: [] };
     });
     const { messages } = await (await metadata({ accountId: ACCOUNT, messageIds: [M1] })).json();

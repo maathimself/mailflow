@@ -186,6 +186,41 @@ describe('POST /api/gtd/delegations', () => {
     expect(engine.removeMessageCopy.mock.calls).toEqual([[ACCT, 77, 'Delegated']]);
   });
 
+  it('rolls back every new copy when saving fails during a multi-message switch', async () => {
+    fixture.threadCopies = [
+      message(M2, { folder: 'Todo', uid: 5 }),
+      message(M3, { folder: 'Watch', uid: 6 }),
+    ];
+    engine.copyMessage.mockResolvedValueOnce(77).mockResolvedValueOnce(78).mockResolvedValueOnce(79);
+    storage.put.mockRejectedValueOnce(new Error('db down'));
+    const items = await results(await delegate({ messageIds: [M1], contact: CONTACT }));
+    expect(items[0]).toEqual({ messageId: M1, ok: false, error: 'save_failed', rolledBack: true });
+    expect(engine.removeMessageCopy.mock.calls).toEqual([
+      [ACCT, 77, 'Delegated'], [ACCT, 78, 'Delegated'], [ACCT, 79, 'Delegated'],
+    ]);
+  });
+
+  it('continues rollback after a removal fails and reports the partial rollback', async () => {
+    fixture.threadCopies = [message(M2, { folder: 'Todo', uid: 5 }), message(M3, { folder: 'Watch', uid: 6 })];
+    engine.copyMessage.mockResolvedValueOnce(77).mockResolvedValueOnce(78).mockResolvedValueOnce(79);
+    engine.removeMessageCopy.mockRejectedValueOnce(new Error('imap down'));
+    storage.put.mockRejectedValueOnce(new Error('db down'));
+    const items = await results(await delegate({ messageIds: [M1], contact: CONTACT }));
+    expect(items[0]).toEqual({ messageId: M1, ok: false, error: 'save_failed', rolledBack: false });
+    expect(engine.removeMessageCopy.mock.calls).toEqual([
+      [ACCT, 77, 'Delegated'], [ACCT, 78, 'Delegated'], [ACCT, 79, 'Delegated'],
+    ]);
+  });
+
+  it('removes known copies but reports a partial rollback when another uid is unknown', async () => {
+    fixture.threadCopies = [message(M2, { folder: 'Todo', uid: 5 })];
+    engine.copyMessage.mockResolvedValueOnce(77).mockResolvedValueOnce(null);
+    storage.put.mockRejectedValueOnce(new Error('db down'));
+    const items = await results(await delegate({ messageIds: [M1], contact: CONTACT }));
+    expect(items[0]).toEqual({ messageId: M1, ok: false, error: 'save_failed', rolledBack: false });
+    expect(engine.removeMessageCopy.mock.calls).toEqual([[ACCT, 77, 'Delegated']]);
+  });
+
   it('removes nothing when saving fails after a copy with no uid', async () => {
     engine.copyMessage.mockResolvedValueOnce(null);
     storage.put.mockRejectedValueOnce(new Error('db down'));

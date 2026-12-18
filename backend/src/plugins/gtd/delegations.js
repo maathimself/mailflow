@@ -2,13 +2,12 @@
 // `delegation:<accountId>:<threadKey>` and owned by the user, holding { version, contact, delegatedAt }.
 // The Delegated label itself stays a message copy in the Delegated folder; a record outlives that
 // copy only until afterLabelRemove, messageRowsDeleted or the tick sweep notices it is gone.
-import { storage, logger, folderCacheMatchesServer, getThreadKeysInFolders, getThreadKeysForMessageIdHeaders, getMessagesByThreadKeys } from '../api.js';
+import { storage, logger, UUID_RE, folderCacheMatchesServer, getThreadKeysInFolders, getThreadKeysForMessageIdHeaders, getMessagesByThreadKeys } from '../api.js';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // plugin_data.key is VARCHAR(255); a thread key can be longer.
 const MAX_KEY_LENGTH = 255;
 export const DELEGATION_VERSION = 1;
-export const readableDelegation = value => value && (value.version == null || value.version === DELEGATION_VERSION);
+export const readableDelegation = value => value && value.version === DELEGATION_VERSION;
 
 export const delegationPrefix = accountId => `delegation:${accountId}:`;
 export const delegationKey = (accountId, threadKey) => `${delegationPrefix(accountId)}${threadKey}`;
@@ -106,6 +105,7 @@ export async function sweepDelegations(account, folder, syncStartedAt) {
       } else {
         deleted++;
       }
+      // A re-delegation between the read and this delete can be lost; re-delegating restores the person.
       await storage.del('gtd', key);
     } catch (err) {
       console.warn(`GTD delegation sweep failed for ${account.id}:`, err.message);

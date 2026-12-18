@@ -68,6 +68,8 @@ export * as storage from './storage.js';
 // Structured logger. A plugin may log; it cannot reach the transport or other subsystems.
 export { logger } from '../services/logger.js';
 
+export { UUID_RE } from '../utils/uuid.js';
+
 // ── Auth ──────────────────────────────────────────────────────────────────────
 // Express middleware to require an authenticated session on a plugin's own routes.
 export { requireAuth } from '../middleware/auth.js';
