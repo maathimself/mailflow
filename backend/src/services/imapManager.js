@@ -1649,7 +1649,7 @@ async function purgeFolderMessageRows(account, folder) {
   try {
     await recountFolderRows(account.id, folder);
   } finally {
-    notifyMessageRowsDeleted(account, deleted.rows, folder);
+    notifyMessageRowsDeleted(account, deleted.rows, folder, undefined, { purged: true });
   }
   return deleted;
 }

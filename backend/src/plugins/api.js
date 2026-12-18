@@ -103,5 +103,6 @@ export {
   getMessageFields,
   getMessageAnnotations,
   getLabelMetadata,
+  folderCacheMatchesServer,
   setMessageAnnotation,
 } from '../services/mailAccess.js';
