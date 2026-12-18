@@ -1482,7 +1482,25 @@
       "faviconBadge": "Badge de l'onglet du navigateur",
       "faviconBadgeDesc": "Non lus sur l'icône de l'onglet du navigateur.",
       "badgeOn": "Activé",
-      "badgeOff": "Désactivé"
+      "badgeOff": "Désactivé",
+      "actions": {
+        "title": "Actions des notifications Android",
+        "description": "Choisissez et ordonnez jusqu’à trois actions. Ce réglage est synchronisé avec votre compte et s’applique aux notifications Android.",
+        "reply": "Répondre",
+        "delete": "Supprimer",
+        "star": "Mettre en favori",
+        "markRead": "Marquer comme lu",
+        "archive": "Archiver",
+        "testButton": "Tester la notification",
+        "testSending": "Envoi…",
+        "testSent": "Notification de test demandée. Si elle ne s’affiche pas, vérifiez l’autorisation de notification de MailFlow dans Android.",
+        "testUnsupported": "Cette fonction nécessite l’application MailFlow pour Android.",
+        "testError": "Impossible d’envoyer la notification de test.",
+        "testTitle": "MailFlow — e-mail de test",
+        "testBody": "Ceci est une notification d’exemple. Ce n’est pas un vrai message.",
+        "moveUp": "Monter",
+        "moveDown": "Descendre"
+      }
     },
     "push": {
       "title": "Notifications push",

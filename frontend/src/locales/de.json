@@ -1399,7 +1399,25 @@
       "faviconBadge": "Browser-Tab-Badge",
       "faviconBadgeDesc": "Ungelesene auf dem Browser-Tab-Symbol.",
       "badgeOn": "Aktiviert",
-      "badgeOff": "Deaktiviert"
+      "badgeOff": "Deaktiviert",
+      "actions": {
+        "title": "Android-Benachrichtigungsaktionen",
+        "description": "Wähle und sortiere bis zu drei Aktionen. Diese Einstellung wird mit deinem Konto synchronisiert und gilt für Android-Benachrichtigungen.",
+        "reply": "Antworten",
+        "delete": "Löschen",
+        "star": "Markieren",
+        "markRead": "Als gelesen markieren",
+        "archive": "Archivieren",
+        "testButton": "Benachrichtigung testen",
+        "testSending": "Wird gesendet…",
+        "testSent": "Testbenachrichtigung wurde angefordert. Falls sie nicht erscheint, prüfe die Benachrichtigungsberechtigung von MailFlow in Android.",
+        "testUnsupported": "Diese Funktion erfordert die MailFlow-Android-App.",
+        "testError": "Testbenachrichtigung konnte nicht gesendet werden.",
+        "testTitle": "MailFlow – Test-E-Mail",
+        "testBody": "Dies ist eine Beispielbenachrichtigung. Es ist keine echte Nachricht.",
+        "moveUp": "Nach oben",
+        "moveDown": "Nach unten"
+      }
     },
     "push": {
       "title": "Push-Benachrichtigungen",

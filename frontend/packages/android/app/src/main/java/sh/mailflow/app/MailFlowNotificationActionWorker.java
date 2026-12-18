@@ -49,6 +49,10 @@ public class MailFlowNotificationActionWorker extends Worker {
                 status = request(host + "/api/mail/messages/" + messageId, "DELETE", cookie, null, socketFactory);
             } else if (MailFlowNativePlugin.ACTION_STAR_MESSAGE.equals(action)) {
                 status = request(host + "/api/mail/messages/" + messageId + "/star", "PATCH", cookie, "{\"starred\":true}", socketFactory);
+            } else if (MailFlowNativePlugin.ACTION_MARK_READ_MESSAGE.equals(action)) {
+                status = request(host + "/api/mail/messages/bulk-read", "POST", cookie, "{\"ids\":[\"" + messageId + "\"],\"read\":true}", socketFactory);
+            } else if (MailFlowNativePlugin.ACTION_ARCHIVE_MESSAGE.equals(action)) {
+                status = request(host + "/api/mail/messages/bulk-archive", "POST", cookie, "{\"ids\":[\"" + messageId + "\"]}", socketFactory);
             } else {
                 return Result.failure();
             }

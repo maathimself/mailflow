@@ -118,6 +118,7 @@ const SAME_VALUE_ALLOWED = {
   // Spanish and Portuguese share the word.
   'admin.ai.headerValue': [['es', 'ptBR']],
   'admin.ai.headerValueFor': [['es', 'ptBR']],
+  'admin.notifications.actions.reply': [['es', 'ptBR']],
   'templates.name': [['en', 'de'], ['it', 'ptBR']],
   'templates.variables.date': [['en', 'fr'], ['it', 'ptBR', 'pl'], ['de', 'cs']],
   'templates.variables.groups.date': [['en', 'fr'], ['it', 'ptBR', 'pl'], ['de', 'cs']],
@@ -680,6 +681,14 @@ const LOCALE_SPECIFIC_KEYS = new Set(
 // found by a plain text search of the source. Add here to suppress false
 // "unused key" failures.
 const DYNAMIC_KEYS = new Set([
+  'admin.notifications.actions.reply',
+  'admin.notifications.actions.delete',
+  'admin.notifications.actions.star',
+  'admin.notifications.actions.markRead',
+  'admin.notifications.actions.archive',
+  'admin.notifications.actions.testError',
+  'admin.notifications.actions.testSent',
+  'admin.notifications.actions.testUnsupported',
   // t(`shortcuts.visibleMailbox.${kind}`) — numbered mailbox text shares a template.
   'shortcuts.visibleMailbox.label',
   'shortcuts.visibleMailbox.description',

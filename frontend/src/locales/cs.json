@@ -1638,7 +1638,25 @@
       "faviconBadge": "Odznak na kartě prohlížeče",
       "faviconBadgeDesc": "Počet nepřečtených na ikoně karty prohlížeče.",
       "badgeOn": "Zapnuto",
-      "badgeOff": "Vypnuto"
+      "badgeOff": "Vypnuto",
+      "actions": {
+        "title": "Akce oznámení Androidu",
+        "description": "Vyberte a seřaďte až tři akce. Tato předvolba se synchronizuje s účtem a platí pro oznámení Androidu.",
+        "reply": "Odpovědět",
+        "delete": "Smazat",
+        "star": "Označit hvězdičkou",
+        "markRead": "Označit jako přečtené",
+        "archive": "Archivovat",
+        "testButton": "Vyzkoušet oznámení",
+        "testSending": "Odesílám…",
+        "testSent": "Testovací oznámení bylo vyžádáno. Pokud se nezobrazí, zkontrolujte oprávnění MailFlow k oznámením v Androidu.",
+        "testUnsupported": "Tato funkce vyžaduje aplikaci MailFlow pro Android.",
+        "testError": "Testovací oznámení se nepodařilo odeslat.",
+        "testTitle": "MailFlow — testovací e-mail",
+        "testBody": "Toto je ukázkové oznámení. Nejde o skutečnou zprávu.",
+        "moveUp": "Posunout nahoru",
+        "moveDown": "Posunout dolů"
+      }
     },
     "push": {
       "title": "Push oznámení",
