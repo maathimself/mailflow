@@ -157,11 +157,10 @@ core message queries remain plugin-agnostic. Waiting ages use the oldest labeled
 not a classification timestamp. GTD batches row IDs per account, refreshes after mutations and
 realtime events, and clears its cache when the plugin or session ends.
 
-The neutral `gtd-entry-meta` slot receives `{ message }` on the rail and GTD tab rows, which are
-shared by both surfaces; GTD fills it with the delegate pill. The `context-menu-actions` context
-carries `targetMessageIds`, the rows a menu pick acts on: the whole selection when the right-clicked
-row is one of several selected rows on screen, else the clicked message alone. GTD's Delegated
-entry delegates all of them to one person.
+The neutral `gtd-entry-meta` slot receives `{ message }` on the rail and GTD tab rows; GTD fills it
+with the delegate pill. The `context-menu-actions` context carries `targetMessageIds`: the whole
+selection when the right-clicked row is one of several selected rows on screen, else the clicked
+message alone.
 
 GTD records who a thread was delegated to under `delegation:<accountId>:<threadKey>`, owned by the
 user, as `{ version: 1, contact: { id, name, email } | null, delegatedAt }`. Readers skip unknown versions and cleanup preserves records with unreadable timestamps. `POST /api/gtd/delegations

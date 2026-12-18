@@ -5,20 +5,8 @@ import { pickerKeyDown } from '../../utils/pickerKeys.js';
 import { trapTab } from '../../components/SendLater.jsx';
 import { contactSnapshot } from './delegation.js';
 
-// One row per person: rows with no name or email are dropped, and a later row with an email an
-// earlier one has (a CardDAV person also written to has two rows) is dropped too.
-function contactRows(contacts) {
-  const seen = new Set();
-  const rows = [];
-  for (const contact of Array.isArray(contacts) ? contacts : []) {
-    const snapshot = contactSnapshot(contact);
-    const email = snapshot?.email?.toLowerCase();
-    if (!snapshot || (email && seen.has(email))) continue;
-    if (email) seen.add(email);
-    rows.push(snapshot);
-  }
-  return rows;
-}
+// A row with no name or email left has nothing to delegate to, so it is not listed.
+const contactRows = contacts => (Array.isArray(contacts) ? contacts : []).map(contactSnapshot).filter(Boolean);
 
 const field = {
   padding: '9px 11px', border: '1px solid var(--border)', borderRadius: 7,

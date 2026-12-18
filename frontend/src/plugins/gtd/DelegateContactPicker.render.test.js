@@ -107,13 +107,13 @@ const click = el => React.act(async () => { el.dispatchEvent(new window.MouseEve
 const byText = text => [...document.querySelectorAll('button')].find(el => el.textContent === text);
 const snapshot = ({ id, display_name, primary_email }) => ({ id, name: display_name, email: primary_email });
 
-test('opens on the field, asks for CardDAV contacts only, and lists each person once', async () => {
-  const h = await open({ answers: { '': [CASEY, row('Casey L.', 'CASEY@example.invalid', 'casey-2'), DANA, row('', '', 'blank')] } });
+test('opens on the field, asks for CardDAV contacts only, and skips a row with no name or email', async () => {
+  const h = await open({ answers: { '': [CASEY, DANA, row('', '', 'blank')] } });
   try {
     await settle();
     assert.deepEqual(state.queries, [{ q: '', limit: 500, source: 'carddav' }]);
     assert.ok(document.activeElement === field(), 'focus is on the field');
-    assert.deepEqual(names(), ['Casey Lee', 'Dana Fox'], 'the same email shows once, an empty row not at all');
+    assert.deepEqual(names(), ['Casey Lee', 'Dana Fox'], 'an empty row is not listed');
     const dialog = document.querySelector('[role="dialog"]');
     assert.equal(dialog.getAttribute('aria-modal'), 'true');
     assert.equal(dialog.getAttribute('aria-label'), 'gtd.delegate.title');

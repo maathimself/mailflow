@@ -136,7 +136,6 @@ export async function startDelegation(messageIds, deps) {
   try {
     connected = Boolean((await deps.api.carddav.status())?.connected);
   } catch { /* the picker's own load shows the error */ }
-  if (snapshot.ids !== ids) return null;
   if (!connected) return submitDelegation(null, deps);
   update({ phase: 'picker' });
   return null;

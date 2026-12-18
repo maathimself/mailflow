@@ -103,7 +103,7 @@ export function buildGtdContextItems(ctx) {
       keepOpen: true,
       hasSubmenu: true,
       action: () => openSubmenu((onBack) => (
-        <GtdContextSubmenu message={message} account={account} targetMessageIds={targetMessageIds || [message.id]} onClose={onClose} onBack={onBack} />
+        <GtdContextSubmenu message={message} account={account} targetMessageIds={targetMessageIds} onClose={onClose} onBack={onBack} />
       )),
     });
   }
