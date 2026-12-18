@@ -31,7 +31,7 @@ function wholeDays(date, now) {
 
 // The age of a waiting state: whole days since its oldest labeled message (the chip's number), or
 // the message's own date when the metadata names no date for the state. null when unreadable.
-export function waitingDays(metadata, state, now) {
+function waitingDays(metadata, state, now) {
   const hasStateDate = Object.hasOwn(metadata?.dates || {}, state);
   return wholeDays(hasStateDate ? metadata.dates[state] : metadata?.date, now);
 }

@@ -86,9 +86,10 @@ export async function submitDelegation(contact, { api, store, t }) {
     current.scheduleGtdSectionsFetch();
     endOlderUndo();
     const notification = outcome(results, ids, t);
-    // Only a result with a token can be undone; a switch or an already-labelled thread has none.
+    // Undo only when every delegated message has a token: a switch or an already-labelled thread has
+    // none, and an Undo for the rest would revert part of what the toast reports.
     const undone = results.filter(item => item?.ok && item.undoToken);
-    if (undone.length) {
+    if (undone.length && undone.length === results.filter(item => item?.ok).length) {
       notification.gtdUndoScopes = undone.map(item => ({ messageId: item.messageId }));
       notification.onUndo = undoClassifications({
         api, currentStore: () => read(store), t, stateLabel: t('gtd.state.delegated'), metadataSession,
@@ -118,7 +119,7 @@ export async function submitDelegation(contact, { api, store, t }) {
 // load error and still offers "Delegate without person".
 export async function startDelegation(messageIds, deps) {
   const ids = Object.freeze([...new Set((messageIds || []).filter(Boolean))]);
-  if (!ids.length || snapshot.busy || snapshot.phase !== 'closed') return null;
+  if (!ids.length || snapshot.ids.length) return null;
   if (ids.length > MAX_DELEGATION_MESSAGES) {
     notify(deps.store, { type: 'error', title: deps.t('gtd.delegate.tooMany', { max: MAX_DELEGATION_MESSAGES }) });
     return null;

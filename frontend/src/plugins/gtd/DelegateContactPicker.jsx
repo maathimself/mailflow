@@ -58,7 +58,7 @@ export default function DelegateContactPicker({ total, busy, error, onSelect, on
     let current = true;
     const timer = setTimeout(async () => {
       try {
-        const { contacts } = await api.getContacts({ q, limit: 30, offset: 0, source: 'carddav' });
+        const { contacts } = await api.getContacts({ q, limit: 500, source: 'carddav' });
         if (current) setLoaded({ query: q, rows: contactRows(contacts), error: null });
       } catch (err) {
         if (current) setLoaded({ query: q, rows: [], error: err?.message || tRef.current('gtd.delegate.loadFailed') });

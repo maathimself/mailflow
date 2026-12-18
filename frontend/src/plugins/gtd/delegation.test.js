@@ -73,6 +73,22 @@ describe('startDelegation', () => {
     h.unsubscribe();
   });
 
+  it('refuses a second start while the first is still asking whether CardDAV is connected', async () => {
+    const h = harness();
+    let release;
+    const pending = new Promise(resolve => { release = () => resolve({ connected: true }); });
+    h.deps.api.carddav.status = () => pending;
+    const first = startDelegation(['a'], h.deps);
+    const second = startDelegation(['b'], h.deps);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual([...getDelegationSnapshot().ids], ['a']);
+    release();
+    await Promise.all([first, second]);
+    assert.equal(getDelegationSnapshot().phase, 'picker');
+    assert.deepEqual([...getDelegationSnapshot().ids], ['a']);
+    h.unsubscribe();
+  });
+
   it('collapses duplicates, drops empty ids, and does nothing for none', async () => {
     const h = harness();
     await startDelegation(['a', 'b', 'a', null], h.deps);
@@ -219,21 +235,41 @@ describe('submitDelegation', () => {
   it('offers Undo for the results that carry a token, and none when no result does', async () => {
     const h = harness({ reply: { results: [
       { messageId: 'a', ok: true, undoToken: { messageId: 'a', state: 'delegated' } },
-      { messageId: 'b', ok: true, undoToken: null },
-      { messageId: 'c', ok: true, undoToken: { messageId: 'c', state: 'delegated' } },
+      { messageId: 'b', ok: true, undoToken: { messageId: 'b', state: 'delegated' } },
+      { messageId: 'c', ok: false, error: 'failed' },
     ] } });
     await open(h, ['a', 'b', 'c']);
     await submitDelegation(CASEY, h.deps);
     assert.equal(h.calls.notifications.length, 1, 'the Undo toast outlives the dismissal of older ones');
     const [notification] = h.calls.notifications;
-    assert.deepEqual(notification.gtdUndoScopes, [{ messageId: 'a' }, { messageId: 'c' }]);
+    assert.deepEqual(notification.gtdUndoScopes, [{ messageId: 'a' }, { messageId: 'b' }]);
     const before = h.calls.fetches;
     assert.equal(await notification.onUndo(), true);
-    assert.deepEqual(h.calls.undone, [{ messageId: 'c', state: 'delegated' }, { messageId: 'a', state: 'delegated' }]);
+    assert.deepEqual(h.calls.undone, [{ messageId: 'b', state: 'delegated' }, { messageId: 'a', state: 'delegated' }]);
     assert.equal(h.calls.fetches, before + 1);
     assert.equal(await notification.onUndo(), false, 'one shot');
     assert.equal(h.calls.undone.length, 2);
     h.unsubscribe();
+    closeDelegation();
+
+    const mixed = harness({ reply: { results: [
+      { messageId: 'a', ok: true, undoToken: { messageId: 'a', state: 'delegated' } },
+      { messageId: 'b', ok: true, undoToken: null },
+    ] } });
+    await open(mixed, ['a', 'b']);
+    await submitDelegation(CASEY, mixed.deps);
+    assert.equal(mixed.calls.notifications[0].onUndo, undefined, 'a token for only some would revert part of what the toast reports');
+    mixed.unsubscribe();
+    closeDelegation();
+
+    const failedMember = harness({ reply: { results: [
+      { messageId: 'a', ok: true, undoToken: { messageId: 'a', state: 'delegated' } },
+      { messageId: 'b', ok: false, error: 'failed' },
+    ] } });
+    await open(failedMember, ['a', 'b']);
+    await submitDelegation(CASEY, failedMember.deps);
+    assert.equal(typeof failedMember.calls.notifications[0].onUndo, 'function', 'a failed member has nothing to undo');
+    failedMember.unsubscribe();
     closeDelegation();
 
     const none = harness({ reply: { results: [{ messageId: 'a', ok: true, undoToken: null }, { messageId: 'b', ok: false, error: 'failed' }] } });

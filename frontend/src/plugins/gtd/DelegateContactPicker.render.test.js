@@ -111,13 +111,22 @@ test('opens on the field, asks for CardDAV contacts only, and lists each person 
   const h = await open({ answers: { '': [CASEY, row('Casey L.', 'CASEY@example.invalid', 'casey-2'), DANA, row('', '', 'blank')] } });
   try {
     await settle();
-    assert.deepEqual(state.queries, [{ q: '', limit: 30, offset: 0, source: 'carddav' }]);
+    assert.deepEqual(state.queries, [{ q: '', limit: 500, source: 'carddav' }]);
     assert.ok(document.activeElement === field(), 'focus is on the field');
     assert.deepEqual(names(), ['Casey Lee', 'Dana Fox'], 'the same email shows once, an empty row not at all');
     const dialog = document.querySelector('[role="dialog"]');
     assert.equal(dialog.getAttribute('aria-modal'), 'true');
     assert.equal(dialog.getAttribute('aria-label'), 'gtd.delegate.title');
     assert.equal(rows()[0].querySelector('span').textContent, 'casey@example.invalid');
+  } finally { await h.unmount(); }
+});
+
+test('lists every contact one request returns, past a page of 30', async () => {
+  const many = Array.from({ length: 35 }, (_, i) => row(`Person ${i}`, `p${i}@example.invalid`, `p${i}`));
+  const h = await open({ answers: { '': many } });
+  try {
+    await settle();
+    assert.equal(rows().length, 35);
   } finally { await h.unmount(); }
 });
 
