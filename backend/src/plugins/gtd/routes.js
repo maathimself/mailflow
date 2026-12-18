@@ -323,15 +323,18 @@ router.post('/classify', async (req, res) => {
   }
   const { result, oldCopies, sourceRemoved } = applied;
 
-  // The existing undo token can only remove the new copy. A state switch also
-  // removed the old state, so offering that token would silently lose it.
-  const undoToken = !oldCopies.length && result.applied && result.uid != null && msg.message_id
-    ? { messageId, state, folder: toFolder, uid: result.uid }
-    : null;
+  const undoToken = undoTokenFor(msg, messageId, state, toFolder, applied);
   res.json({ ok: true, folder: toFolder, applied: result.applied, undoToken,
     ...(oldCopies.length ? { switched: true, sourceRemoved } : {}),
   });
 });
+
+// Undo removes only the new copy, so it cannot reverse a state switch.
+function undoTokenFor(msg, messageId, state, toFolder, { result, oldCopies }) {
+  return !oldCopies.length && result.applied && result.uid != null && msg.message_id
+    ? { messageId, state, folder: toFolder, uid: result.uid }
+    : null;
+}
 
 // Delegate one message for POST /delegations. Returns the item for the reply; `saved` collects the
 // accounts whose records were written.
@@ -387,7 +390,7 @@ async function delegateMessage(userId, messageId, contact, saved) {
     return fail(err.copyChanged ? 'changed' : 'failed');
   }
   const { sourceRemoved } = applied;
-  return { messageId, ok: true, delegation, sourceRemoved };
+  return { messageId, ok: true, delegation, sourceRemoved, undoToken: undoTokenFor(msg, messageId, 'delegated', toFolder, applied) };
 }
 
 // POST /api/gtd/delegations { messageIds, contact } — delegate 1 to 100 messages to one person, or

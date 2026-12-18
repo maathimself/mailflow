@@ -106,6 +106,23 @@ describe('POST /api/gtd/delegations — validation', () => {
 });
 
 describe('POST /api/gtd/delegations', () => {
+  it('returns an undo token for a new copy with a known uid', async () => {
+    const [item] = await results(await delegate({ messageIds: [M1], contact: CONTACT }));
+    expect(item.undoToken).toEqual({ messageId: M1, state: 'delegated', folder: 'Delegated', uid: 77 });
+  });
+
+  it('returns no undo token for a state switch', async () => {
+    fixture.threadCopies = [message(M1, { folder: 'Todo', uid: 5 })];
+    const [item] = await results(await delegate({ messageIds: [M1], contact: CONTACT }));
+    expect(item.undoToken).toBeNull();
+  });
+
+  it('returns no undo token when the new copy uid is unknown', async () => {
+    engine.copyMessage.mockResolvedValueOnce(null);
+    const [item] = await results(await delegate({ messageIds: [M1], contact: CONTACT }));
+    expect(item.undoToken).toBeNull();
+  });
+
   it('returns one result for each repeated message id', async () => {
     const items = await results(await delegate({ messageIds: [M1, M1], contact: CONTACT }));
     expect(items.map(item => item.messageId)).toEqual([M1, M1]);
@@ -128,13 +145,14 @@ describe('POST /api/gtd/delegations', () => {
     fixture.labelled = ['Delegated'];
     const items = await results(await delegate({ messageIds: [M1], contact: CONTACT }));
     expect(items[0].ok).toBe(true);
+    expect(items[0].undoToken).toBeNull();
     expect(engine.copyMessage).not.toHaveBeenCalled();
     expect(storage.put).toHaveBeenCalledWith('gtd', KEY, expect.objectContaining({ ownerId: 'u1' }));
   });
 
   it('stores a delegation to nobody with contact null', async () => {
     const items = await results(await delegate({ messageIds: [M1], contact: null }));
-    expect(items[0]).toEqual({ messageId: M1, ok: true, delegation: { contact: null, delegatedAt: expect.any(String) }, sourceRemoved: false });
+    expect(items[0]).toEqual({ messageId: M1, ok: true, delegation: { contact: null, delegatedAt: expect.any(String) }, sourceRemoved: false, undoToken: { messageId: M1, state: 'delegated', folder: 'Delegated', uid: 77 } });
     expect(storage.put.mock.calls[0][2].value).toEqual({ version: 1, contact: null, delegatedAt: items[0].delegation.delegatedAt });
   });
 
@@ -256,7 +274,7 @@ describe('POST /api/gtd/delegations', () => {
   ])('labels a message with %s for nobody and stores nothing', async (_, overrides) => {
     fixture.messages[M1] = message(M1, overrides);
     const items = await results(await delegate({ messageIds: [M1], contact: null }));
-    expect(items[0]).toEqual({ messageId: M1, ok: true, delegation: null, sourceRemoved: false });
+    expect(items[0]).toEqual({ messageId: M1, ok: true, delegation: null, sourceRemoved: false, undoToken: overrides.message_id === null ? null : { messageId: M1, state: 'delegated', folder: 'Delegated', uid: 77 } });
     expect(engine.copyMessage).toHaveBeenCalledWith(ACCT, 10, 'INBOX', 'Delegated');
     expect(storage.put).not.toHaveBeenCalled();
   });
