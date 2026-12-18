@@ -46,6 +46,8 @@ export async function clearUndelegated(account, folder, threadKeys) {
     const value = records.get(delegationKey(account.id, threadKey));
     if (!readableDelegation(value) || !Number.isFinite(Date.parse(value.delegatedAt))) continue;
     try {
+      // A re-delegation between read and delete can lose one contact; re-delegating restores it.
+      // Closing this window needs a conditional delete beyond the three storage functions agreed in #342.
       await storage.del('gtd', delegationKey(account.id, threadKey));
     } catch (err) {
       console.warn(`GTD delegation clear failed for ${account.id}:`, err.message);
