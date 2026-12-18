@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getGtdMetadata, subscribeGtdMetadata, getGtdMetadataClock, subscribeGtdMetadataClock } from './metadataStore.js';
 import { buildDelegationPill, DELEGATED_PILL } from './indicators.js';
 
-// "Casey Lee · 3d": who a thread was delegated to, with the Delegated chip's day count. Renders
+// "Casey Lee · 3d": who a thread was delegated to, with the days since it was delegated. Renders
 // nothing for a thread delegated without a person. size="header" is the reading pane's chip size.
 export default function DelegatePill({ message, size = 'row' }) {
   const { t } = useTranslation();

@@ -69,7 +69,7 @@ async function answer(entry) {
 }
 const delegated = (extra = {}) => ({
   states: ['delegated'], dates: { delegated: new Date(NOW - 3 * DAY).toISOString() }, date: null,
-  delegation: { contact: CASEY, delegatedAt: new Date(NOW).toISOString() }, ...extra,
+  delegation: { contact: CASEY, delegatedAt: new Date(NOW - 3 * DAY).toISOString() }, ...extra,
 });
 
 async function render(element) {
@@ -94,7 +94,7 @@ test('the pill names the person with the chip day count, the email as title and 
 
 test('without a readable date the pill keeps the name and drops the age', async () => {
   tickGtdMetadataClock(NOW);
-  await answer(delegated({ dates: { delegated: null } }));
+  await answer(delegated({ delegation: { contact: CASEY, delegatedAt: null } }));
   const done = await render(React.createElement(Pill, { message }));
   try {
     const pill = document.querySelector('[aria-label]');

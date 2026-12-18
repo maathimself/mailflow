@@ -38,13 +38,13 @@ export function waitingDays(metadata, state, now) {
 
 export const DELEGATED_PILL = { color: COLORS.delegated, background: BACKGROUNDS.delegated };
 
-// The delegate pill: who a thread went to and the same day count as the Delegated chip, or null when
-// the thread has no person (delegated without one, or by d).
+// The delegate pill: who a thread went to and whole days since it was delegated (not the chip's
+// oldest-message age), or null when the thread has no person (delegated without one, or by d).
 export function buildDelegationPill(metadata, now = Date.now()) {
   const contact = metadata?.delegation?.contact;
   const label = contact?.name || contact?.email;
   if (!label) return null;
-  return { label, email: contact.email || null, days: waitingDays(metadata, 'delegated', now) };
+  return { label, email: contact.email || null, days: wholeDays(metadata.delegation.delegatedAt, now) };
 }
 
 export function buildInboxGtdIndicators(metadata, t, now = Date.now()) {

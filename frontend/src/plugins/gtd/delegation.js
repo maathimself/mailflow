@@ -1,4 +1,5 @@
 import { beginGtdClassification, endGtdClassification, clearGtdRailSelection } from '../../utils/gtdHotkeys.js';
+import { dismissThreadUndo } from '../../utils/gtdClassification.js';
 import { invalidateGtdMetadata } from './metadataStore.js';
 
 // Delegating to a person: the picker's open state, shared by the context menu, Shift+D and the
@@ -59,7 +60,11 @@ export async function submitDelegation(contact, { api, store, t }) {
   const { phase, ids } = snapshot;
   const sendable = ids.filter(beginGtdClassification);
   // Every one is already being classified: nothing to send.
-  if (!sendable.length) { closeDelegation(); return null; }
+  if (!sendable.length) {
+    notify(store, outcome([], ids, t));
+    closeDelegation();
+    return null;
+  }
   update({ busy: true, error: null });
   try {
     const { results = [] } = await api.gtdDelegate(sendable, contact);
@@ -72,17 +77,24 @@ export async function submitDelegation(contact, { api, store, t }) {
     }
     invalidateGtdMetadata();
     current.scheduleGtdSectionsFetch();
-    notify(store, outcome(results, sendable, t));
+    notify(store, outcome(results, ids, t));
     closeDelegation();
     return results;
   } catch (err) {
     console.error('GTD delegation failed:', err);
+    // A request that failed here may still have landed, so refresh as classifyWithUndo does.
+    invalidateGtdMetadata();
+    read(store).scheduleGtdSectionsFetch();
     notify(store, { type: 'error', title: t('gtd.delegate.failed') });
     if (phase === 'picker') update({ busy: false, error: err?.message || t('gtd.delegate.failed') });
     else closeDelegation();
     return null;
   } finally {
-    for (const id of sendable) endGtdClassification(id);
+    for (const id of sendable) {
+      endGtdClassification(id);
+      // A later write ends any older Undo for the message.
+      dismissThreadUndo(() => read(store), { messageId: id });
+    }
   }
 }
 

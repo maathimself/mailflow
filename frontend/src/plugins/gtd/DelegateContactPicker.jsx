@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../utils/api.js';
 import { pickerKeyDown } from '../../utils/pickerKeys.js';
+import { trapTab } from '../../components/SendLater.jsx';
 import { contactSnapshot } from './delegation.js';
 
 // One row per person: rows with no name or email are dropped, and a later row with an email an
@@ -57,7 +58,7 @@ export default function DelegateContactPicker({ total, busy, error, onSelect, on
     let current = true;
     const timer = setTimeout(async () => {
       try {
-        const { contacts } = await api.getContacts({ q, limit: 30, offset: 0 });
+        const { contacts } = await api.getContacts({ q, limit: 30, offset: 0, source: 'carddav' });
         if (current) setLoaded({ query: q, rows: contactRows(contacts), error: null });
       } catch (err) {
         if (current) setLoaded({ query: q, rows: [], error: err?.message || tRef.current('gtd.delegate.loadFailed') });
@@ -73,6 +74,7 @@ export default function DelegateContactPicker({ total, busy, error, onSelect, on
   const guarded = fn => () => { if (!busy) fn(); };
 
   const onKeyDown = event => {
+    trapTab(event, dialogRef.current);
     if (busy) { event.stopPropagation(); return; }
     if (event.key === 'Escape') { event.stopPropagation(); onCancel(); return; }
     pickerKeyDown(event, dialogRef.current, {
@@ -99,6 +101,7 @@ export default function DelegateContactPicker({ total, busy, error, onSelect, on
         aria-modal="true"
         aria-label={title}
         aria-busy={busy}
+        tabIndex={-1}
         onClick={event => event.stopPropagation()}
         onKeyDown={onKeyDown}
         style={{

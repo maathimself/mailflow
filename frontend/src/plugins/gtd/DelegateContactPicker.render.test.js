@@ -107,11 +107,11 @@ const click = el => React.act(async () => { el.dispatchEvent(new window.MouseEve
 const byText = text => [...document.querySelectorAll('button')].find(el => el.textContent === text);
 const snapshot = ({ id, display_name, primary_email }) => ({ id, name: display_name, email: primary_email });
 
-test('opens on the field, asks for everyone with no address-book filter, and lists each person once', async () => {
+test('opens on the field, asks for CardDAV contacts only, and lists each person once', async () => {
   const h = await open({ answers: { '': [CASEY, row('Casey L.', 'CASEY@example.invalid', 'casey-2'), DANA, row('', '', 'blank')] } });
   try {
     await settle();
-    assert.deepEqual(state.queries, [{ q: '', limit: 30, offset: 0 }]);
+    assert.deepEqual(state.queries, [{ q: '', limit: 30, offset: 0, source: 'carddav' }]);
     assert.ok(document.activeElement === field(), 'focus is on the field');
     assert.deepEqual(names(), ['Casey Lee', 'Dana Fox'], 'the same email shows once, an empty row not at all');
     const dialog = document.querySelector('[role="dialog"]');
@@ -282,4 +282,23 @@ test('Shift+D opens the picker for the selected message and a pick sends it, wit
     assert.deepEqual(sent, [[['listed'], snapshot(CASEY)]]);
     assert.equal(document.querySelector('[role="dialog"]'), null);
   } finally { closeDelegation(); await React.act(async () => root.unmount()); }
+});
+
+test('Tab wraps inside the dialog, and the dialog itself can take focus from a click', async () => {
+  const h = await open();
+  try {
+    await settle();
+    const dialog = document.querySelector('[role="dialog"]');
+    assert.equal(dialog.getAttribute('tabindex'), '-1');
+    const cancel = byText('common.cancel');
+    cancel.focus();
+    const forward = new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    await React.act(async () => { cancel.dispatchEvent(forward); });
+    assert.equal(forward.defaultPrevented, true);
+    assert.ok(document.activeElement === field(), 'Tab on Cancel wraps to the field');
+    const backward = new window.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    await React.act(async () => { field().dispatchEvent(backward); });
+    assert.equal(backward.defaultPrevented, true);
+    assert.ok(document.activeElement === cancel, 'Shift+Tab on the field wraps to Cancel');
+  } finally { await h.unmount(); }
 });

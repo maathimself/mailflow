@@ -18,6 +18,10 @@ function harness({ connected = true, statusError = false, reply, replyError } = 
     removeMessage: id => calls.removed.push(id),
     setSelectedMessage: () => { calls.deselected += 1; },
     scheduleGtdSectionsFetch: () => { calls.fetches += 1; },
+    dismissUndoNotifications: matches => {
+      const kept = calls.notifications.filter(n => typeof n.onUndo !== 'function' || !matches(n));
+      calls.notifications.splice(0, calls.notifications.length, ...kept);
+    },
   };
   const api = {
     carddav: { status: async () => { calls.status += 1; if (statusError) throw new Error('offline'); return { connected }; } },
@@ -189,6 +193,28 @@ describe('submitDelegation', () => {
     h.unsubscribe();
   });
 
+  it('refreshes metadata and sections when the request throws, since the write may have landed', async () => {
+    const h = harness({ replyError: 'Network down' });
+    await open(h);
+    const before = getGtdMetadataRefreshGeneration();
+    await submitDelegation(CASEY, h.deps);
+    assert.equal(getGtdMetadataRefreshGeneration(), before + 1);
+    assert.equal(h.calls.fetches, 1);
+    h.unsubscribe();
+  });
+
+  it('ends an earlier GTD Undo for the delegated message, and leaves others', async () => {
+    const h = harness();
+    await open(h, ['a', 'b']);
+    const undo = (id, gtdUndoScope, pluginId = 'gtd') => ({ pluginId, title: `undo ${id}`, onUndo() {}, gtdUndoScope });
+    h.deps.store.getState().addNotification(undo('a', { messageId: 'a' }));
+    h.deps.store.getState().addNotification(undo('c', { messageId: 'c' }));
+    h.deps.store.getState().addNotification(undo('other', { messageId: 'a' }, 'other'));
+    await submitDelegation(CASEY, h.deps);
+    assert.deepEqual(h.calls.notifications.map(n => n.title), ['undo c', 'undo other', 'gtd.delegate.success']);
+    h.unsubscribe();
+  });
+
   it('closes quietly when a request without the dialog throws', async () => {
     const h = harness({ connected: false, replyError: 'Network down' });
     await startDelegation(['a'], h.deps);
@@ -207,6 +233,7 @@ describe('submitDelegation', () => {
       await submitDelegation(CASEY, h.deps);
       assert.deepEqual(h.calls.delegate, []);
       assert.equal(getDelegationSnapshot().phase, 'closed');
+      assert.deepEqual(h.calls.notifications.map(n => [n.type, n.title]), [['error', 'gtd.delegate.failed']]);
     } finally { endGtdClassification('a'); endGtdClassification('b'); }
     h.unsubscribe();
   });
@@ -225,6 +252,7 @@ describe('submitDelegation', () => {
     try {
       await submitDelegation(CASEY, h.deps);
       assert.deepEqual(sent, [['b']], 'a is skipped');
+      assert.deepEqual(h.calls.notifications.map(n => n.title), ['gtd.delegate.partial {"done":1,"total":2}']);
       assert.equal(during, false, 'b is held while its request runs');
       assert.equal(beginGtdClassification('b'), true, 'and released afterwards');
       endGtdClassification('b');

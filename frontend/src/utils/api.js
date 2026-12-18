@@ -517,12 +517,13 @@ export const api = {
   suggestContacts: (q) => request('GET', `/search/contacts?q=${encodeURIComponent(q)}`),
 
   // Contacts
-  getContacts:   ({ q, limit, offset, is_auto } = {}) => {
+  getContacts:   ({ q, limit, offset, is_auto, source } = {}) => {
     const p = new URLSearchParams();
     if (q) p.set('q', q);
     if (limit !== undefined) p.set('limit', limit);
     if (offset !== undefined) p.set('offset', offset);
     if (is_auto !== undefined) p.set('is_auto', is_auto);
+    if (source) p.set('source', source);
     const qs = p.toString();
     return request('GET', `/contacts${qs ? '?' + qs : ''}`);
   },

@@ -21,7 +21,7 @@ function scopesOverlap(previous, undoScope) {
 }
 
 // A bulk Undo carries one scope per tag it can undo and ends when any of those threads switches.
-function dismissThreadUndo(currentStore, undoScope) {
+export function dismissThreadUndo(currentStore, undoScope) {
   currentStore().dismissUndoNotifications(notification => {
     if (notification.pluginId !== 'gtd') return false;
     const scopes = notification.gtdUndoScopes

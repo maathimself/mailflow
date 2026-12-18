@@ -98,15 +98,15 @@ describe('buildDelegationPill', () => {
   const contact = { id: 'c1', name: 'Casey Lee', email: 'casey@example.invalid' };
   const delegated = (extra = {}) => ({
     states: ['delegated'], dates: { delegated: new Date(NOW - 3 * DAY).toISOString() },
-    delegation: { contact, delegatedAt: new Date(NOW).toISOString() }, ...extra,
+    delegation: { contact, delegatedAt: new Date(NOW - 3 * DAY).toISOString() }, ...extra,
   });
 
-  it('names the person with the chip day count, and the email as the tooltip source', () => {
+  it('names the person with the days since delegating, and the email as the tooltip source', () => {
     assert.deepEqual(buildDelegationPill(delegated(), NOW), { label: 'Casey Lee', email: 'casey@example.invalid', days: 3 });
   });
 
   it('falls back to the email when there is no name', () => {
-    const pill = buildDelegationPill(delegated({ delegation: { contact: { id: 'c1', name: null, email: 'casey@example.invalid' } } }), NOW);
+    const pill = buildDelegationPill(delegated({ delegation: { contact: { id: 'c1', name: null, email: 'casey@example.invalid' }, delegatedAt: new Date(NOW - 3 * DAY).toISOString() } }), NOW);
     assert.deepEqual(pill, { label: 'casey@example.invalid', email: 'casey@example.invalid', days: 3 });
   });
 
@@ -118,17 +118,16 @@ describe('buildDelegationPill', () => {
   });
 
   it('keeps the name and drops the age when the date cannot be read', () => {
-    assert.equal(buildDelegationPill(delegated({ dates: { delegated: null } }), NOW).days, null);
-    assert.equal(buildDelegationPill(delegated({ dates: { delegated: 'not a date' } }), NOW).days, null);
+    const withDate = delegatedAt => delegated({ delegation: { contact, delegatedAt } });
+    assert.equal(buildDelegationPill(withDate(null), NOW).days, null);
+    assert.equal(buildDelegationPill(withDate('not a date'), NOW).days, null);
   });
 
-  it('ages like the Delegated chip: from the oldest labeled message, not from the delegation', () => {
+  it('ages from the delegation, while the Delegated chip ages from the oldest labeled message', () => {
     const thirtyDaysOld = new Date(NOW - 30 * DAY).toISOString();
     const metadata = delegated({ dates: { delegated: thirtyDaysOld } });
     const chip = buildInboxGtdIndicators(metadata, t, NOW).find(item => item.state === 'delegated');
     assert.equal(chip.label, '⏱ 30d');
-    assert.equal(buildDelegationPill(metadata, NOW).days, 30);
-    const withoutStateDate = delegated({ dates: {}, date: thirtyDaysOld });
-    assert.equal(buildDelegationPill(withoutStateDate, NOW).days, 30, 'the message date when no state date exists');
+    assert.equal(buildDelegationPill(metadata, NOW).days, 3);
   });
 });
