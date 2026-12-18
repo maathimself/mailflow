@@ -160,7 +160,7 @@ realtime events, and clears its cache when the plugin or session ends.
 GTD records who a thread was delegated to under `delegation:<accountId>:<threadKey>`, owned by the
 user, as `{ version: 1, contact: { id, name, email } | null, delegatedAt }`. Readers skip unknown versions and cleanup preserves records with unreadable timestamps. `POST /api/gtd/delegations
 { messageIds, contact }` delegates 1 to 100 messages to one contact or to nobody (`null`) and
-answers `{ results }` with one `{ messageId, ok, delegation, sourceRemoved, undoToken }` or `{ messageId, ok:
+answers `{ results }` with one `{ messageId, accountId, threadKey, ok, delegation, sourceRemoved, undoToken }` or `{ messageId, ok:
 false, error, rolledBack? }` per message; a retry is safe. The metadata endpoint returns each
 delegated row's `delegation`, or `null`. A record goes when the thread's last Delegated copy does
 (`afterLabelRemove`, `messageRowsDeleted`, or the tick's sweep once the folder cache matches the

@@ -106,6 +106,11 @@ describe('POST /api/gtd/delegations — validation', () => {
 });
 
 describe('POST /api/gtd/delegations', () => {
+  it('names the account and thread in a successful result', async () => {
+    const [item] = await results(await delegate({ messageIds: [M1], contact: CONTACT }));
+    expect(item).toMatchObject({ ok: true, accountId: ACCT, threadKey: 'thread-1' });
+  });
+
   it('returns an undo token for a new copy with a known uid', async () => {
     const [item] = await results(await delegate({ messageIds: [M1], contact: CONTACT }));
     expect(item.undoToken).toEqual({ messageId: M1, state: 'delegated', folder: 'Delegated', uid: 77 });
@@ -152,7 +157,7 @@ describe('POST /api/gtd/delegations', () => {
 
   it('stores a delegation to nobody with contact null', async () => {
     const items = await results(await delegate({ messageIds: [M1], contact: null }));
-    expect(items[0]).toEqual({ messageId: M1, ok: true, delegation: { contact: null, delegatedAt: expect.any(String) }, sourceRemoved: false, undoToken: { messageId: M1, state: 'delegated', folder: 'Delegated', uid: 77 } });
+    expect(items[0]).toEqual({ messageId: M1, accountId: ACCT, threadKey: 'thread-1', ok: true, delegation: { contact: null, delegatedAt: expect.any(String) }, sourceRemoved: false, undoToken: { messageId: M1, state: 'delegated', folder: 'Delegated', uid: 77 } });
     expect(storage.put.mock.calls[0][2].value).toEqual({ version: 1, contact: null, delegatedAt: items[0].delegation.delegatedAt });
   });
 
@@ -274,7 +279,7 @@ describe('POST /api/gtd/delegations', () => {
   ])('labels a message with %s for nobody and stores nothing', async (_, overrides) => {
     fixture.messages[M1] = message(M1, overrides);
     const items = await results(await delegate({ messageIds: [M1], contact: null }));
-    expect(items[0]).toEqual({ messageId: M1, ok: true, delegation: null, sourceRemoved: false, undoToken: overrides.message_id === null ? null : { messageId: M1, state: 'delegated', folder: 'Delegated', uid: 77 } });
+    expect(items[0]).toEqual({ messageId: M1, accountId: ACCT, threadKey: overrides.thread_key ?? 'thread-1', ok: true, delegation: null, sourceRemoved: false, undoToken: overrides.message_id === null ? null : { messageId: M1, state: 'delegated', folder: 'Delegated', uid: 77 } });
     expect(engine.copyMessage).toHaveBeenCalledWith(ACCT, 10, 'INBOX', 'Delegated');
     expect(storage.put).not.toHaveBeenCalled();
   });

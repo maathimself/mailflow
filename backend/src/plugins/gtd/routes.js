@@ -390,7 +390,7 @@ async function delegateMessage(userId, messageId, contact, saved) {
     return fail(err.copyChanged ? 'changed' : 'failed');
   }
   const { sourceRemoved } = applied;
-  return { messageId, ok: true, delegation, sourceRemoved, undoToken: undoTokenFor(msg, messageId, 'delegated', toFolder, applied) };
+  return { messageId, accountId: msg.account_id, threadKey: msg.thread_key, ok: true, delegation, sourceRemoved, undoToken: undoTokenFor(msg, messageId, 'delegated', toFolder, applied) };
 }
 
 // POST /api/gtd/delegations { messageIds, contact } — delegate 1 to 100 messages to one person, or
