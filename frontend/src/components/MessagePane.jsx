@@ -8,7 +8,7 @@ import { inboxShare, inboxMoveDelta } from '../utils/inboxBadge.js';
 import { formatMessageDateTime } from '../utils/formatDate.js';
 import { shortcutBus } from '../utils/shortcutBus.js';
 import { pickerKeyDown } from '../utils/pickerKeys.js';
-import { canHandlePaneShortcut, isReaderCommandTarget } from '../utils/shortcutApplicability.js';
+import { canHandlePaneShortcut } from '../utils/shortcutApplicability.js';
 import { useMobile } from '../hooks/useMobile.js';
 import { useListFirst } from '../hooks/useListFirst.js';
 import { closeOpenMessage } from '../utils/closeMessage.js';
@@ -645,13 +645,11 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
 
   // Keep pane action refs current every render
   paneActionsRef.current = {
-    archive: () => handleArchive(),
     snooze: () => {
       const rect = moveBtnRef.current?.getBoundingClientRect();
       if (rect && message) setContextMenu({ x: rect.left, y: rect.bottom + 4, message, defaultSnoozeView: true });
     },
     reply:      () => handleReply(defaultReplyAll),
-    explicitReply: () => handleReply(false),
     replyAll:   () => handleReply(true),
     toggleStar: handleStarToggle,
     print:      handlePrint,
@@ -673,11 +671,6 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
   // Registered once ([] deps); live state is accessed through paneActionsRef.
   useEffect(() => {
     const active = () => canHandlePaneShortcut(windowMessageId, useStore.getState());
-    const readerTarget = () => isReaderCommandTarget(windowMessageId, useStore.getState());
-    const onReaderArchive = () => { if (readerTarget()) paneActionsRef.current.archive(); };
-    const onReaderSnooze = () => { if (readerTarget()) paneActionsRef.current.snooze(); };
-    const onReaderReply = () => { if (readerTarget()) paneActionsRef.current.explicitReply(); };
-    const onReaderReplyAll = () => { if (readerTarget()) paneActionsRef.current.replyAll(); };
     const onReply        = () => { if (active()) paneActionsRef.current.reply(); };
     const onReplyAll     = () => { if (active()) paneActionsRef.current.replyAll(); };
     const onToggleStar   = () => { if (active()) paneActionsRef.current.toggleStar(); };
@@ -696,16 +689,18 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       if (windowMessageId == null && topOpenMessageWindow(useStore.getState())) return;
       paneActionsRef.current.openMove();
     };
+    // The command palette's Snooze: the toolbar's snooze picker, opened the way Move's is.
+    const onSnoozeOpen = () => {
+      if (!active()) return;
+      if (windowMessageId == null && topOpenMessageWindow(useStore.getState())) return;
+      paneActionsRef.current.snooze();
+    };
     const onExplicitUnread = () => {
       if (!active()) return;
       cancelScheduledMarkRead(autoMarkReadTimerRef.current);
       autoMarkReadTimerRef.current = null;
     };
 
-    shortcutBus.on('readerArchive', onReaderArchive);
-    shortcutBus.on('readerSnooze', onReaderSnooze);
-    shortcutBus.on('readerReply', onReaderReply);
-    shortcutBus.on('readerReplyAll', onReaderReplyAll);
     shortcutBus.on('reply',         onReply);
     shortcutBus.on('replyAll',      onReplyAll);
     shortcutBus.on('toggleStar',    onToggleStar);
@@ -715,12 +710,9 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     shortcutBus.on('markUnread', onExplicitUnread);
     shortcutBus.on('markSpamOpen', onMarkSpam);
     shortcutBus.on('moveToFolderOpen', onMoveToFolder);
+    shortcutBus.on('snoozeOpen', onSnoozeOpen);
 
     return () => {
-      shortcutBus.off('readerArchive', onReaderArchive);
-      shortcutBus.off('readerSnooze', onReaderSnooze);
-      shortcutBus.off('readerReply', onReaderReply);
-      shortcutBus.off('readerReplyAll', onReaderReplyAll);
       shortcutBus.off('reply',         onReply);
       shortcutBus.off('replyAll',      onReplyAll);
       shortcutBus.off('toggleStar',    onToggleStar);
@@ -730,6 +722,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       shortcutBus.off('markUnread', onExplicitUnread);
       shortcutBus.off('markSpamOpen', onMarkSpam);
       shortcutBus.off('moveToFolderOpen', onMoveToFolder);
+      shortcutBus.off('snoozeOpen', onSnoozeOpen);
     };
   }, [windowMessageId]);
 

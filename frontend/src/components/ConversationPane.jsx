@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../utils/api.js';
 import { useMobile } from '../hooks/useMobile.js';
-import { canHandleMainReaderCommand } from '../utils/shortcutApplicability.js';
 import { useListFirst } from '../hooks/useListFirst.js';
 import { closeOpenMessage } from '../utils/closeMessage.js';
 import { useStore } from '../store/index.js';
@@ -82,7 +81,6 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
   // into the relevant sub-view rather than reimplemented here. message is the copy they open on.
   const [picker, setPicker] = useState(null);
   const snoozeButtonRef = useRef(null);
-  const readerActionsRef = useRef({});
   const [openedOnNewest, setOpenedOnNewest] = useState(null);
   // The conversation the cards on screen belong to, set when its fetch lands (the stack's key).
   const [loadedConversation, setLoadedConversation] = useState(null);
@@ -258,16 +256,26 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
     const button = moveButtonRef.current;
     if (button) openPicker({ currentTarget: button }, 'move');
   };
+  // And the palette's Snooze: this bar's Snooze picker, under its button.
+  const snoozeShortcutRef = useRef(null);
+  snoozeShortcutRef.current = () => {
+    if (picker?.view === 'snooze') return;
+    const button = snoozeButtonRef.current;
+    if (button) openPicker({ currentTarget: button }, 'snooze');
+  };
   useEffect(() => {
     if (!selectedHere) return;
     const onTop = () => Boolean(topOpenMessageWindow(useStore.getState()));
     const onMarkSpam = () => { if (!onTop()) spamShortcutRef.current(); };
     const onMoveToFolder = () => { if (!onTop()) moveShortcutRef.current(); };
+    const onSnoozeOpen = () => { if (!onTop()) snoozeShortcutRef.current(); };
     shortcutBus.on('markSpamOpen', onMarkSpam);
     shortcutBus.on('moveToFolderOpen', onMoveToFolder);
+    shortcutBus.on('snoozeOpen', onSnoozeOpen);
     return () => {
       shortcutBus.off('markSpamOpen', onMarkSpam);
       shortcutBus.off('moveToFolderOpen', onMoveToFolder);
+      shortcutBus.off('snoozeOpen', onSnoozeOpen);
     };
   }, [selectedHere]);
 
@@ -306,24 +314,6 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
     const rect = event.currentTarget.getBoundingClientRect();
     setPicker({ x: rect.left, y: rect.bottom + 4, view, message: pickerMessage });
   };
-
-  // The command palette's Archive and Snooze, for the conversation on screen once it has loaded.
-  const loaded = loadedConversation === `${accountId || ''}\n${threadId}` && !error;
-  readerActionsRef.current = {
-    loaded,
-    archive: () => runAction('archive', archiveThread),
-    snooze: () => { if (snoozeButtonRef.current) openPicker({ currentTarget: snoozeButtonRef.current }, 'snooze'); },
-  };
-  useEffect(() => {
-    const run = name => () => {
-      if (canHandleMainReaderCommand(useStore.getState()) && readerActionsRef.current.loaded) readerActionsRef.current[name]();
-    };
-    const archive = run('archive');
-    const snooze = run('snooze');
-    shortcutBus.on('readerArchive', archive);
-    shortcutBus.on('readerSnooze', snooze);
-    return () => { shortcutBus.off('readerArchive', archive); shortcutBus.off('readerSnooze', snooze); };
-  }, []);
 
   // Every branch that returns from here fills the reading area, for the same flex reason
   // as the stack below: a bare div would collapse to the width of its own text.
@@ -488,7 +478,6 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
             message={message}
             expanded={expanded.has(message.id)}
             selected={message.id === focusedId}
-            commandsReady={loaded}
             onToggle={toggle}
             onUpdate={updateConversationMessage}
             aiEnabled={aiEnabled}

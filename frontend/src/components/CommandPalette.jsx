@@ -6,8 +6,7 @@ import { THEMES } from '../themes.js';
 import { api } from '../utils/api.js';
 import { getLayout } from '../layouts.js';
 import { shortcutBus } from '../utils/shortcutBus.js';
-import { sendReaderCommand } from '../utils/shortcutApplicability.js';
-import { selectedMessage } from '../utils/messageHotkeys.js';
+import { selectedMessage, topOpenMessageWindow } from '../utils/messageHotkeys.js';
 import { labelPickerOptions, pickerNavigationDirection, executeLabelChoice } from '../utils/labelPicker.js';
 import { matchesPaletteQuery, paletteFolders } from '../utils/paletteFolders.js';
 import { ArchiveIcon, SnoozeIcon, ReplyIcon, ReplyAllIcon } from './MessageActions.jsx';
@@ -114,12 +113,18 @@ export default function CommandPalette({ open, onClose, labelPickerMessage = nul
     : [];
 
   if (!labelPickerMessage && !isMobile && getLayout(layout).rail) {
-    const commands = selectedMessage(store) ? [
-      ['readerArchive', 'message.archive', ArchiveIcon], ['readerSnooze', 'contextMenu.snooze.label', SnoozeIcon],
-      ['readerReply', 'message.reply', ReplyIcon], ['readerReplyAll', 'message.replyAll', ReplyAllIcon],
+    // Each command is the shortcut's own event, so it acts as the key would; with a message window on
+    // top that window takes the keys, so the main reader's commands are not offered.
+    const reader = store.selectedMessageId && !topOpenMessageWindow(store) ? selectedMessage(store) : null;
+    const replyAllDefault = store.replyDefault === 'replyAll';
+    const commands = reader ? [
+      ['archive', t('message.archive'), ArchiveIcon],
+      ['snoozeOpen', t('contextMenu.snooze.label'), SnoozeIcon],
+      ['reply', t(replyAllDefault ? 'message.replyAll' : 'message.reply'), replyAllDefault ? ReplyAllIcon : ReplyIcon],
+      ...(replyAllDefault ? [] : [['replyAll', t('message.replyAll'), ReplyAllIcon]]),
     ] : [];
-    if (notifications.some(n => typeof n.onUndo === 'function')) commands.push(['undoAction', 'common.undo']);
-    actions.unshift(...commands.map(([id, key, Icon]) => ({ id, label: t(key), icon: Icon ? <Icon /> : <span style={{ width: 15 }} />, run: () => sendReaderCommand(() => shortcutBus.emit(id), useStore.getState()) })));
+    if (notifications.some(n => typeof n.onUndo === 'function')) commands.push(['undoAction', t('common.undo')]);
+    actions.unshift(...commands.map(([event, label, Icon]) => ({ id: event, label, icon: Icon ? <Icon /> : <span style={{ width: 15 }} />, run: () => shortcutBus.emit(event) })));
   }
 
   const filtered = query.trim()

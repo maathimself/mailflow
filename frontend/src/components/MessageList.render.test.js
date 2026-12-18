@@ -2776,6 +2776,9 @@ test('removing a GTD reader advances in the displayed section only', async (t) =
 });
 
 
+// The reading pane's own Archive button: the archive key has no GTD reader to act on.
+const archiveButton = () => container.querySelector('button[aria-label="message.archive"]');
+
 test('GTD archive carries rapid reader navigation across a cleared selection', async (t) => {
   const { api } = await import('../utils/api.js');
   const { flushUndoables } = await import('../utils/undoableAction.js');
@@ -2801,7 +2804,7 @@ test('GTD archive carries rapid reader navigation across a cleared selection', a
   await React.act(async () => useStore.setState({ enabledPlugins: ['gtd'], activeGtdTab: 'todo', gtdSections: { todo: { threads: rows } } }));
   await React.act(async () => { container.querySelector('[data-gtd-rowid="gtd-chain-2"]').click(); });
   api.getMessage = async id => { requested.push(id); await gate; return rows.find(row => row.id === id); };
-  await React.act(async () => shortcutBus.emit('readerArchive'));
+  await React.act(async () => archiveButton().click());
   assert.equal(useStore.getState().selectedMessageId, null);
   await React.act(async () => { shortcutBus.emit('nextMessage'); shortcutBus.emit('nextMessage'); shortcutBus.emit('prevMessage'); });
   assert.deepEqual(requested, [rows[2].id, rows[3].id, rows[0].id, rows[3].id]);
@@ -2833,7 +2836,7 @@ test('GTD reader archive advances and respects changed folder or reader', async 
     await React.act(async () => useStore.setState({ activeGtdTab: 'todo', gtdSections: { todo: { threads: rows } } }));
     await React.act(async () => { container.querySelector('[data-gtd-rowid="gtd-action-2"]').click(); });
     api.getMessage = async id => { await gate; return rows.find(row => row.id === id); };
-    await React.act(async () => shortcutBus.emit('readerArchive'));
+    await React.act(async () => archiveButton().click());
     await React.act(async () => useStore.setState(change === 'folder'
       ? { selectedFolder: 'Archive', selectedMessageId: null }
       : { selectedMessageId: MESSAGE.id }));
@@ -2844,7 +2847,7 @@ test('GTD reader archive advances and respects changed folder or reader', async 
   api.getMessage = getMessage;
   await React.act(async () => { useStore.setState({ selectedFolder: 'INBOX', activeGtdTab: 'todo', gtdSections: { todo: { threads: rows } } }); });
   await React.act(async () => { container.querySelector('[data-gtd-rowid="gtd-action-2"]').click(); });
-  await React.act(async () => { shortcutBus.emit('readerArchive'); });
+  await React.act(async () => { archiveButton().click(); });
   assert.equal(useStore.getState().selectedMessageId, rows[2].id);
   await React.act(async () => useStore.getState().notifications.find(n => n.title === 'message.archived.title').onUndo());
 });

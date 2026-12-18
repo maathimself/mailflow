@@ -78,7 +78,6 @@ const { useStore } = await import('../store/index.js');
 const { aiRuns } = await import('../utils/aiRunRegistry.js');
 const { api } = await import('../utils/api.js');
 const { shortcutBus } = await import('../utils/shortcutBus.js');
-const { sendReaderCommand } = await import('../utils/shortcutApplicability.js');
 const { flushUndoables } = await import('../utils/undoableAction.js');
 const MessagePane = (await import('./MessagePane.jsx')).default;
 
@@ -96,69 +95,6 @@ before(() => {
 });
 
 after(async () => { await React.act(async () => root.unmount()); aiRuns.abortAll(); });
-
-test('contextual reader commands act once, on the detached reader on top', async () => {
-  const original = useStore.getState();
-  const detachedContainer = document.body.appendChild(document.createElement('div'));
-  const detached = createRoot(detachedContainer);
-  const replies = [];
-  const originalArchive = api.bulkArchive;
-  api.bulkArchive = async () => ({ archived: [MSG_B.id] });
-  try {
-    await React.act(async () => {
-      useStore.setState({ layout: 'superhuman', notifications: [], messages: [MSG_A, MSG_B], selectedMessageId: MSG_A.id,
-        messageWindows: [{ winId: 'fixture', messageId: MSG_B.id, z: 1 }],
-        openCompose: data => { replies.push(data); return true; } });
-      root.render(React.createElement(MessagePane));
-      detached.render(React.createElement(MessagePane, { windowMessageId: MSG_B.id }));
-    });
-    await React.act(async () => shortcutBus.emit('readerSnooze'));
-    assert.ok(detachedContainer.textContent.includes('contextMenu.snooze.tomorrowMorning'));
-    assert.ok(!document.getElementById('root').textContent.includes('contextMenu.snooze.tomorrowMorning'));
-    await React.act(async () => { shortcutBus.emit('readerReply'); shortcutBus.emit('readerReplyAll'); });
-    assert.deepEqual(replies.map(reply => reply.subject), ['Re: Second', 'Re: Second']);
-    await React.act(async () => shortcutBus.emit('readerArchive'));
-    assert.deepEqual(useStore.getState().messages.map(m => m.id), [MSG_A.id]);
-  } finally {
-    const undo = useStore.getState().notifications.find(n => n.title === 'message.archived.title')?.onUndo;
-    if (undo) await React.act(async () => undo());
-    api.bulkArchive = originalArchive;
-    await React.act(async () => { detached.unmount(); useStore.setState({ layout: original.layout, notifications: original.notifications,
-      pendingCounts: original.pendingCounts, serverUnreadCounts: original.serverUnreadCounts, unreadCounts: original.unreadCounts,
-      messages: original.messages, selectedMessageId: original.selectedMessageId,
-      messageWindows: original.messageWindows, openCompose: original.openCompose }); });
-    detachedContainer.remove();
-  }
-});
-
-test('a palette command is not repeated on the main reader when the window closes first', async () => {
-  const original = useStore.getState();
-  const detachedContainer = document.body.appendChild(document.createElement('div'));
-  const detached = createRoot(detachedContainer);
-  const originalArchive = api.bulkArchive;
-  api.bulkArchive = async () => ({ archived: [] });
-  try {
-    await React.act(async () => {
-      root.render(null);
-      useStore.setState({ layout: 'superhuman', notifications: [], messages: [MSG_A, MSG_B], selectedMessageId: MSG_A.id,
-        messageWindows: [{ winId: 'fixture', messageId: MSG_B.id, z: 1 }] });
-    });
-    await React.act(async () => detached.render(React.createElement(MessagePane, { windowMessageId: MSG_B.id, onWindowClose: () => useStore.getState().closeMessageWindow('fixture') })));
-    await React.act(async () => root.render(React.createElement(MessagePane)));
-    await React.act(async () => sendReaderCommand(() => shortcutBus.emit('readerArchive'), useStore.getState()));
-    assert.deepEqual(useStore.getState().messageWindows, []);
-    assert.deepEqual(useStore.getState().messages.map(m => m.id), [MSG_A.id], 'only the window on top was archived');
-  } finally {
-    const undo = useStore.getState().notifications.filter(n => n.title === 'message.archived.title').map(n => n.onUndo);
-    for (const fn of undo) await React.act(async () => fn());
-    api.bulkArchive = originalArchive;
-    await React.act(async () => { detached.unmount(); useStore.setState({ layout: original.layout, notifications: original.notifications,
-      pendingCounts: original.pendingCounts, serverUnreadCounts: original.serverUnreadCounts, unreadCounts: original.unreadCounts,
-      messages: original.messages, selectedMessageId: original.selectedMessageId,
-      messageWindows: original.messageWindows, openCompose: original.openCompose }); });
-    detachedContainer.remove();
-  }
-});
 
 describe('MessagePane renders', () => {
   test('mounts with a message selected without throwing', async () => {
@@ -1690,16 +1626,17 @@ describe('List first back bar', () => {
   });
 });
 
-test('explicit reader reply ignores reply-all preference while legacy reply keeps it', async (t) => {
+test('the palette Snooze opens the snooze picker, and does nothing with a message window on top', async (t) => {
   const original = useStore.getState();
-  const replies = [];
-  const message = { ...MSG_A, to_addresses: [{ email: 'other@example.invalid' }] };
-  t.after(async () => { await React.act(async () => useStore.setState({ messages: original.messages, selectedMessageId: original.selectedMessageId, replyDefault: original.replyDefault, openCompose: original.openCompose })); });
+  t.after(async () => { await React.act(async () => useStore.setState({ messages: original.messages, selectedMessageId: original.selectedMessageId, messageWindows: original.messageWindows })); });
+  const picker = () => document.body.textContent.includes('contextMenu.snooze.tomorrowMorning');
   await React.act(async () => {
-    useStore.setState({ layout: 'superhuman', messages: [message], selectedMessageId: message.id, replyDefault: 'replyAll', openCompose: data => replies.push(data) });
+    useStore.setState({ messages: [MSG_A], selectedMessageId: MSG_A.id, messageWindows: [{ winId: 'fixture', messageId: 'elsewhere', z: 1 }] });
     root.render(React.createElement(MessagePane));
   });
-  await React.act(async () => { shortcutBus.emit('readerReply'); shortcutBus.emit('readerReplyAll'); shortcutBus.emit('reply'); });
-  assert.deepEqual(replies.map(reply => reply.isReplyAll), [false, true, true]);
-  assert.deepEqual(replies[0].cc, []);
+  await React.act(async () => shortcutBus.emit('snoozeOpen'));
+  assert.equal(picker(), false, 'the window on top takes the key');
+  await React.act(async () => useStore.setState({ messageWindows: [] }));
+  await React.act(async () => shortcutBus.emit('snoozeOpen'));
+  assert.equal(picker(), true);
 });

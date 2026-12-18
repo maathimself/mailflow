@@ -419,78 +419,22 @@ describe('conversation pane', () => {
     assert.equal(body().style.background, '');
   });
 
-  test('contextual reply commands target the selected conversation card', async () => {
+  test('the palette Snooze opens the conversation bar picker, and does nothing with a message window on top', async () => {
     const original = useStore.getState();
-    const replies = [];
+    const picker = () => document.body.textContent.includes('contextMenu.snooze.tomorrowMorning');
     try {
       await React.act(async () => {
-        useStore.setState({ selectedMessageId: 'm3', openCompose: data => { replies.push(data); return true; } });
-        root.render(React.createElement(ConversationPane, { key: 'palette-reply', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm3' }));
+        useStore.setState({ messages: THREAD, selectedMessageId: 'm3', messageWindows: [{ winId: 'fixture', messageId: 'elsewhere', z: 1 }] });
+        root.render(React.createElement(ConversationPane, { key: 'palette-snooze', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm3' }));
       });
-      await React.act(async () => useStore.setState({ replyDefault: 'replyAll' }));
-      await React.act(async () => { shortcutBus.emit('reply'); });
-      assert.deepEqual(replies.map(reply => reply.isReplyAll), [true], 'the reply shortcut follows the default reply');
-      replies.length = 0;
-      await React.act(async () => { shortcutBus.emit('readerReply'); shortcutBus.emit('readerReplyAll'); });
-      assert.deepEqual(replies.map(reply => [reply.inReplyTo, reply.isReplyAll]), [['<3@x>', false], ['<3@x>', true]]);
-    } finally {
-      await React.act(async () => useStore.setState({ selectedMessageId: original.selectedMessageId, openCompose: original.openCompose, replyDefault: original.replyDefault }));
-    }
-  });
-
-  test('a detached reader on top takes the contextual commands', async () => {
-    const original = useStore.getState();
-    const replies = [];
-    try {
-      await React.act(async () => {
-        useStore.setState({ messages: THREAD, selectedMessageId: 'm3', openCompose: data => replies.push(data),
-          messageWindows: [{ winId: 'fixture', messageId: 'elsewhere', z: 1 }] });
-        root.render(React.createElement(ConversationPane, { key: 'palette-window', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm3' }));
-      });
-      await React.act(async () => ['readerReply', 'readerReplyAll', 'readerArchive', 'readerSnooze'].forEach(name => shortcutBus.emit(name)));
-      assert.deepEqual(replies, []);
-      assert.deepEqual(useStore.getState().messages.map(m => m.id), THREAD.map(m => m.id));
-      assert.equal(document.body.textContent.includes('contextMenu.snooze.tomorrowMorning'), false);
+      await React.act(async () => shortcutBus.emit('snoozeOpen'));
+      assert.equal(picker(), false, 'the window on top takes the key');
       await React.act(async () => useStore.setState({ messageWindows: [] }));
-      await React.act(async () => shortcutBus.emit('readerSnooze'));
-      assert.ok(document.body.textContent.includes('contextMenu.snooze.tomorrowMorning'));
+      await React.act(async () => shortcutBus.emit('snoozeOpen'));
+      assert.equal(picker(), true);
     } finally {
-      await React.act(async () => useStore.setState({ messages: original.messages, selectedMessageId: original.selectedMessageId, openCompose: original.openCompose, messageWindows: original.messageWindows }));
+      await React.act(async () => useStore.setState({ messages: original.messages, selectedMessageId: original.selectedMessageId, messageWindows: original.messageWindows }));
     }
-  });
-
-  test('contextual archive and snooze wait for the selected conversation to load', async (t) => {
-    const original = useStore.getState();
-    const oldGetThread = api.getThread;
-    const pending = [];
-    t.after(async () => { api.getThread = oldGetThread; pending.forEach(resolve => resolve({ messages: THREAD })); await React.act(async () => useStore.setState({ messages: original.messages, selectedMessageId: original.selectedMessageId })); });
-    await React.act(async () => {
-      useStore.setState({ messages: THREAD, selectedMessageId: 'm3' });
-      root.render(React.createElement(ConversationPane, { key: 'palette-load', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm3' }));
-    });
-    assert.ok(cards().length > 0, 'the thread is on screen before the next one is held');
-    api.getThread = () => new Promise(resolve => pending.push(resolve));
-    await React.act(async () => root.render(React.createElement(ConversationPane, { key: 'palette-load', threadId: '<2@x>', folder: 'INBOX', selectedMessageId: 'm3' })));
-    await React.act(async () => { shortcutBus.emit('readerSnooze'); shortcutBus.emit('readerArchive'); });
-    assert.equal(document.body.textContent.includes('contextMenu.snooze.tomorrowMorning'), false);
-    assert.deepEqual(useStore.getState().messages.map(m => m.id), THREAD.map(m => m.id));
-  });
-
-  test('contextual reply waits for the selected conversation to load', async (t) => {
-    const original = useStore.getState();
-    const oldGetThread = api.getThread;
-    const pending = [];
-    const replies = [];
-    t.after(async () => { api.getThread = oldGetThread; pending.forEach(resolve => resolve({ messages: THREAD })); await React.act(async () => useStore.setState({ messages: original.messages, selectedMessageId: original.selectedMessageId, openCompose: original.openCompose })); });
-    await React.act(async () => {
-      useStore.setState({ messages: THREAD, selectedMessageId: 'm3', openCompose: data => replies.push(data) });
-      root.render(React.createElement(ConversationPane, { key: 'palette-reply-load', threadId: '<1@x>', folder: 'INBOX', selectedMessageId: 'm3' }));
-    });
-    assert.ok(cards().length > 0, 'the thread is on screen before the next one is held');
-    api.getThread = () => new Promise(resolve => pending.push(resolve));
-    await React.act(async () => root.render(React.createElement(ConversationPane, { key: 'palette-reply-load', threadId: '<2@x>', folder: 'INBOX', selectedMessageId: 'm3' })));
-    await React.act(async () => { shortcutBus.emit('readerReply'); shortcutBus.emit('readerReplyAll'); });
-    assert.deepEqual(replies, []);
   });
 
   test('selected conversation card handles image and unsubscribe shortcuts', async (t) => {

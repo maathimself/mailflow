@@ -39,53 +39,69 @@ const { useStore } = await import('../store/index.js');
 const { api } = await import('../utils/api.js');
 const CommandPalette = (await import('./CommandPalette.jsx')).default;
 const { shortcutBus } = await import('../utils/shortcutBus.js');
-const { canHandleMainReaderCommand } = await import('../utils/shortcutApplicability.js');
 
-test('Superhuman reader commands follow the open reader or the window on top', async () => {
+const ROW = { id: 'fictional-message', account_id: 'acct', folder: 'INBOX', subject: 'Fixture' };
+
+async function withPalette(state, run) {
   const root = createRoot(document.getElementById('root'));
-  const calls = [];
-  const archive = () => calls.push('archive');
-  shortcutBus.on('readerArchive', archive);
-  const row = { id: 'fictional-message', account_id: 'acct', folder: 'INBOX', subject: 'Fixture' };
-  const shown = () => document.body.textContent.includes('message.archive');
+  const before = useStore.getState();
   try {
-    useStore.setState({ layout: 'superhuman', messages: [row], selectedMessageId: null, messageWindows: [], notifications: [] });
+    useStore.setState({ layout: 'superhuman', messages: [ROW], selectedMessageId: ROW.id, messageWindows: [], notifications: [], replyDefault: 'reply', ...state });
     await React.act(async () => root.render(React.createElement(CommandPalette, { open: true, onClose() {} })));
-    assert.equal(shown(), false);
-    await React.act(async () => useStore.setState({ messageWindows: [{ winId: 'w', messageId: row.id, z: 1 }] }));
-    assert.equal(shown(), true, 'a reader in a window on top is a target');
-    await React.act(async () => useStore.setState({ messageWindows: [], selectedMessageId: row.id }));
-    const action = [...document.querySelectorAll('div')].find(el => el.style.cursor === 'pointer' && el.textContent === 'message.archive');
-    assert.ok(action);
-    await React.act(async () => action.click());
-    assert.deepEqual(calls, ['archive']);
+    await run();
   } finally {
-    shortcutBus.off('readerArchive', archive);
     await React.act(async () => root.unmount());
-    useStore.setState({ layout: 'comfortable', messages: [], selectedMessageId: null, messageWindows: [] });
+    useStore.setState({ layout: before.layout, messages: before.messages, selectedMessageId: before.selectedMessageId,
+      messageWindows: before.messageWindows, notifications: before.notifications, replyDefault: before.replyDefault });
+  }
+}
+
+const entries = () => [...document.querySelectorAll('div')].filter(el => el.style.cursor === 'pointer').map(el => el.textContent);
+const entry = label => [...document.querySelectorAll('div')].find(el => el.style.cursor === 'pointer' && el.textContent === label);
+
+test('Superhuman palette entries emit the shortcuts own events', async () => {
+  const seen = [];
+  const names = ['archive', 'snoozeOpen', 'reply', 'replyAll', 'undoAction'];
+  const handlers = names.map(name => { const fn = () => seen.push(name); shortcutBus.on(name, fn); return [name, fn]; });
+  try {
+    await withPalette({ notifications: [{ id: 'n', title: 'Archived', onUndo() {} }] }, async () => {
+      for (const label of ['message.archive', 'contextMenu.snooze.label', 'message.reply', 'message.replyAll', 'common.undo']) {
+        await React.act(async () => entry(label).click());
+      }
+    });
+    assert.deepEqual(seen, names);
+  } finally {
+    handlers.forEach(([name, fn]) => shortcutBus.off(name, fn));
   }
 });
 
-test('a palette command reaches only the reader that was on top when it was chosen', async () => {
-  const root = createRoot(document.getElementById('root'));
-  const seen = [];
-  const floating = () => { seen.push('window'); useStore.getState().closeMessageWindow('w'); };
-  const main = () => seen.push(canHandleMainReaderCommand(useStore.getState()) ? 'main' : 'skipped');
-  shortcutBus.on('readerArchive', floating);
-  shortcutBus.on('readerArchive', main);
-  const row = { id: 'fictional-message', account_id: 'acct', folder: 'INBOX', subject: 'Fixture' };
-  try {
-    useStore.setState({ layout: 'superhuman', messages: [row], selectedMessageId: row.id, messageWindows: [{ winId: 'w', messageId: row.id, z: 1 }], notifications: [] });
-    await React.act(async () => root.render(React.createElement(CommandPalette, { open: true, onClose() {} })));
-    const action = [...document.querySelectorAll('div')].find(el => el.style.cursor === 'pointer' && el.textContent === 'message.archive');
-    await React.act(async () => action.click());
-    assert.deepEqual(seen, ['window', 'skipped']);
-  } finally {
-    shortcutBus.off('readerArchive', floating);
-    shortcutBus.off('readerArchive', main);
-    await React.act(async () => root.unmount());
-    useStore.setState({ layout: 'comfortable', messages: [], selectedMessageId: null, messageWindows: [] });
-  }
+test('Superhuman palette Reply follows the reply default and Reply all is listed only when it is not the default', async () => {
+  await withPalette({}, async () => {
+    assert.ok(entries().includes('message.reply'));
+    assert.ok(entries().includes('message.replyAll'));
+    await React.act(async () => useStore.setState({ replyDefault: 'replyAll' }));
+    assert.equal(entries().filter(label => label === 'message.replyAll').length, 1, 'one entry, the default reply');
+    assert.equal(entries().includes('message.reply'), false);
+    const seen = [];
+    const reply = () => seen.push('reply');
+    shortcutBus.on('reply', reply);
+    try { await React.act(async () => entry('message.replyAll').click()); } finally { shortcutBus.off('reply', reply); }
+    assert.deepEqual(seen, ['reply'], 'the labelled-Reply-all entry sends the plain reply, which the default turns into reply all');
+  });
+});
+
+test('Superhuman palette offers no reader commands with a message window on top, and Undo only with an undoable toast', async () => {
+  await withPalette({ messageWindows: [{ winId: 'w', messageId: ROW.id, z: 1 }] }, async () => {
+    const shown = entries();
+    for (const label of ['message.archive', 'contextMenu.snooze.label', 'message.reply', 'message.replyAll', 'common.undo']) {
+      assert.equal(shown.includes(label), false, label);
+    }
+    await React.act(async () => useStore.setState({ messageWindows: [], notifications: [{ id: 'n', title: 'x', onUndo() {} }] }));
+    assert.ok(entries().includes('message.archive'));
+    assert.ok(entries().includes('common.undo'));
+    await React.act(async () => useStore.setState({ notifications: [{ id: 'n', title: 'x' }] }));
+    assert.equal(entries().includes('common.undo'), false);
+  });
 });
 
 test('repeated label choice activation copies only once while the request is pending', async () => {
