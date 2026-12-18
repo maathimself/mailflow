@@ -5558,7 +5558,7 @@ function MessageRow({ message, selected, lastViewed, isChecked, selectionMode, s
         onDoubleClick={onOpenWindow ? (() => onOpenWindow(message)) : undefined}
         onContextMenu={!isMobile ? (e => { if (touchRows && isTouchContextMenu(e)) { e.preventDefault(); return; } onContextMenu(e, message); }) : undefined}
         style={{
-          padding: 'var(--layout-row-py, 11px) var(--layout-row-px, 14px)',
+          padding: 'var(--layout-inline-row-padding, var(--layout-row-py, 11px) var(--layout-row-px, 14px))',
           cursor: 'pointer', background: bg, transition: 'background 0.1s',
           position: 'relative',
           willChange: touchRows ? 'transform' : undefined,
