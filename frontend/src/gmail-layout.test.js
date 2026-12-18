@@ -111,3 +111,18 @@ test('unread emphasis reaches the elements whose inline weight would otherwise w
     assert.ok(selector.includes(target), `${target} is emphasised`);
   }
 });
+
+test('the header clears the status bar that the workspace no longer pads for', () => {
+  // An iPad home-screen app is wider than 768px, so it takes the desktop shell while --sat is
+  // not zero. The workspace drops its own --sat padding under the header, so the header adds it.
+  const decls = selector => {
+    const values = {};
+    css.walkRules(selector, rule => rule.walkDecls(decl => { values[decl.prop] = decl.value; }));
+    return values;
+  };
+  const header = decls('[data-mailflow-layout="gmail"] .gmail-header');
+  assert.match(header['padding-top'], /var\(--sat\)/);
+  assert.match(header.height, /var\(--sat\)/);
+  assert.match(header['min-height'], /var\(--sat\)/);
+  assert.match(decls('[data-mailflow-layout="gmail"] .gmail-shell')['grid-template-rows'], /var\(--sat\)/);
+});

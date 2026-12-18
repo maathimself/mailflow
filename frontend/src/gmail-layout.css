@@ -4,7 +4,7 @@
   --gmail-sidebar-width: 256px;
   display: grid !important;
   grid-template-columns: var(--gmail-sidebar-width) minmax(0, 1fr);
-  grid-template-rows: 64px minmax(0, 1fr);
+  grid-template-rows: calc(64px + var(--sat)) minmax(0, 1fr);
   background: var(--bg-secondary) !important;
 }
 [data-mailflow-layout="gmail"] .gmail-shell[data-sidebar-collapsed] { --gmail-sidebar-width: 64px; }
@@ -12,8 +12,9 @@
 [data-mailflow-layout="gmail"] .gmail-header * { box-sizing: border-box; }
 [data-mailflow-layout="gmail"] .gmail-header {
   grid-column: 1 / -1;
-  height: 64px;
-  min-height: 64px;
+  height: calc(64px + var(--sat));
+  min-height: calc(64px + var(--sat));
+  padding-top: var(--sat);
   display: flex;
   align-items: center;
   min-width: 0;
