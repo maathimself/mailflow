@@ -141,6 +141,17 @@ describe('POST /api/gtd/metadata', () => {
     expect(reads[0][1]).toEqual(['gtd', [`delegation:${ACCOUNT}:thread-1`, `delegation:${ACCOUNT}:thread-3`]]);
   });
 
+  it('does not interpret a newer delegation format', async () => {
+    query.mockImplementation(async sql => {
+      if (sql.startsWith('SELECT * FROM email_accounts')) return { rows: [{ id: ACCOUNT, user_id: 'u1' }] };
+      if (sql.includes('FROM messages target')) return { rows: [{ message_id: M1, thread_key: 'thread-1', folder: 'Delegated', date: null }] };
+      if (sql.includes('FROM plugin_data')) return { rows: [{ key: `delegation:${ACCOUNT}:thread-1`, owner_id: 'u1', value: { version: 2, contact: { name: 'Ada' } } }] };
+      return { rows: [] };
+    });
+    const { messages } = await (await metadata({ accountId: ACCOUNT, messageIds: [M1] })).json();
+    expect(messages[M1].delegation).toBeNull();
+  });
+
   it('reads no delegation when no row is delegated', async () => {
     await metadata({ accountId: ACCOUNT, messageIds: [M1, M2] });
     expect(query.mock.calls.some(([sql]) => sql.includes('FROM plugin_data'))).toBe(false);

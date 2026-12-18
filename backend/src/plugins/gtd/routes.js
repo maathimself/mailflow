@@ -3,7 +3,7 @@ import { requireAuth } from '../api.js';
 import { getGtdSections } from './gtdSections.js';
 import { queueGistGeneration } from './gtdGist.js';
 import { importPet, decodeUploadedSheet, getPetMeta, getPetSheet, parsePetSlug, customPetSlug } from './gtdPet.js';
-import { delegationKey, delegationKeyFits, parseContact } from './delegations.js';
+import { delegationKey, delegationKeyFits, parseContact, DELEGATION_VERSION, readableDelegation } from './delegations.js';
 import { getGtdConfig, resolveGtdStateFolder, sanitizeGtdFolders, sanitizeGtdFoldersDetailed, DEFAULT_GTD_FOLDERS, planGtdFolderPersist, invalidateGtdConfigCache } from './gtdConfig.js';
 import { storage, applyLabel, hasMessageCopy, resolveLabelCopyUid, removeExactLabelCopy, removeLabel, markThreadRead, markCopySeen, isLabelStoreAccount, supportsUidPlus, ensureLabelFolders, archiveInboxCopy, broadcast, loadOwnedMessage, getOwnedAccount, getMessageCopyFolders, getLabelMetadata, getMessagesByThreadKeys, getAccountConfig, setAccountConfig, resolveAllDraftsPaths, resolveAllTrashPaths, resolveAllSpamPaths } from '../api.js';
 
@@ -145,7 +145,7 @@ router.post('/metadata', async (req, res) => {
     const byKey = new Map(records.filter(r => r.owner_id === req.session.userId).map(r => [r.key, r.value]));
     for (const [id, key] of delegationKeys) {
       const value = byKey.get(key);
-      if (value) messages[id].delegation = { contact: value.contact ?? null, delegatedAt: value.delegatedAt ?? null };
+      if (readableDelegation(value)) messages[id].delegation = { contact: value.contact ?? null, delegatedAt: value.delegatedAt ?? null };
     }
   }
   return res.json({ messages });
@@ -208,7 +208,7 @@ router.get('/pet/:slug/sheet', async (req, res) => {
 // Put a thread in one GTD state: copy into `toFolder` first so a selected label-folder row remains
 // a valid source, then remove the thread's other GTD copies. Ordinary labels and the Inbox copy are
 // never removed. Shared by /classify and /delegations.
-async function applyGtdState({ account, msg, folders, state, toFolder }) {
+async function applyGtdState({ account, msg, folders, state, toFolder, beforeRemove }) {
   let oldCopies = [];
   let sourceRemoved = false;
   const oldStateFolders = new Set(Object.entries(folders)
@@ -277,6 +277,7 @@ async function applyGtdState({ account, msg, folders, state, toFolder }) {
     // Copy each physical sibling unless this request confirmed a destination.
     if (copied.uid != null && await confirmsIdentity(copy.message, copied.uid, toFolder)) preserved.add(key);
   }
+  if (beforeRemove) await beforeRemove(result);
   // Removal can throw after EXPUNGE. Keep every confirmed target copy;
   // compensation by deletion could erase the last surviving email.
   for (const copy of oldCopies) {
@@ -347,35 +348,39 @@ async function delegateMessage(userId, messageId, contact, saved) {
 
   const toFolder = target.folder;
   const account = await getOwnedAccount(userId, msg.account_id);
+  let delegation = null;
+  let saveFailure;
   let applied;
   try {
-    applied = await applyGtdState({ account, msg, folders, state: 'delegated', toFolder });
+    applied = await applyGtdState({ account, msg, folders, state: 'delegated', toFolder,
+      beforeRemove: recordable ? async result => {
+        delegation = { contact, delegatedAt: new Date().toISOString() };
+        try {
+          await storage.put('gtd', delegationKey(msg.account_id, msg.thread_key), {
+            value: { version: DELEGATION_VERSION, ...delegation }, ownerId: userId,
+          });
+          saved.add(msg.account_id);
+        } catch (err) {
+          console.error(`GTD delegation save failed for message ${messageId}:`, err.message);
+          let rolledBack = false;
+          if (result.applied && result.uid != null) {
+            try {
+              rolledBack = (await removeExactLabelCopy(msg, toFolder, result.uid)).removed === true;
+            } catch (undoErr) {
+              console.error(`GTD delegation rollback failed for message ${messageId}:`, undoErr.message);
+            }
+          }
+          saveFailure = { rolledBack };
+          throw err;
+        }
+      } : undefined,
+    });
   } catch (err) {
+    if (saveFailure) return fail('save_failed', saveFailure);
     console.error(`GTD delegate failed for message ${messageId} -> ${toFolder}:`, err.message);
     return fail(err.copyChanged ? 'changed' : 'failed');
   }
   const { sourceRemoved } = applied;
-  if (!recordable) return { messageId, ok: true, delegation: null, sourceRemoved };
-
-  const delegation = { contact, delegatedAt: new Date().toISOString() };
-  try {
-    await storage.put('gtd', delegationKey(msg.account_id, msg.thread_key), { value: delegation, ownerId: userId });
-  } catch (err) {
-    console.error(`GTD delegation save failed for message ${messageId}:`, err.message);
-    // Undo only a copy this request made and can name exactly, as /classify's undo token does.
-    // A state switch also removed the old state, so removing the new copy would lose both.
-    const { result, oldCopies } = applied;
-    let rolledBack = false;
-    if (!oldCopies.length && result.applied && result.uid != null) {
-      try {
-        rolledBack = (await removeExactLabelCopy(msg, toFolder, result.uid)).removed === true;
-      } catch (undoErr) {
-        console.error(`GTD delegation rollback failed for message ${messageId}:`, undoErr.message);
-      }
-    }
-    return fail('save_failed', { rolledBack });
-  }
-  saved.add(msg.account_id);
   return { messageId, ok: true, delegation, sourceRemoved };
 }
 

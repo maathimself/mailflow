@@ -122,7 +122,7 @@ describe('POST /api/gtd/delegations', () => {
     expect(items[0].delegation).toEqual({ contact: CONTACT, delegatedAt: expect.any(String) });
     // Two messages of one thread write the same key twice.
     expect(storage.put.mock.calls.map(([plugin, key]) => [plugin, key])).toEqual([['gtd', KEY], ['gtd', KEY]]);
-    expect(storage.put.mock.calls[0][2]).toEqual({ value: { contact: CONTACT, delegatedAt: items[0].delegation.delegatedAt }, ownerId: 'u1' });
+    expect(storage.put.mock.calls[0][2]).toEqual({ value: { version: 1, contact: CONTACT, delegatedAt: items[0].delegation.delegatedAt }, ownerId: 'u1' });
   });
 
   it('trims the contact before storing it', async () => {
@@ -141,7 +141,7 @@ describe('POST /api/gtd/delegations', () => {
   it('stores a delegation to nobody with contact null', async () => {
     const items = await results(await delegate({ messageIds: [M1], contact: null }));
     expect(items[0]).toEqual({ messageId: M1, ok: true, delegation: { contact: null, delegatedAt: expect.any(String) }, sourceRemoved: false });
-    expect(storage.put.mock.calls[0][2].value).toEqual({ contact: null, delegatedAt: items[0].delegation.delegatedAt });
+    expect(storage.put.mock.calls[0][2].value).toEqual({ version: 1, contact: null, delegatedAt: items[0].delegation.delegatedAt });
   });
 
   it('reports not_enabled when GTD is off for the account', async () => {
@@ -157,7 +157,7 @@ describe('POST /api/gtd/delegations', () => {
     fixture.threadCopies = [{ ...message(M2), folder: 'Todo', uid: 5 }];
     engine.removeMessageCopy.mockRejectedValueOnce(Object.assign(new Error('changed'), { copyChanged: true }));
     expect((await results(await delegate({ messageIds: [M1], contact: CONTACT })))[0]).toEqual({ messageId: M1, ok: false, error: 'changed' });
-    expect(storage.put).not.toHaveBeenCalled();
+    expect(storage.put).toHaveBeenCalledTimes(1);
   });
 
   it('removes the exact copy it made when saving fails after a UIDPLUS copy', async () => {
@@ -178,13 +178,12 @@ describe('POST /api/gtd/delegations', () => {
     expect(sibling).toMatchObject({ messageId: M1, ok: true, sourceRemoved: false });
   });
 
-  it('removes nothing when saving fails after a switch from Todo', async () => {
+  it('keeps the old state and rolls back the new copy when saving fails during a switch', async () => {
     fixture.threadCopies = [{ ...message(M1), folder: 'Todo', uid: 5 }];
     storage.put.mockRejectedValueOnce(new Error('db down'));
     const items = await results(await delegate({ messageIds: [M1], contact: CONTACT }));
-    expect(items[0]).toEqual({ messageId: M1, ok: false, error: 'save_failed', rolledBack: false });
-    // The only removal is the switch's own removal of the Todo copy.
-    expect(engine.removeMessageCopy.mock.calls).toEqual([[ACCT, 5, 'Todo']]);
+    expect(items[0]).toEqual({ messageId: M1, ok: false, error: 'save_failed', rolledBack: true });
+    expect(engine.removeMessageCopy.mock.calls).toEqual([[ACCT, 77, 'Delegated']]);
   });
 
   it('removes nothing when saving fails after a copy with no uid', async () => {

@@ -1,5 +1,5 @@
 // Who a thread was delegated to. One plugin_data record per account and thread, keyed
-// `delegation:<accountId>:<threadKey>` and owned by the user, holding { contact, delegatedAt }.
+// `delegation:<accountId>:<threadKey>` and owned by the user, holding { version, contact, delegatedAt }.
 // The Delegated label itself stays a message copy in the Delegated folder; a record outlives that
 // copy only until afterLabelRemove, messageRowsDeleted or the tick sweep notices it is gone.
 import { storage, logger, folderCacheMatchesServer, getThreadKeysInFolders, getThreadKeysForMessageIdHeaders, getMessagesByThreadKeys } from '../api.js';
@@ -7,6 +7,8 @@ import { storage, logger, folderCacheMatchesServer, getThreadKeysInFolders, getT
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // plugin_data.key is VARCHAR(255); a thread key can be longer.
 const MAX_KEY_LENGTH = 255;
+export const DELEGATION_VERSION = 1;
+export const readableDelegation = value => value && (value.version == null || value.version === DELEGATION_VERSION);
 
 export const delegationPrefix = accountId => `delegation:${accountId}:`;
 export const delegationKey = (accountId, threadKey) => `${delegationPrefix(accountId)}${threadKey}`;
@@ -38,8 +40,12 @@ export async function clearUndelegated(account, folder, threadKeys) {
   if (!keys.length) return;
   const rows = await getMessagesByThreadKeys(account.id, keys);
   const live = new Set(rows.filter(row => row.folder === folder).map(row => row.thread_key));
-  for (const threadKey of keys) {
-    if (live.has(threadKey)) continue;
+  const candidates = keys.filter(threadKey => !live.has(threadKey));
+  const records = new Map((await storage.getValues('gtd', candidates.map(threadKey => delegationKey(account.id, threadKey))))
+    .map(row => [row.key, row.value]));
+  for (const threadKey of candidates) {
+    const value = records.get(delegationKey(account.id, threadKey));
+    if (!readableDelegation(value) || !Number.isFinite(Date.parse(value.delegatedAt))) continue;
     try {
       await storage.del('gtd', delegationKey(account.id, threadKey));
     } catch (err) {
@@ -88,8 +94,9 @@ export async function sweepDelegations(account, folder, syncStartedAt) {
     try {
       const record = records.get(key);
       if (!record) continue;
-      const delegatedAt = Date.parse(record.value?.delegatedAt);
-      if (Number.isFinite(delegatedAt) && delegatedAt >= syncStartedAt) continue;
+      if (!readableDelegation(record.value)) continue;
+      const delegatedAt = Date.parse(record.value.delegatedAt);
+      if (!Number.isFinite(delegatedAt) || delegatedAt >= syncStartedAt) continue;
       const renamed = renames.get(threadKey);
       const newKey = renamed && delegationKey(account.id, renamed);
       if (newKey && !records.has(newKey)) {

@@ -158,7 +158,7 @@ not a classification timestamp. GTD batches row IDs per account, refreshes after
 realtime events, and clears its cache when the plugin or session ends.
 
 GTD records who a thread was delegated to under `delegation:<accountId>:<threadKey>`, owned by the
-user, as `{ contact: { id, name, email } | null, delegatedAt }`. `POST /api/gtd/delegations
+user, as `{ version: 1, contact: { id, name, email } | null, delegatedAt }`. Readers skip unknown versions and cleanup preserves records with unreadable timestamps. `POST /api/gtd/delegations
 { messageIds, contact }` delegates 1 to 100 messages to one contact or to nobody (`null`) and
 answers `{ results }` with one `{ messageId, ok, delegation, sourceRemoved }` or `{ messageId, ok:
 false, error, rolledBack? }` per message; a retry is safe. The metadata endpoint returns each

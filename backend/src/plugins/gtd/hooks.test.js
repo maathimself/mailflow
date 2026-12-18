@@ -212,7 +212,11 @@ describe('gtd hooks — delegation records', () => {
   const ACCT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const account = { id: ACCT, user_id: 'u1' };
   const KEY = `delegation:${ACCT}:t1`;
-  const stubRows = rows => query.mockImplementation(async sql => (sql.includes('FROM messages') ? { rows } : { rows: [], rowCount: 0 }));
+  const stubRows = rows => query.mockImplementation(async sql => {
+    if (sql.includes('FROM messages')) return { rows };
+    if (sql.includes('FROM plugin_data') && sql.startsWith('SELECT')) return { rows: [{ key: KEY, value: { version: 1, delegatedAt: '2020-01-01T00:00:00Z' } }] };
+    return { rows: [], rowCount: 0 };
+  });
   const deletes = () => query.mock.calls.filter(([sql]) => sql.startsWith('DELETE FROM plugin_data')).map(([, params]) => params);
   beforeEach(() => {
     query.mockReset();

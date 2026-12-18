@@ -52,12 +52,12 @@ describe('sweepDelegations', () => {
 
   it('lists the owner\'s keys and deletes old orphans, keeping live, recent ones', async () => {
     stub({
-      records: [record('gone'), record('recent', NEW), record('live'), record('unreadable', 'not a date')],
+      records: [record('gone'), record('recent', NEW), record('live'), record('unreadable', 'not a date'), { ...record('future'), value: { version: 2, delegatedAt: OLD } }],
       live: ['live'],
     });
     await sweepDelegations(account, 'Delegated', SYNC_STARTED);
     expect(storage.listKeys).toHaveBeenCalledWith('gtd', `delegation:${ACCT}:`, 'u1');
-    expect(deletedKeys().sort()).toEqual([key('gone'), key('unreadable')]);
+    expect(deletedKeys().sort()).toEqual([key('gone')]);
     expect(storage.put).not.toHaveBeenCalled();
   });
 
@@ -117,6 +117,7 @@ describe('sweepDelegations', () => {
 
 describe('clearUndelegated', () => {
   it('deletes the record of a thread with no row left in the folder and keeps one that has a row', async () => {
+    stub({ records: [record('gone')] });
     getMessagesByThreadKeys.mockResolvedValue([
       { thread_key: 'kept', folder: 'Delegated' },
       { thread_key: 'gone', folder: 'INBOX' },
@@ -125,4 +126,10 @@ describe('clearUndelegated', () => {
     expect(getMessagesByThreadKeys).toHaveBeenCalledWith(ACCT, ['kept', 'gone']);
     expect(deletedKeys()).toEqual([key('gone')]);
   });
+  it('keeps records in an unknown format or with an unreadable timestamp', async () => {
+    stub({ records: [{ ...record('future'), value: { version: 2, delegatedAt: OLD } }, record('bad', 'bad')] });
+    await clearUndelegated(account, 'Delegated', ['future', 'bad']);
+    expect(deletedKeys()).toEqual([]);
+  });
+
 });
