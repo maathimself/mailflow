@@ -11,7 +11,7 @@ const t = (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key);
 const CASEY = { id: '11111111-1111-4111-8111-111111111111', name: 'Casey Lee', email: 'casey@example.invalid' };
 
 function harness({ connected = true, statusError = false, reply, replyError } = {}) {
-  const calls = { status: 0, delegate: [], notifications: [], removed: [], fetches: 0, deselected: 0 };
+  const calls = { status: 0, delegate: [], notifications: [], removed: [], undone: [], fetches: 0, deselected: 0 };
   const state = {
     selectedMessageId: 'a',
     addNotification: n => calls.notifications.push(n),
@@ -25,6 +25,7 @@ function harness({ connected = true, statusError = false, reply, replyError } = 
   };
   const api = {
     carddav: { status: async () => { calls.status += 1; if (statusError) throw new Error('offline'); return { connected }; } },
+    gtdUndoClassify: async token => { calls.undone.push(token); return { ok: true }; },
     gtdDelegate: async (...args) => {
       calls.delegate.push(args);
       if (replyError) throw new Error(replyError);
@@ -213,6 +214,34 @@ describe('submitDelegation', () => {
     await submitDelegation(CASEY, h.deps);
     assert.deepEqual(h.calls.notifications.map(n => n.title), ['undo c', 'undo other', 'gtd.delegate.success']);
     h.unsubscribe();
+  });
+
+  it('offers Undo for the results that carry a token, and none when no result does', async () => {
+    const h = harness({ reply: { results: [
+      { messageId: 'a', ok: true, undoToken: { messageId: 'a', state: 'delegated' } },
+      { messageId: 'b', ok: true, undoToken: null },
+      { messageId: 'c', ok: true, undoToken: { messageId: 'c', state: 'delegated' } },
+    ] } });
+    await open(h, ['a', 'b', 'c']);
+    await submitDelegation(CASEY, h.deps);
+    assert.equal(h.calls.notifications.length, 1, 'the Undo toast outlives the dismissal of older ones');
+    const [notification] = h.calls.notifications;
+    assert.deepEqual(notification.gtdUndoScopes, [{ messageId: 'a' }, { messageId: 'c' }]);
+    const before = h.calls.fetches;
+    assert.equal(await notification.onUndo(), true);
+    assert.deepEqual(h.calls.undone, [{ messageId: 'c', state: 'delegated' }, { messageId: 'a', state: 'delegated' }]);
+    assert.equal(h.calls.fetches, before + 1);
+    assert.equal(await notification.onUndo(), false, 'one shot');
+    assert.equal(h.calls.undone.length, 2);
+    h.unsubscribe();
+    closeDelegation();
+
+    const none = harness({ reply: { results: [{ messageId: 'a', ok: true, undoToken: null }, { messageId: 'b', ok: false, error: 'failed' }] } });
+    await open(none, ['a', 'b']);
+    await submitDelegation(CASEY, none.deps);
+    assert.equal(none.calls.notifications[0].onUndo, undefined);
+    assert.equal(none.calls.notifications[0].gtdUndoScopes, undefined);
+    none.unsubscribe();
   });
 
   it('closes quietly when a request without the dialog throws', async () => {

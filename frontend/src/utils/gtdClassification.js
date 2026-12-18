@@ -117,6 +117,38 @@ export async function classifyWithUndo(messageId, state, {
   }
 }
 
+// A one-shot Undo for the tokens of several classifications, newest first. `undoMessages` are what
+// the row events are told changed (a message or its id).
+export function undoClassifications({ api, currentStore, t, stateLabel, undoTokens, undoMessages, metadataSession }) {
+  let consumed = false;
+  return async () => {
+    if (consumed) return false;
+    consumed = true;
+    let failed = false;
+    let changed = false;
+    for (const token of [...undoTokens].reverse()) {
+      try {
+        await api.gtdUndoClassify(token);
+      } catch (err) {
+        console.error('GTD classification undo failed:', err);
+        failed = true;
+        if (err?.changed) changed = true;
+      }
+    }
+    for (const message of undoMessages) gtdRowChanged(message, metadataSession);
+    currentStore().scheduleGtdSectionsFetch();
+    if (failed) {
+      currentStore().addNotification({
+        pluginId: 'gtd',
+        type: 'error',
+        title: t('gtd.undoFailed'),
+        body: changed ? t('gtd.labelChanged') : stateLabel,
+      });
+    }
+    return !failed;
+  };
+}
+
 // Sequential so a bulk tag never floods the account's IMAP connection pool.
 export async function classifyManyWithUndo(messages, state, { api, store, t }) {
   const seen = new Set();
@@ -189,33 +221,9 @@ export async function classifyManyWithUndo(messages, state, { api, store, t }) {
   // selection while reading as if it reverted all of it. The single path shows no Undo then either.
   if (undoTokens.length > 0 && !irreversible) {
     notification.gtdUndoScopes = undoScopes;
-    let consumed = false;
-    notification.onUndo = async () => {
-      if (consumed) return false;
-      consumed = true;
-      let failed = false;
-      let changed = false;
-      for (const token of [...undoTokens].reverse()) {
-        try {
-          await api.gtdUndoClassify(token);
-        } catch (err) {
-          console.error('GTD classification undo failed:', err);
-          failed = true;
-          if (err?.changed) changed = true;
-        }
-      }
-      for (const message of undoMessages) gtdRowChanged(message, metadataSession);
-      currentStore().scheduleGtdSectionsFetch();
-      if (failed) {
-        currentStore().addNotification({
-          pluginId: 'gtd',
-          type: 'error',
-          title: t('gtd.undoFailed'),
-          body: changed ? t('gtd.labelChanged') : stateLabel,
-        });
-      }
-      return !failed;
-    };
+    notification.onUndo = undoClassifications({
+      api, currentStore, t, stateLabel, undoTokens, undoMessages, metadataSession,
+    });
   }
 
   currentStore().addNotification(notification);

@@ -1,5 +1,6 @@
 import { beginGtdClassification, endGtdClassification, clearGtdRailSelection } from '../../utils/gtdHotkeys.js';
-import { dismissThreadUndo } from '../../utils/gtdClassification.js';
+import { gtdRowSession } from '../../utils/gtdRowEvents.js';
+import { dismissThreadUndo, undoClassifications } from '../../utils/gtdClassification.js';
 import { invalidateGtdMetadata } from './metadataStore.js';
 
 // Delegating to a person: the picker's open state, shared by the context menu, Shift+D and the
@@ -66,6 +67,12 @@ export async function submitDelegation(contact, { api, store, t }) {
     return null;
   }
   update({ busy: true, error: null });
+  // A later write ends any older Undo for the message. It runs before the outcome is shown, so it
+  // cannot end the Undo that outcome carries.
+  const endOlderUndo = () => {
+    for (const id of sendable) dismissThreadUndo(() => read(store), { messageId: id });
+  };
+  const metadataSession = gtdRowSession();
   try {
     const { results = [] } = await api.gtdDelegate(sendable, contact);
     const current = read(store);
@@ -77,7 +84,18 @@ export async function submitDelegation(contact, { api, store, t }) {
     }
     invalidateGtdMetadata();
     current.scheduleGtdSectionsFetch();
-    notify(store, outcome(results, ids, t));
+    endOlderUndo();
+    const notification = outcome(results, ids, t);
+    // Only a result with a token can be undone; a switch or an already-labelled thread has none.
+    const undone = results.filter(item => item?.ok && item.undoToken);
+    if (undone.length) {
+      notification.gtdUndoScopes = undone.map(item => ({ messageId: item.messageId }));
+      notification.onUndo = undoClassifications({
+        api, currentStore: () => read(store), t, stateLabel: t('gtd.state.delegated'), metadataSession,
+        undoTokens: undone.map(item => item.undoToken), undoMessages: undone.map(item => item.messageId),
+      });
+    }
+    notify(store, notification);
     closeDelegation();
     return results;
   } catch (err) {
@@ -85,16 +103,13 @@ export async function submitDelegation(contact, { api, store, t }) {
     // A request that failed here may still have landed, so refresh as classifyWithUndo does.
     invalidateGtdMetadata();
     read(store).scheduleGtdSectionsFetch();
+    endOlderUndo();
     notify(store, { type: 'error', title: t('gtd.delegate.failed') });
     if (phase === 'picker') update({ busy: false, error: err?.message || t('gtd.delegate.failed') });
     else closeDelegation();
     return null;
   } finally {
-    for (const id of sendable) {
-      endGtdClassification(id);
-      // A later write ends any older Undo for the message.
-      dismissThreadUndo(() => read(store), { messageId: id });
-    }
+    for (const id of sendable) endGtdClassification(id);
   }
 }
 
