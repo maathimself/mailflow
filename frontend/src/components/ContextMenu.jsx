@@ -8,7 +8,7 @@ import { isStarredRow } from '../utils/listSort.js';
 import { getContextMenuPolicy, resolveContextMenuMessage } from '../utils/contextMenuPolicy.js';
 import { downloadEml } from '../utils/downloadEml.js';
 import { isSnoozed } from '../utils/snoozeActions.js';
-import { SNOOZE_DEFAULT_TIME, snoozeCustomUntil, snoozeDefaultDate, snoozeMaxDate, snoozeMinDate, snoozeTooFar } from '../utils/snoozeTimes.js';
+import { SNOOZE_DEFAULT_TIME, snoozeCustomUntil, snoozeDefaultDate, snoozeMaxDate, snoozeMinDate, snoozeTooFar, nextWeekStart, firstDayOfWeek, browserLocale } from '../utils/snoozeTimes.js';
 import { usePluginCollected } from '../plugins/PluginSlot.jsx';
 import TagMenu from '../tags/TagMenu.jsx';
 import MessageHeaderModal from './MessageHeaderModal.jsx';
@@ -692,7 +692,7 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
                 },
                 {
                   label: t('contextMenu.snooze.nextWeek'),
-                  getDate: () => { const d = new Date(); d.setDate(d.getDate() + 7); d.setHours(9, 0, 0, 0); return d; },
+                  getDate: () => nextWeekStart(new Date(), firstDayOfWeek(browserLocale())),
                 },
               ].map(({ label, getDate }) => (
                 <div

@@ -3,7 +3,7 @@
 import { test, describe, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import process from 'node:process';
-import { SNOOZE_DEFAULT_TIME, snoozeCustomUntil, snoozeDefaultDate, snoozeMaxDate, snoozeMinDate, snoozeTooFar } from './snoozeTimes.js';
+import { SNOOZE_DEFAULT_TIME, snoozeCustomUntil, snoozeDefaultDate, snoozeMaxDate, snoozeMinDate, snoozeTooFar, nextWeekStart, firstDayOfWeek } from './snoozeTimes.js';
 import { localDateValue } from './scheduleTimes.js';
 
 const originalTz = process.env.TZ;
@@ -65,5 +65,54 @@ describe('snooze limit', () => {
     assert.equal(snoozeTooFar(new Date(2027, 10, 7, 9, 0), now), false);
     assert.equal(snoozeTooFar(new Date(2027, 11, 9, 9, 0), now), true);
     assert.equal(snoozeTooFar(null, now), false);
+  });
+});
+
+describe('Next week (#924)', () => {
+  const at = (y, m, d, h = 14) => new Date(y, m - 1, d, h, 0, 0, 0);
+  const ymdh = date => [date.getFullYear(), date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes()];
+
+  test('is 9:00 on the first day of the coming week, not the same weekday a week on', () => {
+    // Sunday, December 20, 2026, as in the report: Monday the 21st where the week starts on Monday.
+    assert.deepEqual(ymdh(nextWeekStart(at(2026, 12, 20), 1)), [2026, 12, 21, 9, 0]);
+    // A Friday goes to the Monday after.
+    assert.deepEqual(ymdh(nextWeekStart(at(2026, 12, 18), 1)), [2026, 12, 21, 9, 0]);
+    // On the first day itself, a week later.
+    assert.deepEqual(ymdh(nextWeekStart(at(2026, 12, 21, 8), 1)), [2026, 12, 28, 9, 0]);
+    // Where the week starts on Sunday, Sunday the 20th goes to Sunday the 27th, Saturday to the next day.
+    assert.deepEqual(ymdh(nextWeekStart(at(2026, 12, 20), 0)), [2026, 12, 27, 9, 0]);
+    assert.deepEqual(ymdh(nextWeekStart(at(2026, 12, 19), 0)), [2026, 12, 20, 9, 0]);
+    // Across a month and a year.
+    assert.deepEqual(ymdh(nextWeekStart(at(2026, 12, 31), 1)), [2027, 1, 4, 9, 0]);
+  });
+
+  test('reads the week start from the browser locale, its likely region when it names none', () => {
+    assert.equal(firstDayOfWeek('fr-FR'), 1);
+    assert.equal(firstDayOfWeek('fr'), 1);
+    assert.equal(firstDayOfWeek('en-US'), 0);
+    assert.equal(firstDayOfWeek('en'), 0);
+    assert.equal(firstDayOfWeek('en-GB'), 1);
+    assert.equal(firstDayOfWeek('de'), 1);
+    assert.equal(firstDayOfWeek('pt-BR'), 0);
+    assert.equal(firstDayOfWeek('ar-EG'), 6);
+    assert.equal(firstDayOfWeek('not a locale!'), 1);
+    assert.equal(firstDayOfWeek(undefined), 0);
+  });
+
+  test('falls back to its own region table where the browser reports no week data (Firefox)', () => {
+    const proto = Intl.Locale.prototype;
+    const saved = Object.getOwnPropertyDescriptor(proto, 'getWeekInfo');
+    const savedProp = Object.getOwnPropertyDescriptor(proto, 'weekInfo');
+    try {
+      if (saved) delete proto.getWeekInfo;
+      if (savedProp) delete proto.weekInfo;
+      assert.equal(typeof new Intl.Locale('fr').getWeekInfo, 'undefined');
+      for (const [locale, day] of [['fr-FR', 1], ['fr', 1], ['en', 0], ['en-GB', 1], ['ja', 0], ['ar-EG', 6], ['ar-AE', 1], ['dv-MV', 5], ['is', 0]]) {
+        assert.equal(firstDayOfWeek(locale), day, locale);
+      }
+    } finally {
+      if (saved) Object.defineProperty(proto, 'getWeekInfo', saved);
+      if (savedProp) Object.defineProperty(proto, 'weekInfo', savedProp);
+    }
   });
 });
