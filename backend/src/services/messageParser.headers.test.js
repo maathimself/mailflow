@@ -140,6 +140,28 @@ describe('parseMailboxList', () => {
       { name: '', email: 'cc@example.com' },
     ]);
   });
+
+  it('keeps the name/address split for the usual and odd forms', () => {
+    expect(parseMailboxList('Ann Lee<ANN@Example.com>')).toEqual([{ name: 'Ann Lee', email: 'ann@example.com' }]);
+    expect(parseMailboxList('"Lee, Ann"   <ann@example.com>  ')).toEqual([{ name: 'Lee, Ann', email: 'ann@example.com' }]);
+    expect(parseMailboxList('<only@example.com>')).toEqual([{ name: '', email: 'only@example.com' }]);
+    // The first `<` after the last stray `>` starts the address, as with the old regex.
+    expect(parseMailboxList('a <b> c <d@example.com>')).toEqual([{ name: 'a <b> c', email: 'd@example.com' }]);
+    expect(parseMailboxList('x <y <z@example.com>')).toEqual([{ name: 'x', email: 'y <z@example.com' }]);
+    // A line break inside the name (not just before `<`) falls through to the bare form.
+    expect(parseMailboxList('Ann\nLee <ann@example.com>')).toEqual([{ name: '', email: 'ann\nlee <ann@example.com>' }]);
+    expect(parseMailboxList('Ann \n<ann@example.com>')).toEqual([{ name: 'Ann', email: 'ann@example.com' }]);
+    expect(parseMailboxList('Name <>')).toEqual([]);
+  });
+
+  it('stays linear on long runs of spaces and brackets', () => {
+    const spaces = ' '.repeat(50000);
+    for (const header of [`a${spaces}<x`, `a${spaces}<x@example.com>`, '<'.repeat(50000), `"${spaces}" <a@example.com>`]) {
+      const t = performance.now();
+      parseMailboxList(header);
+      expect(performance.now() - t).toBeLessThan(100);
+    }
+  });
 });
 
 describe('parseDeliveryAddresses', () => {

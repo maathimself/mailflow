@@ -12,6 +12,7 @@ import { embedInlineDataImages } from '../utils/inlineImages.js';
 import { imapManager } from '../index.js';
 import { noteDraftsChanged, resolveDraftsFolder, isDraftsPath, findReplacedDraft } from '../services/draftCopies.js';
 import { draftFolderPaths, createReplyGraph, replyChainIdsFor, indexReplyDrafts, indexDirectReplyDrafts, createReplyDraftIndex, headerIds } from '../services/replyDraftLookup.js';
+import { splitNameAngleAddr } from '../services/messageParser.js';
 
 // deleteSentDraft lived here before it moved to services/draftCopies.js.
 export { deleteSentDraft } from '../services/draftCopies.js';
@@ -259,8 +260,8 @@ function replyHeader(value, single = false) {
 // "<email>", or bare "email") for persisting to_addresses/cc_addresses/bcc_addresses.
 function parseAddress(str) {
   if (typeof str !== 'string') return { name: '', email: '' };
-  const m = str.match(/^(.+?)\s*<([^>]+)>\s*$/);
-  if (m) return { name: m[1].trim().replace(/^"|"$/g, '').trim(), email: m[2].trim().toLowerCase() };
+  const m = splitNameAngleAddr(str);
+  if (m) return { name: m[0].trim().replace(/^"|"$/g, '').trim(), email: m[1].trim().toLowerCase() };
   const bare = str.match(/^\s*<([^>]+)>\s*$/);
   if (bare) return { name: '', email: bare[1].trim().toLowerCase() };
   return { name: '', email: str.trim().toLowerCase() };

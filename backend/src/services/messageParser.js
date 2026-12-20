@@ -579,13 +579,30 @@ function resolveSubject(envelopeSubject, parsedHeaders) {
   return fromEnvelope || fromHeader || '(no subject)';
 }
 
+// `Name <addr>` split without a regex: /^(.+?)\s*<([^>]+)>\s*$/ gave the same result but
+// backtracked quadratically on long runs of spaces (about 1 s for a 50 KB From header).
+// The address is the last <...> that closes the string with no `>` inside it; the name
+// is everything before its `<`, which must not be the first character.
+export function splitNameAngleAddr(str) {
+  const end = str.trimEnd();
+  const close = end.length - 1;
+  if (close < 2 || end[close] !== '>') return null;
+  const from = Math.max(end.lastIndexOf('>', close - 1) + 1, 1);
+  const open = end.indexOf('<', from);
+  if (open < 0 || open >= close - 1) return null;
+  const name = end.slice(0, open).trimEnd();
+  // The regex's `.` never matched a line break, so such a name fell through to the bare forms.
+  if (/[\n\r\u2028\u2029]/.test(name)) return null;
+  return [name, end.slice(open + 1, close)];
+}
+
 function parseSingleMailbox(str) {
   const trimmed = decodeMimeWords(str.trim());
-  const m = trimmed.match(/^(.+?)\s*<([^>]+)>\s*$/);
+  const m = splitNameAngleAddr(trimmed);
   if (m) {
     return {
-      name: m[1].replace(/^"|"$/g, '').trim(),
-      email: m[2].trim().toLowerCase(),
+      name: m[0].replace(/^"|"$/g, '').trim(),
+      email: m[1].trim().toLowerCase(),
     };
   }
   const bare = trimmed.match(/^\s*<([^>]+)>\s*$/);
