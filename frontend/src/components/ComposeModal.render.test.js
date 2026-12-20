@@ -1946,3 +1946,151 @@ describe('the forgotten-attachment reminder (#870)', () => {
     assert.deepEqual(result, { warned: true, sent: false });
   });
 });
+
+describe('recipient mailto: paste and parsing', () => {
+  async function mountNew(composeData = {}) {
+    useStore.setState({
+      plaintextEmail: false,
+      composing: false,
+      composeData: null,
+      prepareComposeSwitch: null,
+      accounts: [{ id: 'acct', enabled: true, email_address: 'me@example.invalid', name: 'Me', color: '#fff' }],
+    });
+    useStore.getState().openCompose({ accountId: 'acct', ...composeData });
+    const root = createRoot(document.getElementById('root'));
+    await React.act(async () => { root.render(React.createElement(ComposeModal)); });
+    await React.act(async () => {});
+    return () => React.act(async () => root.unmount());
+  }
+
+  const rowOf = (label) => [...document.querySelectorAll('span')].find(s => s.textContent === label).parentElement;
+  const chipsOf = (label) => [...rowOf(label).querySelectorAll('span[title]')].map(s => s.title);
+  const inputOf = (label) => rowOf(label).querySelector('input');
+
+  async function pasteInto(input, clipboard) {
+    const getData = typeof clipboard === 'string'
+      ? (type) => (type === 'text/plain' ? clipboard : '')
+      : (type) => clipboard[type] || '';
+    let defaultPrevented = false;
+    await React.act(async () => {
+      const event = new window.Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', { value: { getData } });
+      input.dispatchEvent(event);
+      defaultPrevented = event.defaultPrevented;
+    });
+    return defaultPrevented;
+  }
+
+  async function typeInto(input, text, extra = {}) {
+    const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    await React.act(async () => {
+      setValue.call(input, text);
+      const ev = new window.Event('input', { bubbles: true });
+      for (const [k, v] of Object.entries(extra)) {
+        Object.defineProperty(ev, k, { value: v });
+      }
+      input.dispatchEvent(ev);
+    });
+  }
+
+  const pressKey = (input, key) => React.act(async () => {
+    const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    input.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+
+  for (const label of ['compose.to', 'compose.cc', 'compose.bcc']) {
+    test(`pasting a mailto: address into ${label} strips the prefix immediately and commits cleanly`, async () => {
+      const close = await mountNew({ cc: ['existing@example.invalid'], bcc: ['existing@example.invalid'] });
+      try {
+        const input = inputOf(label);
+        const prevented = await pasteInto(input, 'mailto:support@example.invalid?subject=Help');
+        assert.equal(prevented, true);
+        assert.equal(input.value, 'support@example.invalid');
+        await pressKey(input, 'Enter');
+        assert.equal(input.value, '');
+        assert.equal(chipsOf(label).at(-1), 'support@example.invalid');
+      } finally { await close(); }
+    });
+  }
+
+  test('pasting a mailto: address on mobile layout strips the prefix and commits on blur', async () => {
+    const width = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 375 });
+    let close;
+    try {
+      close = await mountNew();
+      const input = inputOf('compose.to');
+      const prevented = await pasteInto(input, 'MAILTO:support@example.invalid');
+      assert.equal(prevented, true);
+      assert.equal(input.value, 'support@example.invalid');
+      await React.act(async () => {
+        input.dispatchEvent(new window.FocusEvent('blur'));
+        input.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true }));
+      });
+      assert.deepEqual(chipsOf('compose.to'), ['support@example.invalid']);
+    } finally {
+      if (close) await close();
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width });
+    }
+  });
+
+  test('pasting multiple mailto: addresses splits them into separate chips without prefixes', async () => {
+    const close = await mountNew();
+    try {
+      const input = inputOf('compose.to');
+      const prevented = await pasteInto(input, 'mailto:alice@example.invalid?to=bob+1@example.invalid&subject=Hello, world');
+      assert.equal(prevented, true);
+      assert.equal(input.value, '');
+      assert.deepEqual(chipsOf('compose.to'), ['alice@example.invalid', 'bob+1@example.invalid']);
+    } finally { await close(); }
+  });
+
+  test('falls back to text/uri-list when text/plain is empty and strips mailto: on insertFromPaste input', async () => {
+    const close = await mountNew();
+    try {
+      const input = inputOf('compose.to');
+      const prevented = await pasteInto(input, { 'text/uri-list': '# copied link\r\nmailto:uri@example.invalid\r\n' });
+      assert.equal(prevented, true);
+      assert.equal(input.value, 'uri@example.invalid');
+      await pressKey(input, 'Enter');
+      await typeInto(input, 'mailto:fallback@example.invalid', { inputType: 'insertFromPaste' });
+      assert.equal(input.value, 'fallback@example.invalid');
+      await pressKey(input, 'Enter');
+      assert.deepEqual(chipsOf('compose.to'), ['uri@example.invalid', 'fallback@example.invalid']);
+    } finally { await close(); }
+  });
+
+  test('sending with an uncommitted mailto: in To strips the prefix before posting', async () => {
+    const posted = [];
+    const realPost = api.post;
+    api.post = async (path, body) => { posted.push({ path, body }); return { sentFolder: 'Sent' }; };
+    let close;
+    try {
+      close = await mountNew({ subject: 'Hello' });
+      const input = inputOf('compose.to');
+      await typeInto(input, 'mailto:direct@example.invalid');
+      const sendBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'compose.send');
+      await React.act(async () => { sendBtn.click(); });
+      await React.act(async () => {});
+      const sent = posted.find(p => p.path === '/mail/send')?.body;
+      assert.ok(sent, 'the message was sent');
+      assert.deepEqual(sent.to, ['direct@example.invalid']);
+    } finally {
+      if (close) await close();
+      api.post = realPost;
+    }
+  });
+
+  test('a plain single-address paste is left to the browser and quoted commas do not commit early', async () => {
+    const close = await mountNew();
+    try {
+      const input = inputOf('compose.to');
+      const prevented = await pasteInto(input, 'plain@example.invalid');
+      assert.equal(prevented, false);
+      await typeInto(input, '"Smith');
+      assert.equal(await pressKey(input, ','), false);
+      assert.deepEqual(chipsOf('compose.to'), []);
+    } finally { await close(); }
+  });
+});
