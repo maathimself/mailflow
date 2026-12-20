@@ -69,6 +69,16 @@ describe('recordUnfetchable', () => {
     expect(params[3]).toBe('12345');
   });
 
+  it('returns the UIDs this call left at or over the threshold, so the caller can say it gave up on them', async () => {
+    query.mockResolvedValue({ rows: [
+      { uid: '36', attempts: UNFETCHABLE_ATTEMPT_THRESHOLD },
+      { uid: '2696', attempts: UNFETCHABLE_ATTEMPT_THRESHOLD - 1 },
+      { uid: '3271', attempts: UNFETCHABLE_ATTEMPT_THRESHOLD + 1 },
+    ] });
+    expect(await recordUnfetchable('acct', 'INBOX', [36, 2696, 3271], 1763355956)).toEqual([36, 3271]);
+    expect(query.mock.calls[0][0]).toMatch(/RETURNING uid, attempts/);
+  });
+
   it('restarts the count when uidvalidity changed, since those are different messages', async () => {
     query.mockResolvedValue({ rows: [] });
     await recordUnfetchable('acct', 'INBOX', [900], 999);
