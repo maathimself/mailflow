@@ -139,8 +139,10 @@ async function connectImapClient(account, resolved, cfgOpts, timeoutMs, label) {
       // minutes with no mailbox selected, is the pool shrinking back after a burst (see
       // guardPoolLease), not a fault. It was logged as `IMAP error … Socket timeout` about five
       // minutes after every start on providers that pre-warm a session (iCloud, Outlook). A
-      // timeout during a lease is a stall and is still reported.
-      if (err?.code === 'ETIMEOUT' && client.mfPooledIdle?.()) return;
+      // timeout during a lease, or with a command still waiting on its reply (imapflow's
+      // currentRequest, an internal that imapPoolStall.test.js pins), is a stall and is still
+      // reported.
+      if (err?.code === 'ETIMEOUT' && !client.currentRequest && client.mfPooledIdle?.()) return;
       recordWarning('imap_error', account?.id);
       console.error(`IMAP error for ${logAccount(account)}:`, extractImapError(err));
     });

@@ -272,6 +272,22 @@ describe('idle pooled session closed by socketTimeout', () => {
     expect(fake.state.connections).toBe(2);
   });
 
+  it('still reports one on an idle session whose command never got a reply', async () => {
+    // A command left running when the lease ended: its reply is overdue, which is a stall.
+    fake.state.stallFetch = true;
+    let idleClient;
+    await withFreshClient(ACCOUNT, async (client) => {
+      idleClient = client;
+      fetchFlags(client).catch(() => {});
+      await sleep(50);
+    }, { stallTimeout: false });
+    expect(idleClient.currentRequest).toBeTruthy();
+    idleClient.socket.setTimeout(50);
+    await sleep(400);
+    expect(idleClient.usable).toBe(false);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('IMAP error'), 'Socket timeout');
+  });
+
   it('still reports a socket timeout on a session that is handed out', async () => {
     let held;
     const done = withFreshClient(ACCOUNT, async (client) => {
