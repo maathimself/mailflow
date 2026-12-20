@@ -252,3 +252,35 @@ describe('pooled command that never gets a reply', () => {
     expect(fake.state.appended).toBe(1);
   });
 });
+
+describe('idle pooled session closed by socketTimeout', () => {
+  it('drops it from the pool without reporting an IMAP error, and the next operation logs in again', async () => {
+    // A session handed back unused, as the startup pre-warm leaves it: no mailbox selected.
+    let idleClient;
+    await withFreshClient(ACCOUNT, async (client) => { idleClient = client; });
+    expect(idleClient.usable).toBe(true);
+    // Its socketTimeout firing, five quiet minutes later in production.
+    idleClient.socket.setTimeout(50);
+    await sleep(400);
+    expect(idleClient.usable).toBe(false);
+    expect(console.error).not.toHaveBeenCalledWith(expect.stringContaining('IMAP error'), expect.anything());
+
+    let nextClient;
+    const rows = await withFreshClient(ACCOUNT, (client) => { nextClient = client; return fetchFlags(client); });
+    expect(rows).toEqual([1]);
+    expect(nextClient).not.toBe(idleClient);
+    expect(fake.state.connections).toBe(2);
+  });
+
+  it('still reports a socket timeout on a session that is handed out', async () => {
+    let held;
+    const done = withFreshClient(ACCOUNT, async (client) => {
+      held = client;
+      client.socket.setTimeout(50);
+      await sleep(400);
+    }, { stallTimeout: false }).catch(() => {});
+    await done;
+    expect(held.usable).toBe(false);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('IMAP error'), 'Socket timeout');
+  });
+});

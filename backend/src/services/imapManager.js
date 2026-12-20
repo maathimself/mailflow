@@ -135,6 +135,12 @@ async function connectImapClient(account, resolved, cfgOpts, timeoutMs, label) {
       // 'Command failed' hides the LIMIT / too-many-connections text this needs to see.
       if (isConnectionRefusal(extractImapError(err))) sawRefusal = true;
       if (abandoned) return;
+      // A pooled session no one holds, closed by imapflow's socketTimeout after five quiet
+      // minutes with no mailbox selected, is the pool shrinking back after a burst (see
+      // guardPoolLease), not a fault. It was logged as `IMAP error … Socket timeout` about five
+      // minutes after every start on providers that pre-warm a session (iCloud, Outlook). A
+      // timeout during a lease is a stall and is still reported.
+      if (err?.code === 'ETIMEOUT' && client.mfPooledIdle?.()) return;
       recordWarning('imap_error', account?.id);
       console.error(`IMAP error for ${logAccount(account)}:`, extractImapError(err));
     });
@@ -2375,6 +2381,11 @@ export async function acquirePooledClient(account, { background = false } = {}) 
       // The token this session logged in with, for pooledClientTokenExpired.
       const tokenExpiry = loginTokenExpiry(freshAccount);
       if (tokenExpiry != null) client.mfLoginTokenExpiry = tokenExpiry;
+      // In the pool and not handed out: an idle timeout then is routine (connectImapClient).
+      client.mfPooledIdle = () => {
+        const p = connectionPools.get(id);
+        return Boolean(p) && p.clients.includes(client) && !p.inUse.has(client);
+      };
       // Remove from pool immediately when the server closes the socket, then
       // wake any waiters so they can claim another idle connection if one exists.
       client.on('close', () => {
