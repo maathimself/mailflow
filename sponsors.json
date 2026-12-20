@@ -20,6 +20,26 @@
     "business": false
   },
   {
+    "login": "philweber",
+    "avatarUrl": "https://avatars.githubusercontent.com/u/1858352?s=192&u=e29467571ace97634ed0c00f39e30bbb16d84266&v=4",
+    "url": "https://github.com/philweber",
+    "name": "Phil Weber",
+    "websiteUrl": "http://www.philweber.com/",
+    "type": "User",
+    "active": true,
+    "business": false
+  },
+  {
+    "login": "euklid123",
+    "avatarUrl": "https://avatars.githubusercontent.com/u/68469912?s=192&u=348cde708f1ec860b85ff6d762e4dc0434792a75&v=4",
+    "url": "https://github.com/euklid123",
+    "name": null,
+    "websiteUrl": null,
+    "type": "User",
+    "active": true,
+    "business": false
+  },
+  {
     "login": "Rainson12",
     "avatarUrl": "https://avatars.githubusercontent.com/u/13119203?s=192&u=d18af1210e56533c4b5808986de75dbb28227599&v=4",
     "url": "https://github.com/Rainson12",
