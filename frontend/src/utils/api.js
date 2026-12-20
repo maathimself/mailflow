@@ -456,7 +456,8 @@ export const api = {
 
   getMessageHeaders: (id) => request('GET', `/mail/messages/${id}/headers`),
   getMessageBcc: (id) => request('GET', `/mail/messages/${id}/bcc`),
-  snoozeMessage: (id, until) => request('POST', `/mail/messages/${id}/snooze`, { until }),
+  // `withIds`: the other messages shown grouped with it, snoozed together (#923).
+  snoozeMessage: (id, until, withIds = []) => request('POST', `/mail/messages/${id}/snooze`, withIds.length ? { until, with: withIds } : { until }),
   // The Snoozed view (#269): change when a snoozed message comes back, or bring it back now.
   changeSnooze: (id, until) => request('PATCH', `/mail/messages/${id}/snooze`, { until }),
   unsnoozeMessage: (id) => request('POST', `/mail/messages/${id}/unsnooze`),

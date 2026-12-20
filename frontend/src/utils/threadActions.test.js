@@ -393,17 +393,40 @@ describe('a copy the thread route marks in Trash', () => {
 });
 
 describe('snoozeThread', () => {
-  test('snoozes the newest inbox message, not the sent reply and not the whole thread', async () => {
+  test('snoozes the newest inbox message with the inbox messages shown with it, not the sent reply', async () => {
     // a3 is the newest INBOX message. a2 is the reader's own sent reply, and snoozing it
-    // would redeliver their own mail to them.
+    // would redeliver their own mail to them. a1 shares the inbox row, so it goes along by id
+    // (#923): the backend alone takes only a reply chain, and a1 may be grouped by subject only.
     const until = '2026-06-01T09:00:00.000Z';
+    useStore.getState().setMessages(THREAD.map(m => ({ ...m })));
     snoozeThread(THREAD, until, { t, addNotification });
+    assert.deepEqual(useStore.getState().messages.map(m => m.id), ['a2'], 'both inbox messages leave the view');
     await tick(UNDO_WINDOW + 50);
 
     const snoozes = requests.filter(r => /\/snooze$/.test(r.url));
-    assert.equal(snoozes.length, 1, 'exactly one message is snoozed');
-    assert.match(snoozes[0].url, /messages\/a3\/snooze/, 'the newest inbox message');
+    assert.equal(snoozes.length, 1, 'one request');
+    assert.match(snoozes[0].url, /messages\/a3\/snooze/, 'acting on the newest inbox message');
     assert.equal(snoozes[0].body.until, until);
+    assert.deepEqual(snoozes[0].body.with, ['a1'], 'the other inbox message, never the sent reply');
+  });
+
+  test('a lone inbox message sends no `with`', async () => {
+    snoozeThread([THREAD[2]], '2026-06-01T09:00:00.000Z', { t, addNotification });
+    await tick(UNDO_WINDOW + 50);
+    const [snooze] = requests.filter(r => /\/snooze$/.test(r.url));
+    assert.equal(snooze.body.with, undefined);
+  });
+
+  test('drafts and other folders stay out of `with`', async () => {
+    const mixed = [
+      ...THREAD,
+      { id: 'w1', account_id: 'acct', folder: 'Work', subject: 'Re: Hello', from_email: 'them@x.z', date: '2026-01-02T12:00:00Z', is_read: true },
+      { id: 'd1', account_id: 'acct', folder: 'INBOX', subject: 'Re: Hello', from_email: 'me@x.z', date: '2026-01-02T13:00:00Z', is_read: true, is_draft: true },
+    ];
+    snoozeThread(mixed, '2026-06-01T09:00:00.000Z', { t, addNotification });
+    await tick(UNDO_WINDOW + 50);
+    const [snooze] = requests.filter(r => /\/snooze$/.test(r.url));
+    assert.deepEqual(snooze.body.with, ['a1']);
   });
 
   test('does nothing when the conversation has no inbox message left', async () => {
@@ -496,6 +519,7 @@ describe('a conversation another account also received', () => {
     const snoozes = requests.filter(r => /\/snooze$/.test(r.url));
     assert.equal(snoozes.length, 1);
     assert.match(snoozes[0].url, /messages\/a3\/snooze/);
+    assert.deepEqual(snoozes[0].body.with, ['a1'], 'only this account\'s inbox copies go along');
   });
 
   // Drafts are told apart before the account is. The anchor can be the other account's copy

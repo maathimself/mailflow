@@ -36,7 +36,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('API token guards Postg
         no_select boolean NOT NULL DEFAULT false);
       CREATE TEMP TABLE messages (id uuid PRIMARY KEY, account_id uuid, folder text, uid bigint, message_id text,
         in_reply_to text, thread_references text, thread_id text, is_read boolean DEFAULT false,
-        is_deleted boolean DEFAULT false, flags jsonb);
+        is_deleted boolean DEFAULT false, flags jsonb, date timestamptz DEFAULT now());
       CREATE TEMP TABLE snoozed_messages (id uuid, user_id uuid, account_id uuid, message_id_header text,
         original_folder text, snoozed_folder text, snooze_until timestamptz)`);
     query.mockImplementation((sql, values) => database.query(sql, values));
@@ -84,7 +84,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('API token guards Postg
   }
   const move = (ids, folder) => guard('POST', '/api/mail/messages/bulk-move', { ids, folder });
   const archive = ids => guard('POST', '/api/mail/messages/bulk-archive', { ids });
-  const snooze = id => guard('POST', `/api/mail/messages/${id}/snooze`, { until: '2026-10-20T08:00:00Z' });
+  const snooze = (id, withIds) => guard('POST', `/api/mail/messages/${id}/snooze`, { until: '2026-10-20T08:00:00Z', ...(withIds ? { with: withIds } : {}) });
 
   it('moves into ordinary folders, a Trash, Drafts or Snoozed name below the top level included', async () => {
     const id = await message();
@@ -172,5 +172,16 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('API token guards Postg
     await database.query(`UPDATE messages SET flags = '["\\\\Draft"]' WHERE id = $1`, [reply]);
     expect(await snooze(question)).toBe(DRAFT_ERROR);
     expect(await snooze(await message({ folder: 'Drafts', messageId: '<d2@example.com>' }))).toBe(DRAFT_ERROR);
+  });
+
+  it('checks the messages a snooze names in `with` (#923) as it checks the reply chain', async () => {
+    const target = await message({ messageId: '<t@example.com>' });
+    const grouped = await message({ messageId: '<g@example.com>' });
+    expect(await snooze(target, [grouped])).toBe(null);
+    await database.query(`UPDATE messages SET flags = '["\\\\Draft"]' WHERE id = $1`, [grouped]);
+    expect(await snooze(target, [grouped])).toBe(DRAFT_ERROR);
+    // Another user's draft is not the route's to move, so it is not this guard's to refuse.
+    const theirs = await message({ account: THEIRS, messageId: '<x@example.com>', flags: ['\\Draft'] });
+    expect(await snooze(target, [theirs])).toBe(null);
   });
 });

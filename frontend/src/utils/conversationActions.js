@@ -81,3 +81,11 @@ export const conversationSpamTargets = (messages, accounts = []) => normalizeCon
 export const newestSnoozeTarget = messages => normalizeConversation(messages)
   .filter(message => message.folder === 'INBOX')
   .at(-1) || null;
+
+// The rest of what a snooze of `target` takes (#923): the conversation's other messages in the same
+// account and folder, as the reader sees them grouped. The backend takes only the reply chain by
+// itself, so a follow-up the list grouped by subject (no In-Reply-To or References) stayed in the
+// Inbox. Drafts stay where they are, as for the other conversation actions.
+export const snoozeCompanions = (messages, target) => (target ? normalizeConversation(messages)
+  .filter(message => message.id && message.id !== target.id && !message.is_draft
+    && message.account_id === target.account_id && message.folder === target.folder) : []);

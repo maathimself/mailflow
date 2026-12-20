@@ -9,7 +9,7 @@ import { useMobile, useCoarsePointer } from '../hooks/useMobile.js';
 import { isAccountInUnifiedInbox } from '../utils/unifiedInbox.js';
 import { shouldSyncFolder, folderSyncKey } from '../utils/folderSync.js';
 import { resolveThreadMessages } from '../utils/threadActions.js';
-import { keepDraftsApart } from '../utils/conversationActions.js';
+import { keepDraftsApart, snoozeCompanions } from '../utils/conversationActions.js';
 import { unreadDeltaByAccount } from '../utils/countSnapshots.js';
 import { createClaimQueue } from '../utils/listRefreshClaims.js';
 import ResumeStatus from './ResumeStatus.jsx';
@@ -2650,8 +2650,20 @@ function MailboxList() {
         const snoozedMsg = message;
         const untilIso = data;
         if (!untilIso) break;
+        // A thread row stands for the conversation's messages in this folder, some of which only
+        // the subject grouped with it (#923): the backend takes the reply chain by itself, and the
+        // rest go by id. Read before the row goes, while the cached thread still holds it.
+        const threadRow = isThreadListRow(snoozedMsg);
+        const threadId = snoozedMsg.thread_id || snoozedMsg.id;
+        const companionsRead = threadRow
+          ? resolveMessagesForThreadAction(snoozedMsg, { allowCache: true })
+            .then(list => snoozeCompanions(list, snoozedMsg).map(m => m.id))
+            .catch((err) => { console.warn('Snooze: could not read the conversation:', err.message); return []; })
+          : Promise.resolve([]);
+        const snoozeUnread = threadRow ? rowInboxUnread(snoozedMsg, true) : (snoozedMsg.is_read ? 0 : inboxShare(snoozedMsg));
         removeMessage(snoozedMsg.id);
-        if (!snoozedMsg.is_read) decrementUnread(snoozedMsg.account_id, inboxShare(snoozedMsg));
+        if (threadRow && expandedThreadId === threadId) setExpandedThreadId(null);
+        if (snoozeUnread > 0) decrementUnread(snoozedMsg.account_id, snoozeUnread);
         if (selectedIds.has(snoozedMsg.id)) {
           const next = new Set(selectedIds);
           next.delete(snoozedMsg.id);
@@ -2659,10 +2671,13 @@ function MailboxList() {
           if (next.size === 0) setSelectionModeActive(false);
         }
         addNotification({ title: t('message.snoozed.title'), body: snoozedMsg.subject || t('common.noSubject') });
-        api.snoozeMessage(snoozedMsg.id, untilIso).then(refreshCounts).catch(err => {
+        companionsRead.then(withIds => api.snoozeMessage(snoozedMsg.id, untilIso, withIds)).then(() => {
+          if (threadRow) invalidateThreadCache(threadId);
+          return refreshCounts();
+        }).catch(err => {
           console.error('Snooze failed:', err.message);
           useStore.getState().restoreMessages([snoozedMsg]);
-          if (!snoozedMsg.is_read) incrementUnread(snoozedMsg.account_id, inboxShare(snoozedMsg));
+          if (snoozeUnread > 0) incrementUnread(snoozedMsg.account_id, snoozeUnread);
           addNotification({ title: t('message.snoozed.failTitle'), body: t('message.snoozed.failBody') });
         });
         break;

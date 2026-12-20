@@ -1,6 +1,7 @@
 import { notifyMessageRowsDeleted } from '../services/messageRowsDeleted.js';
 import { STATUS_STALE_MS } from '../services/folderStatus.js';
 import { Router } from 'express';
+import { randomUUID } from 'crypto';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const archiver = require('archiver');
@@ -2275,7 +2276,38 @@ export const LIVE_SNOOZE_SQL = `EXISTS (
 // header links (always including `msg` itself); excludes already-snoozed messages.
 export async function gatherSnoozeConversation(msg) {
   if (!msg.thread_id) return [msg];
+  const { pool, seen } = await replyChainOf(msg);
 
+  // Snooze only the conversation members in the acted-on message's source folder
+  // (the inbox copies — Sent copies carry no \Inbox and shouldn't move), skipping
+  // any already snoozed. Already-snoozed messages stay valid graph connectors above.
+  const already = new Set(
+    (await query(
+      `SELECT sm.message_id_header FROM snoozed_messages sm
+       WHERE sm.account_id = $1 AND sm.message_id_header = ANY($2) AND ${LIVE_SNOOZE_SQL}`,
+      [msg.account_id, [...seen]]
+    )).rows.map(r => r.message_id_header)
+  );
+  // Dedupe by Message-ID so a message that somehow has two rows in the source
+  // folder isn't moved (and recorded) twice.
+  const picked = new Map();
+  for (const r of pool) {
+    if (seen.has(r.message_id) && r.folder === msg.folder && !already.has(r.message_id) && !picked.has(r.message_id)) {
+      picked.set(r.message_id, r);
+    }
+  }
+  // Return the acted-on message first so the caller can treat a failure moving it
+  // as fatal before any sibling has been touched (no partial snooze on error).
+  const rest = [...picked.values()].filter(r => r.message_id !== msg.message_id);
+  // msg always qualifies (it's the acted-on, not-yet-snoozed message in its own
+  // folder); fall back to it directly if the pool row for it was missed.
+  const self = picked.get(msg.message_id) || msg;
+  return [self, ...rest];
+}
+
+// The reply chain of `msg` across its whole thread: the thread's rows (`pool`) and the Message-IDs
+// connected to `msg` through In-Reply-To / References (`seen`, `msg` included), in every folder.
+async function replyChainOf(msg) {
   // Load the whole thread across ALL folders. thread_id is a superset of the true
   // conversation, and the messages that hold a real conversation together — the
   // other party's replies, your own Sent messages, the thread root — frequently
@@ -2317,32 +2349,40 @@ export async function gatherSnoozeConversation(msg) {
     const cur = queue.shift();
     for (const nb of (adj.get(cur) || [])) if (!seen.has(nb)) { seen.add(nb); queue.push(nb); }
   }
+  return { pool, seen };
+}
 
-  // Snooze only the conversation members in the acted-on message's source folder
-  // (the inbox copies — Sent copies carry no \Inbox and shouldn't move), skipping
-  // any already snoozed. Already-snoozed messages stay valid graph connectors above.
-  const already = new Set(
-    (await query(
-      `SELECT sm.message_id_header FROM snoozed_messages sm
-       WHERE sm.account_id = $1 AND sm.message_id_header = ANY($2) AND ${LIVE_SNOOZE_SQL}`,
-      [msg.account_id, [...seen]]
-    )).rows.map(r => r.message_id_header)
-  );
-  // Dedupe by Message-ID so a message that somehow has two rows in the source
-  // folder isn't moved (and recorded) twice.
-  const picked = new Map();
-  for (const r of pool) {
-    if (seen.has(r.message_id) && r.folder === msg.folder && !already.has(r.message_id) && !picked.has(r.message_id)) {
-      picked.set(r.message_id, r);
-    }
-  }
-  // Return the acted-on message first so the caller can treat a failure moving it
-  // as fatal before any sibling has been touched (no partial snooze on error).
-  const rest = [...picked.values()].filter(r => r.message_id !== msg.message_id);
-  // msg always qualifies (it's the acted-on, not-yet-snoozed message in its own
-  // folder); fall back to it directly if the pool row for it was missed.
-  const self = picked.get(msg.message_id) || msg;
-  return [self, ...rest];
+// How many other messages one snooze may take along by id (`with`).
+export const SNOOZE_WITH_MAX = 500;
+
+// What one snooze takes (#923): the reply chain gatherSnoozeConversation finds, plus the messages
+// the reader saw grouped with `msg` and named in `withIds`. The conversation list groups by subject
+// too, so a follow-up sent without In-Reply-To or References shares a row with the message it
+// answers, and snoozing that row left it in the Inbox. Named messages are taken only if they are
+// the user's, in `msg`'s account and folder, have a Message-ID, and are not already snoozed: the
+// reader picks among what they were shown, never mail the subject grouping did not show them.
+// Ids that are not UUIDs are ignored here; the route refuses them before calling this.
+export async function gatherSnoozeTargets(msg, withIds, userId) {
+  const convo = await gatherSnoozeConversation(msg);
+  const named = Array.isArray(withIds)
+    ? [...new Set(withIds.filter(id => typeof id === 'string' && UUID_RE.test(id) && id !== msg.id))].slice(0, SNOOZE_WITH_MAX)
+    : [];
+  if (!named.length) return convo;
+  const owned = (await findOwnedMessages(userId, named, {
+    columns: 'm.id, m.uid, m.account_id, m.folder, m.message_id, m.in_reply_to, m.thread_references, m.is_read, m.date',
+    live: true,
+  })).filter(r => r.account_id === msg.account_id && r.folder === msg.folder && r.message_id);
+  if (!owned.length) return convo;
+  const already = new Set((await query(
+    `SELECT sm.message_id_header FROM snoozed_messages sm
+      WHERE sm.account_id = $1 AND sm.message_id_header = ANY($2) AND ${LIVE_SNOOZE_SQL}`,
+    [msg.account_id, owned.map(r => r.message_id)]
+  )).rows.map(r => r.message_id_header));
+  const taken = new Set(convo.map(r => r.message_id));
+  const added = owned
+    .sort((x, y) => (new Date(x.date) - new Date(y.date)) || (x.id < y.id ? -1 : 1))
+    .filter(r => !already.has(r.message_id) && !taken.has(r.message_id) && taken.add(r.message_id));
+  return [...convo, ...added];
 }
 
 // The furthest ahead a snooze may end: a year, as for Send later. It was 30 days, which turned
@@ -2369,9 +2409,27 @@ export function parseSnoozeUntil(until, now = new Date()) {
 // Its conversation is the reply chain the snooze took (gatherSnoozeConversation), not every message
 // sharing its thread_id: that groups by subject too, so two separately snoozed "Build failed"
 // notifications set to the same morning came back, or moved, together.
+// Since #923 the records of one snooze share a snooze_group, and that group is what moves: it is
+// exactly what the snooze took, reply chain and named messages alike. Records from before carry no
+// group and go by the reply chain as described.
 async function snoozedTogether(msg, userId) {
-  const chain = await gatherSnoozeConversation(msg);
-  const ids = [...new Set([msg.message_id, ...chain.map(r => r.message_id)].filter(Boolean))];
+  const { rows: [own] } = await query(
+    `SELECT sm.snooze_group FROM snoozed_messages sm
+      WHERE sm.user_id = $1 AND sm.account_id = $2 AND sm.message_id_header = $3 AND sm.snoozed_folder = $4
+        AND ${LIVE_SNOOZE_SQL}
+      ORDER BY sm.snooze_until LIMIT 1`,
+    [userId, msg.account_id, msg.message_id, msg.folder]
+  );
+  if (own?.snooze_group) {
+    return imapManager.snoozedRows(
+      'sm.user_id = $1 AND sm.account_id = $2 AND sm.snooze_group = $3',
+      [userId, msg.account_id, own.snooze_group]
+    );
+  }
+  // The whole chain, snoozed members included: gatherSnoozeConversation leaves out what is already
+  // snoozed, which from the Snoozed view is all of it, so only the clicked message moved.
+  const chain = msg.thread_id ? (await replyChainOf(msg)).seen : new Set();
+  const ids = [...new Set([msg.message_id, ...chain].filter(Boolean))];
   return imapManager.snoozedRows(
     `sm.user_id = $1 AND sm.account_id = $2 AND sm.snoozed_folder = $3
      AND sm.snooze_until = (
@@ -2394,6 +2452,12 @@ router.post('/messages/:id/snooze', async (req, res) => {
   const { date: untilDate, error: untilError } = parseSnoozeUntil(req.body?.until);
   if (untilError) return res.status(400).json({ error: untilError });
 
+  const withIds = req.body?.with;
+  if (withIds !== undefined && withIds !== null
+    && (!Array.isArray(withIds) || withIds.length > SNOOZE_WITH_MAX || !areValidUUIDs(withIds))) {
+    return res.status(400).json({ error: `with must be an array of at most ${SNOOZE_WITH_MAX} message ids` });
+  }
+
   const msg = await ownedMessage(id, req.session.userId);
   if (!msg) return res.status(404).json({ error: 'Message not found' });
 
@@ -2412,8 +2476,10 @@ router.post('/messages/:id/snooze', async (req, res) => {
 
   // Snooze the whole reply-chain conversation, not just this message (see
   // gatherSnoozeConversation for why Gmail requires this and why it's bounded
-  // to the header reply chain rather than thread_id).
-  const convo = await gatherSnoozeConversation(msg);
+  // to the header reply chain rather than thread_id), and the messages the reader
+  // saw grouped with it (gatherSnoozeTargets). One group id ties the records together.
+  const convo = await gatherSnoozeTargets(msg, withIds, req.session.userId);
+  const snoozeGroup = randomUUID();
 
   // Drop the leftover records of earlier snoozes of these messages, so the new snooze is the
   // only one and an old wake time cannot wake the message early.
@@ -2445,9 +2511,9 @@ router.post('/messages/:id/snooze', async (req, res) => {
       // in between left the message in Snoozed with nothing to wake it. Until the move lands the
       // record is not live (no copy in Snoozed), so nothing reads it as a snooze yet.
       const record = await query(
-        `INSERT INTO snoozed_messages (user_id, account_id, message_id_header, original_folder, snooze_until, snoozed_folder)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-        [req.session.userId, tm.account_id, tm.message_id, tm.folder, untilDate.toISOString(), snoozedFolder]
+        `INSERT INTO snoozed_messages (user_id, account_id, message_id_header, original_folder, snooze_until, snoozed_folder, snooze_group)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+        [req.session.userId, tm.account_id, tm.message_id, tm.folder, untilDate.toISOString(), snoozedFolder, snoozeGroup]
       );
       let snoozedUid;
       try {

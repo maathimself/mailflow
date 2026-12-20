@@ -1,7 +1,7 @@
 import { query } from '../services/db.js';
 import { draftMessageSql, folderRoles, resolveArchiveFolder } from '../utils/mailUtils.js';
 import { providerProfile } from '../services/imapManager.js';
-import { isValidFolderName, areValidUUIDs, gatherSnoozeConversation } from '../routes/mail.js';
+import { isValidFolderName, areValidUUIDs, gatherSnoozeTargets } from '../routes/mail.js';
 import { isUuid } from '../utils/uuid.js';
 import { isProtectedDestination, PROTECTED_DESTINATION_ERROR } from '../services/apiTokenDestinations.js';
 
@@ -89,8 +89,9 @@ async function bulkMove(req) {
 
 const SNOOZE_PATH = /^\/api\/mail\/messages\/([^/]+)\/snooze$/;
 
-// Snoozing moves the message into Snoozed with the rest of its reply chain in the same folder, so
-// every message the route would move is checked, found as the route finds them. A message the user
+// Snoozing moves the message into Snoozed with the rest of its reply chain in the same folder and
+// the messages named in `with`, so every message the route would move is checked, found as the
+// route finds them. A message the user
 // does not have, or one without a Message-ID, is left to the route, which moves nothing for it.
 async function snooze(req) {
   const [, id] = SNOOZE_PATH.exec(req.originalUrl.split('?')[0]) ?? [];
@@ -101,7 +102,7 @@ async function snooze(req) {
     [id, req.session.userId]
   );
   if (!msg?.message_id) return null;
-  const moving = await gatherSnoozeConversation(msg);
+  const moving = await gatherSnoozeTargets(msg, req.body?.with, req.session.userId);
   const accounts = await sourceAccounts(req.session.userId, moving.map(m => m.id));
   if (accounts.some(a => a.has_draft)) return { status: 403, error: DRAFT_SOURCE_ERROR };
   return null;
