@@ -15,9 +15,12 @@ import AccountErrorCallout from './AccountErrorCallout.jsx';
 // onDone runs from the Done button after an outcome; onCancel from Cancel before one.
 // kind ('personal' | 'work') picks the app a new account signs in through. onStatus(status)
 // reports each step, for the page around it.
-export default function MicrosoftDeviceCode({ accountId = null, kind, onSignedIn, onDone, onCancel, onStatus }) {
+// mailbox: the mailbox address a new sign-in connects, when it is not the address the Microsoft
+// account signs in with (one outside Microsoft, such as a QQ address). It can be changed here,
+// which gets a new code; the server refuses an address the account cannot log in to.
+export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: initialMailbox = '', onSignedIn, onDone, onCancel, onStatus }) {
   const { t } = useTranslation();
-  // starting | pending | checking | done | declined | expired | error | wrong_account
+  // starting | pending | checking | done | declined | expired | error | wrong_account | mailbox_needed
   const [status, setStatus] = useState('starting');
   const [flow, setFlow] = useState(null); // { userCode, verificationUri, interval }
   const [result, setResult] = useState(null); // the final poll answer, or a retry's
@@ -25,6 +28,8 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, onSignedIn
   const [errorText, setErrorText] = useState('');
   const [copied, setCopied] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [mailbox, setMailbox] = useState((initialMailbox || '').trim());
+  const [draft, setDraft] = useState(initialMailbox || '');
   const signedInRef = useRef(onSignedIn);
   signedInRef.current = onSignedIn;
   const statusRef = useRef(onStatus);
@@ -59,11 +64,11 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, onSignedIn
         signedInRef.current?.(answer);
         return;
       }
-      if (answer.status === 'wrong_account') setWrong({ signedInAs: answer.signedInAs, expected: answer.expected });
+      if (answer.status === 'wrong_account' || answer.status === 'mailbox_needed') setWrong({ signedInAs: answer.signedInAs, expected: answer.expected });
       if (answer.status === 'error') setErrorText(answer.error || '');
-      setStatus(['declined', 'expired', 'wrong_account', 'lost'].includes(answer.status) ? answer.status : 'error');
+      setStatus(['declined', 'expired', 'wrong_account', 'lost', 'mailbox_needed'].includes(answer.status) ? answer.status : 'error');
     };
-    api.startMsDeviceFlow(accountId, kind).then((data) => {
+    api.startMsDeviceFlow(accountId, kind, accountId ? undefined : mailbox || undefined).then((data) => {
       if (cancelled) return;
       setFlow(data);
       setStatus('pending');
@@ -75,7 +80,7 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, onSignedIn
       setErrorText(err?.message || '');
     });
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [accountId, kind, attempt]);
+  }, [accountId, kind, attempt, mailbox]);
 
   const copyCode = async () => {
     if (await copyToClipboard(flow?.userCode || '')) {
@@ -108,6 +113,23 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, onSignedIn
     </div>
   );
 
+  // A new sign-in can name the mailbox to connect; a changed address needs a new code.
+  const applyMailbox = () => { setMailbox(draft.trim()); setAttempt(a => a + 1); };
+  const mailboxField = (always) => (
+    <div style={{ marginTop: 14 }}>
+      <label htmlFor="ms-mailbox" style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>{t('msSignIn.mailboxLabel')}</label>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <input id="ms-mailbox" type="email" autoComplete="email" value={draft} onChange={e => setDraft(e.target.value)}
+          placeholder={t('admin.accounts.emailPh')}
+          style={{ flex: '1 1 200px', minWidth: 0, padding: '7px 10px', borderRadius: 7, border: '1px solid var(--border)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: 13 }} />
+        {(always || draft.trim() !== mailbox) && (
+          <button type="button" onClick={applyMailbox} disabled={always && !draft.trim()} style={always ? primary : quiet}>{t('msSignIn.newCode')}</button>
+        )}
+      </div>
+      <div style={{ ...small, color: 'var(--text-tertiary)', marginTop: 6 }}>{t('msSignIn.mailboxHint')}</div>
+    </div>
+  );
+
   let content;
   if (status === 'done') {
     content = <SignInResult result={result} onSignedIn={signedInRef.current} onDone={onDone} onSignInAgain={() => setAttempt(a => a + 1)} />;
@@ -115,6 +137,16 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, onSignedIn
     content = <div role="status" style={{ ...small, display: 'flex', alignItems: 'center', gap: 6 }}>{spinner}{t('msSignIn.checking')}</div>;
   } else if (status === 'wrong_account') {
     content = ended(t('accountErrors.wrongAccount', { signedInAs: wrong?.signedInAs, expected: wrong?.expected }));
+  } else if (status === 'mailbox_needed') {
+    content = (
+      <div role="alert">
+        <div style={{ color: 'var(--text-primary)', fontSize: 13, lineHeight: 1.5 }}>{t('msSignIn.mailboxNeeded', { signedInAs: wrong?.signedInAs })}</div>
+        {mailboxField(true)}
+        <div style={{ marginTop: 12 }}>
+          <button type="button" onClick={onCancel} style={quiet}>{t('common.cancel')}</button>
+        </div>
+      </div>
+    );
   } else if (status === 'lost') {
     // The server no longer knows this sign-in (it restarted, say). It may have finished.
     content = (
@@ -160,6 +192,7 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, onSignedIn
         <div style={{ ...small, color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: 6, marginTop: 14 }}>
           {spinner}{t('msSignIn.waiting')}
         </div>
+        {!accountId && kind === 'personal' && mailboxField(false)}
         <div style={{ marginTop: 12 }}>
           <button type="button" onClick={onCancel} style={quiet}>{t('common.cancel')}</button>
         </div>

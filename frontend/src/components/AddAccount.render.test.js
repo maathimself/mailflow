@@ -4,7 +4,7 @@
 // until it was expanded. The harness mirrors MessageList.render.test.js: node --test cannot
 // parse JSX, so the loader hook transforms .jsx with sucrase, and react-i18next is stubbed.
 
-import { test, describe } from 'node:test';
+import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -102,19 +102,21 @@ const CONFIGS = {
 let root;
 let polls;
 let deviceStarts;
+let deviceArgs;
 let reconnects;
 let reloaded;
 async function openAdd(config, { isAdmin = false, accounts = [], intent = { action: 'add' }, google = { configured: false, signIn: false } } = {}) {
   if (root) await act(async () => root.unmount());
   polls = [];
   deviceStarts = 0;
+  deviceArgs = [];
   reconnects = [];
   reloaded = 0;
   api.getIntegrationsStatus = async () => ({ microsoft: CONFIGS[config], google });
   api.admin.getSettings = async () => ({ settings: {} });
   api.getUnreadCounts = async () => ({});
   api.getAccounts = async () => { reloaded++; return accounts; };
-  api.startMsDeviceFlow = async () => { deviceStarts++; return { userCode: 'K7QWZP2M', verificationUri: 'https://microsoft.com/devicelogin', interval: 0.01 }; };
+  api.startMsDeviceFlow = async (...args) => { deviceStarts++; deviceArgs.push(args); return { userCode: 'K7QWZP2M', verificationUri: 'https://microsoft.com/devicelogin', interval: 0.01 }; };
   api.pollMsDeviceFlow = async () => polls.shift() || { status: 'pending' };
   api.reconnectAccount = async (id, opts) => { reconnects.push([id, opts]); return { ok: true, connection: 'connected' }; };
   useStore.setState({ user: { id: 'u1', isAdmin }, accounts, adminTab: 'accounts', accountsIntent: intent, showAdmin: true });
@@ -476,3 +478,54 @@ describe('Gmail', () => {
   });
 });
 
+// A Microsoft account can sign in with an address outside Microsoft (a QQ one) while its Outlook
+// mailbox has another address. The sign-in names that mailbox.
+describe('the Outlook address to connect', () => {
+  const field = () => doc.getElementById('ms-mailbox');
+  // The last of these leaves a sign-in polling: stop it so the run can end.
+  after(async () => { if (root) await act(async () => root.unmount()); root = null; });
+
+  test('the address typed in Add account is the mailbox the sign-in connects', async () => {
+    await openAdd('builtin');
+    await typeAndContinue('mailboxone@outlook.com');
+    await wait(20);
+    assert.deepEqual(deviceArgs, [[null, 'personal', 'mailboxone@outlook.com']]);
+    assert.equal(field().value, 'mailboxone@outlook.com');
+  });
+
+  test('without one, the tile starts a sign-in that names no mailbox', async () => {
+    await openAdd('builtin');
+    await click(tile('microsoftPersonal'));
+    await wait(20);
+    assert.deepEqual(deviceArgs, [[null, 'personal', undefined]]);
+    assert.equal(field().value, '');
+  });
+
+  test('changing it while waiting gets a code for the new address', async () => {
+    await openAdd('builtin');
+    await click(tile('microsoftPersonal'));
+    await wait(20);
+    assert.ok(!byText('button', 'msSignIn.newCode'), 'nothing to apply yet');
+    await setValue(field(), 'mailboxone@outlook.com');
+    await click(byText('button', 'msSignIn.newCode'));
+    await wait(20);
+    assert.deepEqual(deviceArgs.at(-1), [null, 'personal', 'mailboxone@outlook.com']);
+    assert.equal(state(), 'pending');
+  });
+
+  test('an account whose main address is not Outlook is asked for the mailbox, and signs in again with it', async () => {
+    await openAdd('builtin');
+    polls.push({ status: 'mailbox_needed', signedInAs: '10000001@qq.com', error: 'main address' });
+    await click(tile('microsoftPersonal'));
+    await until(() => state() === 'mailbox_needed');
+    assert.ok(text().includes('msSignIn.mailboxNeeded {"signedInAs":"10000001@qq.com"}'));
+    assert.ok(!text().includes('non-Microsoft'));
+    const again = byText('button', 'msSignIn.newCode');
+    assert.equal(again.disabled, true, 'needs an address first');
+    await setValue(field(), ' mailboxone@outlook.com ');
+    await click(byText('button', 'msSignIn.newCode'));
+    await wait(20);
+    assert.deepEqual(deviceArgs.at(-1), [null, 'personal', 'mailboxone@outlook.com']);
+    assert.equal(state(), 'pending');
+  });
+});

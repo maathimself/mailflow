@@ -815,7 +815,7 @@ function AccountsTab() {
   }, [subview]);
 
   const chooseProvider = (choice, email) => {
-    if (choice === 'microsoftPersonal') setAddStep({ step: 'microsoft', mode: 'personal' });
+    if (choice === 'microsoftPersonal') setAddStep({ step: 'microsoft', mode: 'personal', email });
     else if (choice === 'microsoftWork') setAddStep({ step: 'microsoft', mode: 'work' });
     // Gmail signs in on Google's page when the instance's Google client is set up; otherwise
     // it is the app-password form.
@@ -1059,7 +1059,7 @@ function AccountsTab() {
             onOpenSettings={() => setAdminTab('mail-signin')} />
         )}
         {addStep.step === 'microsoft' && (
-          <MicrosoftSignIn mode={addStep.mode} status={msStatus}
+          <MicrosoftSignIn mode={addStep.mode} status={msStatus} email={addStep.email}
             onSignedIn={reloadAccounts}
             onDone={() => { reloadAccounts(); toList(); }}
             onCancel={toChooser} />

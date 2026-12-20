@@ -2500,7 +2500,10 @@
     "useRedirect": "Se connecter sur la page de Microsoft à la place",
     "back": "Retour",
     "lost": "MailFlow a perdu la trace de cette connexion, par exemple parce que le serveur a redémarré. Si vous avez terminé la connexion sur la page de Microsoft, le compte est peut-être déjà dans votre liste.",
-    "checkAccounts": "Vérifier vos comptes"
+    "checkAccounts": "Vérifier vos comptes",
+    "mailboxLabel": "Adresse Outlook à connecter (facultatif)",
+    "mailboxHint": "Utile seulement si votre compte Microsoft se connecte avec une adresse qui n'est pas une adresse Outlook, comme une adresse QQ ou Gmail. MailFlow ne connecte cette adresse que si votre compte Microsoft peut s'y connecter.",
+    "mailboxNeeded": "L'adresse principale de ce compte Microsoft est {{signedInAs}}. Saisissez l'adresse Outlook à connecter, puis obtenez un nouveau code."
   },
   "mailSignIn": {
     "title": "Fournisseurs de messagerie",
