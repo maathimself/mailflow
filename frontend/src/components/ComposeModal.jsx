@@ -33,6 +33,11 @@ import { aiSenderNote, signatureText } from '../utils/aiSenderNote.js';
 import { initialComposeFocus, isComposeSendShortcut, isSendLaterShortcut } from '../utils/composeFromMessage.js';
 import { unproxyImages } from '../utils/imageProxy.js';
 import { autoListsOf, openAutoRecipients, replyTypeFields, swapAccountFields } from '../utils/autoRecipients.js';
+import {
+  applyRecipientPaste,
+  parseRecipientList,
+  readPastedRecipientText,
+} from '../utils/recipientInput.js';
 import { resolveSignatureEnabled } from '../utils/composeSignature.js';
 import { undoWindowMs, trackHeldSend, reopenCompose, sendErrorText } from '../utils/heldSend.js';
 import { openSentMessage } from '../utils/openSentMessage.js';
@@ -261,46 +266,16 @@ function normalizeTo(arr) {
 }
 
 // Parse a normalizeTo string (or raw value) into an array of chips.
-// Splits on commas that are not inside quoted strings ("...") or angle brackets (<...>),
-// so display names like "Smith, John <j@example.com>" are kept intact.
+// Splits on commas and line breaks outside quoted strings ("...") or angle brackets (<...>),
+// keeping display names like "Smith, John <j@example.com>" intact, and strips `mailto:` prefixes.
 export function parseChips(val) {
-  return splitRecipients(typeof val === 'string' ? val : normalizeTo(val)).parts;
+  return parseRecipientList(typeof val === 'string' ? val : normalizeTo(val)).parts;
 }
 
 // True while the text ends inside a quoted name or <...>, where a typed comma belongs to the
-// address being written ("Coffin, Doug" <doug@example.com>) rather than ending it.
+// address being written ("Smith, John" <john@example.com>) rather than ending it.
 export function endsInsideRecipient(str) {
-  return splitRecipients(str || '').open;
-}
-
-function splitRecipients(str) {
-  if (!str) return { parts: [], open: false };
-  const parts = [];
-  let current = '';
-  let inQuote = false;
-  let inAngle = false;
-  for (let i = 0; i < str.length; i++) {
-    const ch = str[i];
-    if (ch === '"' && !inAngle) {
-      inQuote = !inQuote;
-      current += ch;
-    } else if (ch === '<' && !inQuote) {
-      inAngle = true;
-      current += ch;
-    } else if (ch === '>' && !inQuote) {
-      inAngle = false;
-      current += ch;
-    } else if (ch === ',' && !inQuote && !inAngle) {
-      const trimmed = current.trim();
-      if (trimmed) parts.push(trimmed);
-      current = '';
-    } else {
-      current += ch;
-    }
-  }
-  const trimmed = current.trim();
-  if (trimmed) parts.push(trimmed);
-  return { parts, open: inQuote || inAngle };
+  return parseRecipientList(str || '').open;
 }
 
 function resolveFrom(val) {
@@ -998,7 +973,7 @@ export default function ComposeModal() {
     const currentText = plaintextEmail ? body
       : (htmlMode ? stripTags(htmlSource) : (editor?.getText({ blockSeparator: '\n' }) ?? ''));
 
-    const toStr = [...toChips, ...(toInput.trim() ? [toInput.trim()] : [])].join(', ');
+    const toStr = [...toChips, ...parseChips(toInput)].join(', ');
     const PROMPTS = {
       draft: {
         system: 'You are a professional email writing assistant. Write a complete, well-structured email based on the provided subject and recipient context. Return only the email body text. Use plain text with no markdown or HTML. Use double newlines between paragraphs.',
@@ -1146,7 +1121,7 @@ export default function ComposeModal() {
       return null;
     }
     const { accountId, aliasId } = resolveFrom(fromValue);
-    const toFinal = [...toChips, ...(toInput.trim() ? [toInput.trim()] : [])];
+    const toFinal = [...toChips, ...parseChips(toInput)];
     if (!toFinal.length || !accountId) return null;
 
     if (!skipSubjectWarn && subject.trim() === '') {
@@ -1177,10 +1152,10 @@ export default function ComposeModal() {
   // The message as Send, Send later and Update send it (design 5.1): the request body without
   // the undo window and the draft pointer, and what the composer needs to put it back.
   const buildSendPayload = (accountId, aliasId) => {
-    const toFinal = [...toChips, ...(toInput.trim() ? [toInput.trim()] : [])];
+    const toFinal = [...toChips, ...parseChips(toInput)];
     const bodyToSend = plaintextEmail ? body : (htmlMode ? htmlSource : (editor?.getHTML() ?? ''));
-    const ccFinal = [...ccChips, ...(ccInput.trim() ? [ccInput.trim()] : [])];
-    const bccFinal = [...bccChips, ...(bccInput.trim() ? [bccInput.trim()] : [])];
+    const ccFinal = [...ccChips, ...parseChips(ccInput)];
+    const bccFinal = [...bccChips, ...parseChips(bccInput)];
     // Taken with the recipients it describes: From stays usable while the request is out.
     const autoAtSend = autoRef.current;
     const sentQuotedHtml = !plaintextEmail && (quotedBodyHtml != null || quotedHtmlRef.current)
@@ -1744,9 +1719,9 @@ export default function ComposeModal() {
   const isDirty = () => composeSwitchRef.current.isDirty();
   snapshotRef.current = () => ({
     fromValue,
-    to: [...toChips, ...(toInput.trim() ? [toInput.trim()] : [])],
-    cc: [...ccChips, ...(ccInput.trim() ? [ccInput.trim()] : [])],
-    bcc: [...bccChips, ...(bccInput.trim() ? [bccInput.trim()] : [])],
+    to: [...toChips, ...parseChips(toInput)],
+    cc: [...ccChips, ...parseChips(ccInput)],
+    bcc: [...bccChips, ...parseChips(bccInput)],
     subject,
     body: plaintextEmail ? body : htmlMode ? htmlSource : editor?.isEmpty ? '' : editor?.getHTML() ?? '',
     bodyIsHtml: !plaintextEmail,
@@ -2305,7 +2280,7 @@ export default function ComposeModal() {
   );
 
   // Send later and Update: what can go now, and what scheduling shows over the composer.
-  const noRecipients = toChips.length === 0 && !toInput.trim();
+  const noRecipients = toChips.length === 0 && parseChips(toInput).length === 0;
   const sendDisabled = sending || noRecipients || Boolean(scheduledEdit && !holdReady);
   const sendLabel = scheduledEdit ? t('compose.scheduleSend.edit.update') : t('compose.send');
   const closeQuestion = () => setScheduleQuestion(null);
@@ -4778,24 +4753,57 @@ function ChipInput({ chips, onChipsChange, value, onChange, placeholder, autoFoc
 
   const clearSuggestions = () => { setSuggestions([]); setSuggIdx(-1); setDropStyle(null); };
 
-  // A pasted list ("Ann <ann@x.com>, Bob <bob@x.com>") becomes one chip per address (#806).
+  // A pasted list ("Ann <ann@x.com>, Bob <bob@x.com>") becomes one chip per address (#806),
+  // and `mailto:` prefixes are stripped automatically.
   const commitInput = () => {
     const recipients = parseChips(value);
     if (recipients.length) { onChipsChange([...chips, ...recipients]); onChange(''); }
+    else if (value.trim()) onChange('');
     clearSuggestions();
   };
 
   const handlePaste = (event) => {
-    const text = event.clipboardData?.getData('text/plain');
-    if (!text) return;
+    const pastedText = readPastedRecipientText(event.clipboardData);
+    if (!pastedText) return;
     const input = event.currentTarget;
-    const combined = value.slice(0, input.selectionStart) + text + value.slice(input.selectionEnd);
-    const recipients = parseChips(combined);
-    if (recipients.length < 2) return;
+    const start = input.selectionStart ?? value.length;
+    const end = input.selectionEnd ?? value.length;
+    const result = applyRecipientPaste({ value, selectionStart: start, selectionEnd: end, pastedText });
+    if (!result) return;
     event.preventDefault();
-    onChipsChange([...chips, ...recipients]);
-    onChange('');
-    clearSuggestions();
+    if (result.kind === 'chips') {
+      onChipsChange([...chips, ...result.recipients]);
+      onChange('');
+      clearSuggestions();
+    } else {
+      onChange(result.value);
+      if (end < value.length && typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          if (document.activeElement === input) {
+            try { input.setSelectionRange(result.caret, result.caret); } catch { /* intentional */ }
+          }
+        });
+      }
+    }
+  };
+
+  const handleChange = (e) => {
+    const nextValue = e.target.value;
+    const inputType = e.nativeEvent?.inputType;
+    if (inputType === 'insertFromPaste' || inputType === 'insertFromDrop') {
+      const parsed = parseRecipientList(nextValue);
+      if (parsed.parts.length >= 2) {
+        onChipsChange([...chips, ...parsed.parts]);
+        onChange('');
+        clearSuggestions();
+        return;
+      }
+      if (parsed.strippedMailto) {
+        onChange(parsed.parts[0] || '');
+        return;
+      }
+    }
+    onChange(nextValue);
   };
 
   const commitSuggestion = (contact) => {
@@ -4817,8 +4825,9 @@ function ChipInput({ chips, onChipsChange, value, onChange, placeholder, autoFoc
       // validation at send time.
       if (e.key === 'Enter' || e.key === 'Tab') {
         e.preventDefault();
+        const parsed = parseChips(value);
         if (suggIdx >= 0) commitSuggestion(suggestions[suggIdx]);
-        else if (parseChips(value).length > 1 || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) commitInput();
+        else if (parsed.length > 1 || (parsed.length === 1 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parsed[0]))) commitInput();
         else commitSuggestion(suggestions[0]);
         return;
       }
@@ -4842,8 +4851,8 @@ function ChipInput({ chips, onChipsChange, value, onChange, placeholder, autoFoc
   const startEdit = (i) => {
     const chipText = chips[i];
     const rest = chips.filter((_, j) => j !== i);
-    const pending = value.trim();
-    onChipsChange(pending ? [...rest, pending] : rest);
+    const pending = parseChips(value);
+    onChipsChange(pending.length ? [...rest, ...pending] : rest);
     onChange(chipText);
     clearSuggestions();
     setMenu(null);
@@ -4909,7 +4918,7 @@ function ChipInput({ chips, onChipsChange, value, onChange, placeholder, autoFoc
         ref={inputRef}
         type="text"
         value={value}
-        onChange={e => onChange(e.target.value)}
+        onChange={handleChange}
         onKeyDown={handleKeyDown}
         onBlur={commitInput}
         onPaste={handlePaste}
