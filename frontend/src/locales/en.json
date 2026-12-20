@@ -183,6 +183,8 @@
       "removeHighlight": "Remove highlight",
       "fontDefault": "Default",
       "moreFormatting": "More formatting",
+      "directionLtr": "Left to right",
+      "directionRtl": "Right to left",
       "aiAssist": "AI assist",
       "aiWriteDraft": "Write draft",
       "aiImprove": "Improve",

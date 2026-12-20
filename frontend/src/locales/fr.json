@@ -183,6 +183,8 @@
       "removeHighlight": "Supprimer le surlignage",
       "fontDefault": "Par défaut",
       "moreFormatting": "Plus de mise en forme",
+      "directionLtr": "De gauche à droite",
+      "directionRtl": "De droite à gauche",
       "aiAssist": "Assistance IA",
       "aiWriteDraft": "Rédiger un brouillon",
       "aiImprove": "Améliorer",

@@ -183,6 +183,8 @@
       "removeHighlight": "Quitar resaltado",
       "fontDefault": "Predeterminado",
       "moreFormatting": "Más formato",
+      "directionLtr": "De izquierda a derecha",
+      "directionRtl": "De derecha a izquierda",
       "aiAssist": "Asistente IA",
       "aiWriteDraft": "Redactar borrador",
       "aiImprove": "Mejorar",

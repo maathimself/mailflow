@@ -183,6 +183,8 @@
       "removeHighlight": "Usuń wyróżnienie",
       "fontDefault": "Domyślne",
       "moreFormatting": "Więcej opcji formatowania",
+      "directionLtr": "Od lewej do prawej",
+      "directionRtl": "Od prawej do lewej",
       "aiAssist": "Asystent AI",
       "aiWriteDraft": "Napisz wersję roboczą",
       "aiImprove": "Ulepsz",

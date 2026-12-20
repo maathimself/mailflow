@@ -176,6 +176,13 @@ describe('buildMailOptions', () => {
     }
   });
 
+  it('sends the text direction the composer wrote on the body (#765)', () => {
+    const body = '<p dir="rtl">مرحبا (غدا).</p><ul dir="rtl"><li><p dir="rtl">بند</p></li></ul><p dir="ltr">Hello.</p>';
+    const opts = buildMailOptions(valid({ body, bodyIsHtml: true }), identity());
+    expect(opts.html).toContain(body);
+    expect(opts.text).not.toMatch(/dir|rtl|ltr/);
+  });
+
   it('sends no HTML part for a plain-text user', () => {
     expect(buildMailOptions(valid(), identity({ plaintextEmail: true })).html).toBeUndefined();
   });

@@ -4493,6 +4493,7 @@ function MailboxList() {
                 onToggleSelect={handleRowToggleSelect}
                 onRangeSelect={handleRangeSelect}
                 onModifierSelect={handleModifierSelect}
+                onAvatarClick={!isMobile ? handleAvatarClick : undefined}
                 onLongPress={touchRows ? (id) => { setSelectionModeActive(true); toggleSelect(id); } : undefined}
                 onExplainSpam={(msg) => setSpamExplainMessageId(msg.id)}
               />
@@ -4980,9 +4981,10 @@ function EmptyState({ folderSyncing, searchQuery, searching, searchError, unread
   );
 }
 
-function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedMessageId, selectedMid, selectedAcct, lastViewedMessageId, showAccount, isNarrow, onThreadClick, onThreadToggle, showMobileAvatars, showMessagePreviews, onSelect, onOpenWindow, onMarkRead, onStar, onStarMessage, onDelete, hoverQuickActions, hoverActionSet, onArchive, onSnooze, onContextMenu, onMove, onDragStart, isMobile, touchRows, swipeLeftAction, swipeRightAction, onSwipeLeft, onSwipeRight, isChecked, selectionMode, onToggleSelect, onRangeSelect, onModifierSelect, onLongPress, onExplainSpam }) {
+function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedMessageId, selectedMid, selectedAcct, lastViewedMessageId, showAccount, isNarrow, onThreadClick, onThreadToggle, showMobileAvatars, showMessagePreviews, onSelect, onOpenWindow, onMarkRead, onStar, onStarMessage, onDelete, hoverQuickActions, hoverActionSet, onArchive, onSnooze, onContextMenu, onMove, onDragStart, isMobile, touchRows, swipeLeftAction, swipeRightAction, onSwipeLeft, onSwipeRight, isChecked, selectionMode, onToggleSelect, onRangeSelect, onModifierSelect, onAvatarClick, onLongPress, onExplainSpam }) {
   const { t } = useTranslation();
   const [hovered, setHovered] = useState(false);
+  const [avatarHovered, setAvatarHovered] = useState(false);
   const messageCount = message.message_count || 1;
   const unreadCount  = parseInt(message.unread_count) || 0;
 
@@ -4996,7 +4998,19 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
   // checkbox behaviour stays tied to hasAvatar (desktop only) — showAvatar only controls display,
   // so the mobile row keeps its own unread-dot/checkbox layout and the avatar is non-interactive.
   const showAvatar = hasAvatar || (isMobile && showMobileAvatars && !selectionMode);
-  const avatarAsCheckbox = hasAvatar && selectionMode;
+  // Like MessageRow: on desktop the avatar turns into a checkbox on hover and a click on it
+  // enters selection mode, so a thread can start a multi-select the same way a message can (#916).
+  const hasInteractiveAvatar = hasAvatar && !!onAvatarClick;
+  const avatarAsCheckbox = hasAvatar && (selectionMode || (hasInteractiveAvatar && avatarHovered));
+  const handleAvatarAreaClick = (e) => {
+    e.stopPropagation();
+    if (selectionMode) {
+      if (e.shiftKey && onRangeSelect) onRangeSelect(message.id);
+      else onToggleSelect(message.id);
+    } else if (onAvatarClick) {
+      onAvatarClick(message.id);
+    }
+  };
   // Identity-matched selection (parity with the flat MessageRow's isSelectedRow): a GTD sidebar
   // deep-link opens a different DB copy of the same mail, so match the head or any cached
   // sub-message on message_id, not just the raw id, or the inbox thread row won't light up.
@@ -5095,7 +5109,10 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
         {/* Avatar — morphs into a checkbox when in selection mode (desktop); display-only on mobile */}
         {showAvatar && (
           <div
-            onClick={selectionMode ? e => { e.stopPropagation(); onToggleSelect(message.id); } : undefined}
+            onClick={hasInteractiveAvatar || selectionMode ? handleAvatarAreaClick : undefined}
+            onMouseEnter={hasInteractiveAvatar ? () => setAvatarHovered(true) : undefined}
+            onMouseLeave={hasInteractiveAvatar ? () => setAvatarHovered(false) : undefined}
+            data-testid="thread-row-avatar"
             style={{
               width: 30, height: 30, borderRadius: '50%', flexShrink: 0,
               position: 'relative', overflow: 'hidden',
@@ -5107,7 +5124,7 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
               fontSize: 13, fontWeight: 600,
               color: avatarAsCheckbox ? (isChecked ? 'white' : 'var(--text-tertiary)') : 'white',
               marginTop: 1,
-              cursor: selectionMode ? 'pointer' : 'default',
+              cursor: selectionMode || hasInteractiveAvatar ? 'pointer' : 'default',
               transition: 'background 0.12s, border 0.12s',
               userSelect: 'none',
               boxSizing: 'border-box',

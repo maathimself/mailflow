@@ -25,6 +25,7 @@ import { TableHeader } from '@tiptap/extension-table-header';
 import { TableCell } from '@tiptap/extension-table-cell';
 import { ComposerLink } from '../utils/editorLink.js';
 import { PasteWithoutPageColors } from '../utils/editorPaste.js';
+import { BlockDirection } from '../utils/editorDirection.js';
 import { pasteWithoutPageColors } from '../utils/contentEditablePaste.js';
 import { copyToClipboard } from '../utils/clipboard.js';
 import { resolveInitialFrom } from '../utils/defaultSender.js';
@@ -187,6 +188,7 @@ export function createComposeExtensions(placeholder) {
     FontSize,
     PasteWithoutPageColors,
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
+    BlockDirection,
     ResizableImage.configure({ inline: true, allowBase64: true }),
     Table.configure({ resizable: false }),
     TableRow,
@@ -3887,6 +3889,16 @@ function Sep() {
   return <span style={{ width: 1, background: 'var(--border-subtle)', margin: '2px 4px', alignSelf: 'stretch' }} />;
 }
 
+function DirectionIcon({ rtl, size }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M19 3h-8a3.5 3.5 0 0 0 0 7h2"/><line x1="13" y1="3" x2="13" y2="14"/><line x1="17" y1="3" x2="17" y2="14"/>
+      <line x1="4" y1="19" x2="20" y2="19"/>
+      {rtl ? <polyline points="7 16 4 19 7 22"/> : <polyline points="17 16 20 19 17 22"/>}
+    </svg>
+  );
+}
+
 function ColorMenuSection({ title, colors, activeColor, onColor, onClear, clearLabel, customColorLabel, noColorLabel, showNoColor, showClear = true }) {
   const customInputRef = useRef(null);
   const customColor = /^#[0-9a-f]{6}$/i.test(activeColor || '') ? activeColor : '#000000';
@@ -4130,9 +4142,11 @@ export function RichToolbar({ editor, onAttach, onInsertImage, signatureControl,
       bulletList: ed.isActive('bulletList'),
       orderedList: ed.isActive('orderedList'),
       link: ed.isActive('link'),
-      alignLeft: ed.isActive({ textAlign: 'left' }) || !ed.isActive({ textAlign: 'center' }) && !ed.isActive({ textAlign: 'right' }) && !ed.isActive({ textAlign: 'justify' }),
+      alignLeft: ed.isActive({ textAlign: 'left' }) || !ed.isActive({ dir: 'rtl' }) && !ed.isActive({ textAlign: 'center' }) && !ed.isActive({ textAlign: 'right' }) && !ed.isActive({ textAlign: 'justify' }),
       alignCenter: ed.isActive({ textAlign: 'center' }),
-      alignRight: ed.isActive({ textAlign: 'right' }),
+      alignRight: ed.isActive({ textAlign: 'right' }) || ed.isActive({ dir: 'rtl' }) && !ed.isActive({ textAlign: 'left' }) && !ed.isActive({ textAlign: 'center' }) && !ed.isActive({ textAlign: 'justify' }),
+      directionLtr: ed.isActive({ dir: 'ltr' }),
+      directionRtl: ed.isActive({ dir: 'rtl' }),
       color: ed.getAttributes('textStyle').color,
       backgroundColor: ed.getAttributes('textStyle').backgroundColor,
       fontFamily: ed.getAttributes('textStyle').fontFamily,
@@ -4372,6 +4386,8 @@ export function RichToolbar({ editor, onAttach, onInsertImage, signatureControl,
               {mtb(es.alignLeft, 'Align left', e => { e.preventDefault(); editor.chain().focus().setTextAlign('left').run(); }, <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>)}
               {mtb(es.alignCenter, 'Align center', e => { e.preventDefault(); editor.chain().focus().setTextAlign('center').run(); }, <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>)}
               {mtb(es.alignRight, 'Align right', e => { e.preventDefault(); editor.chain().focus().setTextAlign('right').run(); }, <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="6" y1="18" x2="21" y2="18"/></svg>)}
+              {mtb(es.directionLtr, t('compose.toolbar.directionLtr'), e => { e.preventDefault(); editor.chain().focus().setTextDirection('ltr').run(); }, <DirectionIcon size={15} />)}
+              {mtb(es.directionRtl, t('compose.toolbar.directionRtl'), e => { e.preventDefault(); editor.chain().focus().setTextDirection('rtl').run(); }, <DirectionIcon rtl size={15} />)}
               <Sep />
               {mtb(es.bulletList, 'Bullet list', e => { e.preventDefault(); editor.chain().focus().toggleBulletList().run(); }, <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4" cy="6" r="1.5" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1.5" fill="currentColor" stroke="none"/></svg>)}
               {mtb(es.orderedList, 'Numbered list', e => { e.preventDefault(); editor.chain().focus().toggleOrderedList().run(); }, <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><text x="1" y="8" fontSize="7" fill="currentColor" stroke="none" fontFamily="sans-serif">1.</text><text x="1" y="14" fontSize="7" fill="currentColor" stroke="none" fontFamily="sans-serif">2.</text><text x="1" y="20" fontSize="7" fill="currentColor" stroke="none" fontFamily="sans-serif">3.</text></svg>)}
@@ -4418,6 +4434,8 @@ export function RichToolbar({ editor, onAttach, onInsertImage, signatureControl,
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>)}
         {tb(es.alignRight, 'Align right', e => { e.preventDefault(); editor.chain().focus().setTextAlign('right').run(); },
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="6" y1="18" x2="21" y2="18"/></svg>)}
+        {tb(es.directionLtr, t('compose.toolbar.directionLtr'), e => { e.preventDefault(); editor.chain().focus().setTextDirection('ltr').run(); }, <DirectionIcon size={13} />)}
+        {tb(es.directionRtl, t('compose.toolbar.directionRtl'), e => { e.preventDefault(); editor.chain().focus().setTextDirection('rtl').run(); }, <DirectionIcon rtl size={13} />)}
 
         <Sep />
 

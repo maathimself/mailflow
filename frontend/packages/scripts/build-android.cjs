@@ -4,9 +4,10 @@ const path = require('path');
 const root = path.join(__dirname, '..', '..');
 const androidDir = path.join(root, 'packages', 'android');
 const gradle = process.platform === 'win32' ? 'gradlew.bat' : 'sh';
-const args = process.platform === 'win32'
-  ? [':app:assembleRelease', ':app:bundleRelease']
-  : ['gradlew', ':app:assembleRelease', ':app:bundleRelease'];
+// The github flavor is the APK and AAB attached to GitHub releases; the play flavor is the AAB
+// uploaded to Google Play (no self-updater). See the productFlavors in app/build.gradle.
+const tasks = [':app:assembleGithubRelease', ':app:bundleGithubRelease', ':app:bundlePlayRelease'];
+const args = process.platform === 'win32' ? tasks : ['gradlew', ...tasks];
 
 const result = spawnSync(gradle, args, {
   cwd: androidDir,

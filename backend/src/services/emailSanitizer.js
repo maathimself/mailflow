@@ -731,6 +731,18 @@ export function composeHtmlToText(html) {
     .trim();
 }
 
+// The text direction the composer writes on a block. dir is allowed on every element, so what
+// it may say is settled here: any other value goes.
+const TEXT_DIRECTIONS = new Set(['ltr', 'rtl', 'auto']);
+function keepTextDirection(tagName, attribs) {
+  if (!('dir' in attribs)) return { tagName, attribs };
+  const out = { ...attribs };
+  const dir = String(out.dir).trim().toLowerCase();
+  if (TEXT_DIRECTIONS.has(dir)) out.dir = dir;
+  else delete out.dir;
+  return { tagName, attribs: out };
+}
+
 // Sanitize user-authored compose body HTML — allows rich formatting and inline
 // images (data: or https:) but strips scripts and event handlers.
 export function sanitizeComposeBody(html) {
@@ -746,7 +758,7 @@ export function sanitizeComposeBody(html) {
       'font', 'center',
     ],
     allowedAttributes: {
-      '*': ['style', 'class'],
+      '*': ['style', 'class', 'dir'],
       'a': ['href', 'target', 'rel'],
       'img': ['src', 'alt', 'width', 'height', 'title'],
       'font': ['color', 'size', 'face'],
@@ -775,6 +787,7 @@ export function sanitizeComposeBody(html) {
         }
         return { tagName, attribs: out };
       },
+      '*': keepTextDirection,
     },
     disallowedTagsMode: 'discard',
   });
@@ -794,7 +807,7 @@ export function sanitizeSignature(html) {
       'font', 'center',
     ],
     allowedAttributes: {
-      '*': ['style', 'class'],
+      '*': ['style', 'class', 'dir'],
       'a': ['href', 'target', 'rel'],
       'img': ['src', 'alt', 'width', 'height'],
       'font': ['color', 'size', 'face'],
@@ -822,6 +835,7 @@ export function sanitizeSignature(html) {
         }
         return { tagName, attribs: out };
       },
+      '*': keepTextDirection,
     },
     disallowedTagsMode: 'discard',
   });

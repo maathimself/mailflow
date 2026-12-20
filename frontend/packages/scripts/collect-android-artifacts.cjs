@@ -11,50 +11,43 @@ if (!fs.existsSync(outputsDir)) {
 }
 
 const outputFiles = listFiles(outputsDir);
-const apks = outputFiles.filter((file) => {
-  const normalized = file.replace(/\\/g, '/').toLowerCase();
-  return normalized.endsWith('.apk') && normalized.includes('/release/') && !normalized.endsWith('-unsigned.apk');
-});
-const bundles = outputFiles.filter((file) => {
-  const normalized = file.replace(/\\/g, '/').toLowerCase();
-  return normalized.endsWith('.aab') && normalized.includes('/release/');
-});
+const normalize = (file) => file.replace(/\\/g, '/').toLowerCase();
+const found = () => outputFiles.map((file) => path.relative(root, file)).join('\n  ');
 
-if (apks.length === 0) {
-  const unsignedApks = outputFiles.filter((file) => {
-    const normalized = file.replace(/\\/g, '/').toLowerCase();
-    return normalized.endsWith('-unsigned.apk') && normalized.includes('/release/');
-  });
-  const found = outputFiles
-    .map((file) => path.relative(root, file))
-    .join('\n  ');
-  const unsignedHint = unsignedApks.length > 0
+// Gradle writes flavored release outputs to apk/<flavor>/release/ and bundle/<flavor>Release/.
+const isGithubApk = (file) => normalize(file).includes('/apk/github/release/')
+  && normalize(file).endsWith('.apk');
+const apks = outputFiles.filter((file) => isGithubApk(file) && !normalize(file).endsWith('-unsigned.apk'));
+const githubBundles = outputFiles.filter((file) => normalize(file).includes('/bundle/githubrelease/')
+  && normalize(file).endsWith('.aab'));
+const playBundles = outputFiles.filter((file) => normalize(file).includes('/bundle/playrelease/')
+  && normalize(file).endsWith('.aab'));
+
+if (apks.length !== 1) {
+  const unsignedHint = outputFiles.some((file) => isGithubApk(file) && normalize(file).endsWith('-unsigned.apk'))
     ? '\nUnsigned release APKs were found, but Android cannot install them. Configure release signing before building release artifacts.'
     : '';
-  throw new Error(`No signed Android release APK files found under ${outputsDir}.${unsignedHint}${found ? ` Found:\n  ${found}` : ''}`);
+  // Exactly one: the in-app updater installs the first .apk attached to the GitHub release.
+  throw new Error(`Expected one signed GitHub release APK under ${outputsDir}, found ${apks.length}.${unsignedHint}\n  ${found()}`);
 }
-
-if (bundles.length === 0) {
-  const found = outputFiles
-    .map((file) => path.relative(root, file))
-    .join('\n  ');
-  throw new Error(`No signed Android release AAB files found under ${outputsDir}.${found ? ` Found:\n  ${found}` : ''}`);
+if (githubBundles.length !== 1) {
+  throw new Error(`Expected one GitHub release AAB under ${outputsDir}, found ${githubBundles.length}.\n  ${found()}`);
+}
+if (playBundles.length !== 1) {
+  throw new Error(`Expected one Google Play release AAB under ${outputsDir}, found ${playBundles.length}.\n  ${found()}`);
 }
 
 fs.mkdirSync(releaseDir, { recursive: true });
 
-for (const apk of apks) {
-  const suffix = apks.length === 1 ? '' : `-${path.basename(apk, '.apk')}`;
-  const target = path.join(releaseDir, `MailFlow-${packageJson.version}${suffix}.apk`);
-  fs.copyFileSync(apk, target);
-  console.log(`Copied ${path.relative(root, apk)} -> ${path.relative(root, target)}`);
-}
-
-for (const bundle of bundles) {
-  const suffix = bundles.length === 1 ? '' : `-${path.basename(bundle, '.aab')}`;
-  const target = path.join(releaseDir, `MailFlow-${packageJson.version}${suffix}.aab`);
-  fs.copyFileSync(bundle, target);
-  console.log(`Copied ${path.relative(root, bundle)} -> ${path.relative(root, target)}`);
+const copies = [
+  [apks[0], `MailFlow-${packageJson.version}.apk`],
+  [githubBundles[0], `MailFlow-${packageJson.version}.aab`],
+  [playBundles[0], `MailFlow-${packageJson.version}-google-play.aab`],
+];
+for (const [source, name] of copies) {
+  const target = path.join(releaseDir, name);
+  fs.copyFileSync(source, target);
+  console.log(`Copied ${path.relative(root, source)} -> ${path.relative(root, target)}`);
 }
 
 function listFiles(dir) {
