@@ -47,11 +47,25 @@ export function splitRawRecipients(str) {
 
 const MAILTO_PREFIX = /^(?:mailto:\s*(?:\/\/)?)+/i;
 const ANGLE_MAILTO = /^<\s*(mailto:[^>]*)>$/i;
-const NAMED_MAILTO = /^(.+?)\s*<\s*(mailto:[^>]*)>$/i;
 // Detects another `mailto:` token after a comma so a list of separate mailto URIs splits
 // first, while a single mailto URI with a comma inside `?subject=Hello, world` stays whole
 // until its query string is dropped.
-const SECOND_MAILTO_AFTER_COMMA = /,\s*(?:[^,<]*<\s*)?mailto:/i;
+// Written so no part can rescan a long run of spaces (linear on any input).
+const SECOND_MAILTO_AFTER_COMMA = /,(?:[^,<]*<)?\s*mailto:/i;
+// A `to=` value can hold another mailto URI; nesting deeper than this is dropped.
+const MAX_MAILTO_DEPTH = 3;
+
+// `Name <mailto:...>`: split at the last `<` instead of a regex, which slowed down
+// quadratically on long runs of spaces.
+function matchNamedMailto(part) {
+  if (!part.endsWith('>')) return null;
+  const lt = part.lastIndexOf('<');
+  if (lt <= 0) return null;
+  const uri = part.slice(lt + 1, -1).trim();
+  const name = part.slice(0, lt).trim();
+  if (!name || !/^mailto:/i.test(uri)) return null;
+  return [part, name, uri];
+}
 
 function stripTrailingFragment(str) {
   const hash = str.indexOf('#');
@@ -63,7 +77,7 @@ function stripTrailingFragment(str) {
 // Expands a single `mailto:...` URI into zero or more recipient strings.
 // Parses `?to=` manually instead of using URLSearchParams because URLSearchParams turns `+`
 // into a space, which would corrupt plus-addressed emails (`alice+tag@example.com`).
-function expandMailtoUri(uri) {
+function expandMailtoUri(uri, depth = 0) {
   const trimmed = uri.trim();
   const rest = trimmed.replace(MAILTO_PREFIX, '');
   if (!rest) return [];
@@ -91,7 +105,9 @@ function expandMailtoUri(uri) {
   }
 
   return out.flatMap(item => (
-    MAILTO_PREFIX.test(item) && item !== trimmed ? expandMailtoUri(item) : [item]
+    MAILTO_PREFIX.test(item) && item !== trimmed
+      ? (depth < MAX_MAILTO_DEPTH ? expandMailtoUri(item, depth + 1) : [])
+      : [item]
   ));
 }
 
@@ -129,7 +145,7 @@ export function parseRecipientList(str) {
       parts.push(...expandMailtoUri(angleMatch[1]));
       continue;
     }
-    const namedMatch = part.match(NAMED_MAILTO);
+    const namedMatch = matchNamedMailto(part);
     if (namedMatch) {
       strippedMailto = true;
       const name = namedMatch[1].trim();

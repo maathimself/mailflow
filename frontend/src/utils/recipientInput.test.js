@@ -236,3 +236,32 @@ describe('applyRecipientPaste', () => {
     );
   });
 });
+
+describe('parseRecipientList on hostile input', () => {
+  const timed = fn => { const t = performance.now(); fn(); return performance.now() - t; };
+
+  test('long runs of spaces parse in linear time', () => {
+    const spaces = ' '.repeat(50000);
+    for (const input of [
+      `a${spaces}b`,
+      `n${spaces}<mailto:x`,
+      `mailto:a@x.com,${spaces}x`,
+      `Name${spaces}<mailto:a@x.com>`,
+    ]) {
+      const ms = timed(() => parseRecipientList(input));
+      assert.ok(ms < 200, `${ms.toFixed(0)} ms for ${JSON.stringify(input.slice(0, 20))}...`);
+    }
+  });
+
+  test('a named mailto still keeps its display name', () => {
+    assert.deepEqual(parseRecipientList('Ann Lee <mailto:ann@example.com>').parts, ['Ann Lee <ann@example.com>']);
+    assert.deepEqual(parseRecipientList('Ann Lee < mailto:ann%40example.com >').parts, ['Ann Lee <ann@example.com>']);
+  });
+
+  test('deeply nested to= values neither overflow the stack nor become recipients', () => {
+    const nested = 'mailto:?to='.repeat(2000) + 'a@example.com';
+    assert.doesNotThrow(() => parseRecipientList(nested));
+    const shallow = parseRecipientList('mailto:?to=mailto:%3Fto%3Db@example.com');
+    assert.deepEqual(shallow.parts, ['b@example.com']);
+  });
+});
