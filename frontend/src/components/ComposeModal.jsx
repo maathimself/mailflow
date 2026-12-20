@@ -332,7 +332,7 @@ function resolveFrom(val) {
 
 export default function ComposeModal() {
   const { t, i18n } = useTranslation();
-  const { closeCompose, composeData, accounts, addNotification, plaintextEmail, composerContextMenuEnabled, setThreadMessages, setPrepareComposeSwitch, updateComposePersistedKey, undoSendSeconds } = useStore();
+  const { closeCompose, composeData, accounts, addNotification, plaintextEmail, setThreadMessages, setPrepareComposeSwitch, updateComposePersistedKey, undoSendSeconds } = useStore();
   const composeSession = useRef(useStore.getState().composeSession).current;
   const composeOwner = useRef(useStore.getState().user?.id).current;
   const isMobile = useMobile();
@@ -530,7 +530,6 @@ export default function ComposeModal() {
   const replyTypeRef = useRef(null);
   const textareaRef = useRef(null);
   const sourceTextareaRef = useRef(null);
-  const [contextToolRequest, setContextToolRequest] = useState(null);
   const fileInputRef = useRef(null);
   const imageInputRef = useRef(null);
   const signatureRef = useRef(null);
@@ -2285,23 +2284,6 @@ export default function ComposeModal() {
       bodyEditedRef.current = true; lastEditAtRef.current = Date.now();
     },
   };
-  const toggleHtmlSource = () => {
-    if (!htmlMode) { setHtmlSource(editor?.getHTML() ?? ''); setHtmlMode(true); }
-    else { editor?.commands.setContent(htmlSource, false); setHtmlMode(false); }
-  };
-  const renderComposerContextMenu = () => (
-    <ComposerContextMenu enabled={composerContextMenuEnabled} editor={editor} plain={plaintextEmail} htmlMode={htmlMode} disabled={sending}
-      textTargetRef={htmlMode ? sourceTextareaRef : textareaRef}
-      onTool={setContextToolRequest}
-      onAttach={() => fileInputRef.current?.click()} onImage={() => imageInputRef.current?.click()}
-      onPasteImage={insertImageIntoEditor}
-      signatureAvailable={!!(plaintextEmail ? plainSig : hasRichSignature)} signatureEnabled={signatureEnabled}
-      onSignature={() => { signatureToggledRef.current = true; setSignatureEnabled(on => !on); }}
-      onToggleHtml={toggleHtmlSource} aiEnabled={!!(aiStatus?.enabled && aiStatus?.features?.compose)} onAiAction={handleAiAction}
-      onError={message => addNotification({ type: 'error', title: message })}
-    />
-  );
-
   const modeLabel = isReply
     ? (replyAll ? t('compose.replyAll') : t('compose.reply'))
     : isForward ? t('compose.forward') : t('compose.newMessage');
@@ -2521,7 +2503,6 @@ export default function ComposeModal() {
         <input ref={fileInputRef} type="file" multiple onChange={handleFileSelect} style={{ display: 'none' }} />
         {dropOverlay}
         <input ref={imageInputRef} type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) insertImageIntoEditor(f); e.target.value = ''; }} style={{ display: 'none' }} />
-        {renderComposerContextMenu()}
         {/* Header */}
         <div style={{
           display: 'flex', alignItems: 'center',
@@ -2822,8 +2803,7 @@ export default function ComposeModal() {
             <div className="tiptap-compose" style={{ flex: '1 0 auto', minHeight: 200, display: 'flex', flexDirection: 'column' }}>
               <RichToolbar editor={editor} onAttach={() => fileInputRef.current?.click()}
                 pluginContext={composerPluginContext}
-                contextToolRequest={contextToolRequest}
-                onContextToolHandled={setContextToolRequest}
+                tableContextMenu={!sending}
                 signatureControl={renderSignatureToggle()}
                 htmlMode={htmlMode}
                 onToggleHtml={() => {
@@ -3217,7 +3197,6 @@ export default function ComposeModal() {
       <input ref={fileInputRef} type="file" multiple onChange={handleFileSelect} style={{ display: 'none' }} />
       {dropOverlay}
       <input ref={imageInputRef} type="file" accept="image/*" onChange={e => { const f = e.target.files?.[0]; if (f) insertImageIntoEditor(f); e.target.value = ''; }} style={{ display: 'none' }} />
-      {renderComposerContextMenu()}
       {/* Title bar */}
       <div
         onPointerDown={handleTitleDragStart}
@@ -3440,8 +3419,7 @@ export default function ComposeModal() {
       {/* Toolbar — sits outside overflow container so dropdowns are never clipped */}
       {!plaintextEmail && <RichToolbar editor={editor} onAttach={() => fileInputRef.current?.click()} onInsertImage={() => imageInputRef.current?.click()}
         pluginContext={composerPluginContext}
-        contextToolRequest={contextToolRequest}
-        onContextToolHandled={setContextToolRequest}
+        tableContextMenu={!sending}
         signatureControl={renderSignatureToggle()}
         htmlMode={htmlMode}
         onToggleHtml={() => {
@@ -3953,74 +3931,6 @@ function DirectionIcon({ rtl, size }) {
   );
 }
 
-function ColorMenuSection({ title, colors, activeColor, onColor, onClear, clearLabel, customColorLabel, noColorLabel, showNoColor, showClear = true }) {
-  const customInputRef = useRef(null);
-  const customColor = /^#[0-9a-f]{6}$/i.test(activeColor || '') ? activeColor : '#000000';
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <div style={{ fontSize: 12, color: 'var(--text-primary)', fontWeight: 500 }}>{title}</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 18px)', gap: 5 }}>
-        {colors.map(c => (
-          <button key={`${title}-${c}`} onMouseDown={e => { e.preventDefault(); onColor(c); }}
-            title={c}
-            style={{
-              width: 18, height: 18, borderRadius: 2, background: c,
-              border: c === '#ffffff' || c === '#f5f5f5' ? '1px solid var(--border)' : '1px solid transparent',
-              cursor: 'pointer', padding: 0,
-              outline: activeColor === c ? '2px solid var(--accent)' : 'none', outlineOffset: 1,
-            }}>
-            {activeColor === c && (
-              <span style={{
-                display: 'block', width: 10, height: 10, margin: 3,
-                border: c === '#000000' || c === '#222222' || c === '#0c343d' || c === '#073763' || c === '#20124d' || c === '#4c1130'
-                  ? '2px solid white'
-                  : '2px solid #111',
-                borderTop: 'none', borderLeft: 'none', transform: 'rotate(45deg)',
-              }} />
-            )}
-          </button>
-        ))}
-      </div>
-      <button onMouseDown={e => { e.preventDefault(); customInputRef.current?.click(); }}
-        style={{
-          alignSelf: 'flex-start', background: 'none', border: 'none', color: 'var(--accent)',
-          fontSize: 12, padding: '2px 0', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5,
-        }}>
-        <span style={{ width: 16, height: 16, background: customColor, border: '1px solid var(--border)', display: 'inline-block' }} />
-        {customColorLabel}
-      </button>
-      <input ref={customInputRef} type="color" value={customColor}
-        onChange={e => onColor(e.target.value)}
-        style={{ position: 'absolute', opacity: 0, pointerEvents: 'none', width: 1, height: 1 }} />
-      {showNoColor && (
-        <button onMouseDown={e => { e.preventDefault(); onClear(); }}
-          title={clearLabel}
-          style={{
-            alignSelf: 'flex-start', background: 'none', border: 'none', color: 'var(--accent)',
-            fontSize: 12, padding: '0 0 2px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5,
-          }}>
-          <span style={{
-            width: 16, height: 16, border: '1px solid var(--border)', display: 'inline-block',
-            background: 'linear-gradient(to bottom right, transparent calc(50% - 1px), #e03131 calc(50% - 1px), #e03131 calc(50% + 1px), transparent calc(50% + 1px))',
-          }} />
-          {noColorLabel}
-        </button>
-      )}
-      {showClear && !showNoColor && (
-        <button onMouseDown={e => { e.preventDefault(); onClear(); }}
-          title={clearLabel}
-          style={{
-            alignSelf: 'flex-start', background: 'none', border: 'none', color: 'var(--accent)',
-            fontSize: 12, padding: '0 0 2px', cursor: 'pointer',
-          }}>
-          {clearLabel}
-        </button>
-      )}
-    </div>
-  );
-}
-
 // The AI's suggestion above the editor, with Apply and Dismiss once it is ready. For "Reply with
 // AI" it also holds the instruction, which stays editable so the reply can be asked for again in
 // other words.
@@ -4101,12 +4011,10 @@ function ComposeAiPanel({ panel, mobile = false, onInstructionChange, onGenerate
   );
 }
 
-export function RichToolbar({ editor, onAttach, onInsertImage, signatureControl, htmlMode, onToggleHtml, isMobile, aiEnabled, aiReplyEnabled, onAiAction, aiPanelOpen, pluginContext, extraControls, contextToolRequest, onContextToolHandled }) {
+export function RichToolbar({ editor, onAttach, onInsertImage, signatureControl, htmlMode, onToggleHtml, isMobile, aiEnabled, aiReplyEnabled, onAiAction, aiPanelOpen, pluginContext, extraControls, tableContextMenu }) {
   const { t } = useTranslation();
   const uiScale = useUiScale();
   const savedSelectionRef = useRef(null);
-  const contextToolActionsRef = useRef(null);
-  const handledContextRequestRef = useRef(null);
   const [aiMenuPos, setAiMenuPos] = useState(null);
   const aiBtnRef = useRef(null);
   const aiMenuRef = useRef(null);
@@ -4213,20 +4121,6 @@ export function RichToolbar({ editor, onAttach, onInsertImage, signatureControl,
     } : {},
   });
 
-  useEffect(() => {
-    if (!editor || !contextToolRequest || handledContextRequestRef.current === contextToolRequest) return;
-    handledContextRequestRef.current = contextToolRequest;
-    onContextToolHandled?.(null);
-    editor.commands.command(({ tr }) => {
-      tr.setSelection(Selection.fromJSON(tr.doc, contextToolRequest.selection.toJSON()));
-      return true;
-    });
-    savedSelectionRef.current = contextToolRequest.selection;
-    const { x, y } = contextToolRequest;
-    const event = { preventDefault() {}, anchorRect: { left: x, right: x, top: y, bottom: y } };
-    contextToolActionsRef.current?.[contextToolRequest.action]?.(event);
-  }, [editor, contextToolRequest, onContextToolHandled]);
-
   if (!editor) return null;
 
   const saveSelection = () => {
@@ -4242,7 +4136,7 @@ export function RichToolbar({ editor, onAttach, onInsertImage, signatureControl,
     e.preventDefault();
     if (typeMenuPos) { setTypeMenuPos(null); return; }
     saveSelection();
-    const r = e.anchorRect || typeMenuBtnRef.current.getBoundingClientRect();
+    const r = typeMenuBtnRef.current.getBoundingClientRect();
     const width = isMobile ? Math.min(268, window.innerWidth - 8) : 236;
     const left = Math.max(4, Math.min(r.left, window.innerWidth - width - 4));
     setTypeMenuPos({ top: r.bottom + 4, left, width });
@@ -4263,7 +4157,7 @@ export function RichToolbar({ editor, onAttach, onInsertImage, signatureControl,
       ]);
       emojiPickerRef.current = { Picker, data };
     }
-    const r = e.anchorRect || emojiBtnRef.current.getBoundingClientRect();
+    const r = emojiBtnRef.current.getBoundingClientRect();
     const left = Math.max(4, Math.min(r.left, window.innerWidth - 220));
     const spaceBelow = window.innerHeight - r.bottom;
     const spaceAbove = r.top;
@@ -4276,7 +4170,7 @@ export function RichToolbar({ editor, onAttach, onInsertImage, signatureControl,
   const openLink = (e) => {
     e.preventDefault();
     if (linkPos) { setLinkPos(null); return; }
-    const r = e.anchorRect || linkBtnRef.current.getBoundingClientRect();
+    const r = linkBtnRef.current.getBoundingClientRect();
     const left = Math.max(4, Math.min(r.left, window.innerWidth - 300));
     setLinkPos({ top: r.bottom + 4, left });
     setTypeMenuPos(null); setEmojiPos(null);
@@ -4302,15 +4196,15 @@ export function RichToolbar({ editor, onAttach, onInsertImage, signatureControl,
     setLinkUrl('');
   };
 
-  const openTable = (e, properties = false) => {
+  const openTable = e => {
     e.preventDefault();
     if (tablePos) { setTablePos(null); return; }
     saveSelection();
-    const r = e.anchorRect || tableBtnRef.current.getBoundingClientRect();
+    const r = tableBtnRef.current.getBoundingClientRect();
     const left = Math.max(4, Math.min(r.left, window.innerWidth - 234 * uiScale - 4));
     const height = 326 * uiScale;
     const top = window.innerHeight - r.bottom >= height ? r.bottom + 4 : Math.max(4, r.top - height);
-    setTablePos({ top, left, properties });
+    setTablePos({ top, left });
     setTypeMenuPos(null); setEmojiPos(null); setLinkPos(null);
   };
 
@@ -4345,8 +4239,6 @@ export function RichToolbar({ editor, onAttach, onInsertImage, signatureControl,
   const tb = (active, title, onMD, children) => (
     <TBtn key={title} active={active} title={title} onMouseDown={onMD}>{children}</TBtn>
   );
-
-  contextToolActionsRef.current = { font: openTypeMenu, emoji: openEmoji, link: openLink, table: openTable, tableProperties: event => openTable(event, true) };
 
   const mtb = (active, title, onMD, children) => (
     <button key={title} title={title} onMouseDown={onMD} style={{ background: active ? 'var(--bg-hover)' : 'none', border: 'none', borderRadius: 4, padding: '6px 4px', color: active ? 'var(--accent)' : 'var(--text-secondary)', cursor: 'pointer', fontSize: 14, fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 1, WebkitTapHighlightColor: 'transparent' }}>{children}</button>
@@ -4666,6 +4558,12 @@ export function RichToolbar({ editor, onAttach, onInsertImage, signatureControl,
         </div>
       )}
 
+      {tableContextMenu && !htmlMode && (
+        <ComposerContextMenu editor={editor} onProperties={selection => {
+          savedSelectionRef.current = selection;
+          setTablePos({ properties: true });
+        }} />
+      )}
       {tablePos && (
         <TableInsertMenu key={tablePos.properties ? 'properties' : 'insert'} position={tablePos} uiScale={uiScale} containerRef={tablePopRef}
           initialAdvanced={tablePos.properties} editing={tablePos.properties}
