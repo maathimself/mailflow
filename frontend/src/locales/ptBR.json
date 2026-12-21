@@ -2392,23 +2392,23 @@
   },
   "accountErrors": {
     "label": {
-      "turnOnImap": "Verificar IMAP",
-      "imapOff": "Verificar IMAP",
+      "turnOnImap": "Ativar IMAP",
+      "imapOff": "IMAP desativado",
       "signInAgain": "Entrar novamente",
       "cantConnect": "Sem conexão",
       "openRow": "Mostrar o problema e como resolvê-lo"
     },
     "imapOffPersonal": {
-      "title": "Não foi possível abrir a caixa de correio por IMAP",
-      "body": "O IMAP pode estar desativado ou o token atual pode não ter acesso a esta caixa de correio. Se o IMAP estiver desativado, ative-o assim:",
+      "title": "O Outlook.com está bloqueando apps de e-mail",
+      "body": "A Microsoft fez seu login, mas o IMAP está desativado para esta caixa de correio. Para ativá-lo:",
       "step1": "Abra o Outlook.com e entre na sua conta.",
       "step2": "Vá em Configurações > Email > Encaminhamento e IMAP.",
       "step3": "Ative \"Permitir que dispositivos e aplicativos usem IMAP\" e selecione Salvar.",
       "outro": "Depois volte aqui e selecione Tentar novamente."
     },
     "imapOffWork": {
-      "title": "Não foi possível abrir a caixa de correio por IMAP",
-      "body": "O IMAP pode estar desativado para {{email}} ou o token atual pode não ter acesso à caixa de correio. Se o IMAP estiver desativado, peça ao administrador de TI para ativá-lo e depois selecione Tentar novamente."
+      "title": "O IMAP está desativado para esta caixa de correio",
+      "body": "A Microsoft fez seu login, mas sua organização desativou o IMAP para {{email}}. Peça ao administrador de TI para ativá-lo e depois selecione Tentar novamente."
     },
     "signIn": {
       "title": "Entre na Microsoft novamente",

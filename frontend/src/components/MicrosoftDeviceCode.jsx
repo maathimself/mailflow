@@ -137,7 +137,9 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
     </div>
   );
 
-  // A new sign-in can name the mailbox to connect; a changed address needs a new code.
+  // A new sign-in can name the mailbox to connect; a changed address needs a new code. Not while
+  // a poll is in flight: it may be the one that stores the account under the current address.
+  // The input stays editable, since a poll runs every few seconds.
   const applyMailbox = () => {
     if (pollState.current.polling) return;
     pollState.current.cancelled = true;
@@ -148,7 +150,7 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
     <div style={{ marginTop: 14 }}>
       <label htmlFor="ms-mailbox" style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>{t('msSignIn.mailboxLabel')}</label>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <input id="ms-mailbox" type="email" autoComplete="email" value={draft} onChange={e => setDraft(e.target.value)} disabled={polling}
+        <input id="ms-mailbox" type="email" autoComplete="email" value={draft} onChange={e => setDraft(e.target.value)}
           placeholder={t('admin.accounts.emailPh')}
           style={{ flex: '1 1 200px', minWidth: 0, padding: '7px 10px', borderRadius: 7, border: '1px solid var(--border)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: 13 }} />
         {(always || draft.trim() !== mailbox) && (

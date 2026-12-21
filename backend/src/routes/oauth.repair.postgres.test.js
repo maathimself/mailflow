@@ -130,8 +130,8 @@ describe.skipIf(!ADMIN_URL)('account error codes and repair sign-in on PostgreSQ
   it('refuses a repair signed in as a different address, adding nothing', async () => {
     await h.pool.query("UPDATE email_accounts SET sync_error = 'AUTHENTICATE failed.', sync_error_code = 'oauth_reauth' WHERE id = $1", [account.id]);
     h.checkImapLogin.mockClear();
-    expect(await signIn('someone.else@hotmail.com')).toMatchObject({
-      status: 'error', error: expect.stringContaining('Could not log in'),
+    expect(await signIn('someone.else@hotmail.com')).toEqual({
+      status: 'wrong_account', signedInAs: 'someone.else@hotmail.com', expected: 'Maria.Lopez@outlook.com',
     });
     expect(h.checkImapLogin).toHaveBeenCalledTimes(1);
     const { rows } = await h.pool.query('SELECT id, oauth_refresh_token, sync_error_code FROM email_accounts WHERE user_id = $1', [user.id]);

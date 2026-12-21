@@ -207,10 +207,24 @@ describe('connecting a Microsoft mailbox whose address is not the account\'s sig
     expect(writes()).toHaveLength(1);
   });
 
+  // Naming the Outlook address the token already carries is no new claim: the sign-in connects
+  // as before, and a failing IMAP login is the account's own error afterwards.
   it.each([
-    ['on a Microsoft domain', 'new.person@outlook.com', 'new.person@outlook.com'],
-    ['on a custom domain, in other case', 'mailbox@example.test', 'Mailbox@Example.test'],
-  ])('checks and connects a named mailbox equal to the sign-in name %s', async (_label, email, mailbox) => {
+    ['exactly', 'new.person@outlook.com'],
+    ['in other case', 'New.Person@Outlook.com'],
+  ])('a mailbox equal to an Outlook sign-in name %s connects as before, with no extra login', async (_l, mailbox) => {
+    claims = { email: 'new.person@outlook.com', tid: MSA_TID };
+    await startDevice({ kind: 'personal', mailbox });
+    expect(await poll()).toEqual({ status: 'checking', accountId: 'new-1', email: 'new.person@outlook.com' });
+    expect(mocks.checkImapLogin).not.toHaveBeenCalled();
+    expect(writes()).toHaveLength(1);
+  });
+
+  // Microsoft 365 personalized email: the sign-in name is the mailbox, on the person's own domain.
+  it.each([
+    ['exactly', 'mailbox@example.test', 'mailbox@example.test'],
+    ['in other case', 'mailbox@example.test', 'Mailbox@Example.test'],
+  ])('checks and connects a named mailbox equal to a sign-in name outside Microsoft %s', async (_label, email, mailbox) => {
     claims = { email, tid: MSA_TID };
     await startDevice({ kind: 'personal', mailbox });
     expect(await poll()).toEqual({ status: 'checking', accountId: 'new-1', email: mailbox });
@@ -318,10 +332,11 @@ describe('connecting a Microsoft mailbox whose address is not the account\'s sig
     } finally { ALIAS_ROW.auth_user = saved; }
   });
 
-  it('signing in again with a login the mailbox refuses stores nothing', async () => {
+  // Outlook refusing this sign-in's token for the stored mailbox means another account signed in.
+  it('signing in again with a login the mailbox refuses is reported as the wrong account, storing nothing', async () => {
     mocks.checkImapLogin.mockRejectedValue(new Error('AUTHENTICATE failed.'));
     await startDevice({ accountId: ALIAS_ROW.id });
-    expect((await poll()).status).toBe('error');
+    expect(await poll()).toEqual({ status: 'wrong_account', signedInAs: '10000001@qq.com', expected: 'mailbox.two@outlook.com' });
     expect(writes()).toEqual([]);
     expect(mocks.imapManager.connectAccount).not.toHaveBeenCalled();
   });

@@ -2415,23 +2415,23 @@
   },
   "accountErrors": {
     "label": {
-      "turnOnImap": "Zkontrolovat IMAP",
-      "imapOff": "Zkontrolovat IMAP",
+      "turnOnImap": "Zapnout IMAP",
+      "imapOff": "IMAP je vypnutý",
       "signInAgain": "Přihlásit se znovu",
       "cantConnect": "Nelze se připojit",
       "openRow": "Ukázat, co je špatně a jak to opravit"
     },
     "imapOffPersonal": {
-      "title": "Schránku se nepodařilo otevřít přes IMAP",
-      "body": "IMAP může být vypnutý nebo aktuální token nemusí mít přístup k této schránce. Pokud je IMAP vypnutý, zapněte ho takto:",
+      "title": "Outlook.com blokuje poštovní aplikace",
+      "body": "Microsoft vás přihlásil, ale IMAP je pro tuto schránku vypnutý. Zapnete ho takto:",
       "step1": "Otevřete Outlook.com a přihlaste se.",
       "step2": "Přejděte do Nastavení > Pošta > Přeposílání a IMAP.",
       "step3": "Zapněte možnost „Povolit zařízením a aplikacím používat IMAP“ a vyberte Uložit.",
       "outro": "Pak se sem vraťte a vyberte Zkusit znovu."
     },
     "imapOffWork": {
-      "title": "Schránku se nepodařilo otevřít přes IMAP",
-      "body": "IMAP může být pro {{email}} vypnutý nebo aktuální token nemusí mít přístup k této schránce. Pokud je IMAP vypnutý, požádejte správce IT, aby ho zapnul, a pak vyberte Zkusit znovu."
+      "title": "IMAP je pro tuto schránku vypnutý",
+      "body": "Microsoft vás přihlásil, ale vaše organizace vypnula IMAP pro {{email}}. Požádejte správce IT, aby ho zapnul, a pak vyberte Zkusit znovu."
     },
     "signIn": {
       "title": "Znovu se přihlaste k Microsoftu",

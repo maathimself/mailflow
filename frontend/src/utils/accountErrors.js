@@ -36,7 +36,7 @@ const KINDS = {
     outroKey: 'accountErrors.imapOffPersonal.outro',
   },
   ms_imap_disabled_work: {
-    // The callout explains when to contact the organization's IT administrator.
+    // Only the organization's IT can turn it on, so not "Turn on IMAP".
     kind: 'imapOffWork', labelKey: 'accountErrors.label.imapOff', actions: ['retry'],
     titleKey: 'accountErrors.imapOffWork.title', bodyKey: 'accountErrors.imapOffWork.body',
   },

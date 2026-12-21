@@ -2392,23 +2392,23 @@
   },
   "accountErrors": {
     "label": {
-      "turnOnImap": "检查 IMAP",
-      "imapOff": "检查 IMAP",
+      "turnOnImap": "开启 IMAP",
+      "imapOff": "IMAP 已关闭",
       "signInAgain": "重新登录",
       "cantConnect": "无法连接",
       "openRow": "查看问题及解决方法"
     },
     "imapOffPersonal": {
-      "title": "无法通过 IMAP 打开邮箱",
-      "body": "IMAP 可能已关闭，或者当前令牌无法打开此邮箱。如果 IMAP 已关闭，请按以下步骤开启：",
+      "title": "Outlook.com 阻止了邮件应用",
+      "body": "Microsoft 已让你登录，但此邮箱的 IMAP 已关闭。开启方法：",
       "step1": "打开 Outlook.com 并登录。",
       "step2": "前往 设置 > 邮件 > 转发和 IMAP。",
       "step3": "开启“允许设备和应用使用 IMAP”，然后选择保存。",
       "outro": "然后回到这里，选择重试。"
     },
     "imapOffWork": {
-      "title": "无法通过 IMAP 打开邮箱",
-      "body": "{{email}} 的 IMAP 可能已关闭，或者当前令牌无法打开该邮箱。如果 IMAP 已关闭，请让 IT 管理员开启，然后选择重试。"
+      "title": "此邮箱的 IMAP 已关闭",
+      "body": "Microsoft 已让你登录，但你的组织为 {{email}} 关闭了 IMAP。请让 IT 管理员开启它，然后选择重试。"
     },
     "signIn": {
       "title": "重新登录 Microsoft",

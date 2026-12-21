@@ -513,7 +513,10 @@ describe('the Outlook address to connect', () => {
     assert.equal(state(), 'pending');
   });
 
-  test('a poll locks mailbox edits and new codes until Microsoft reports that approval is still pending', async () => {
+  // Any poll may be the one Microsoft approves, and the server then checks and stores the account
+  // under the address the code was started with. The address stays editable (polls run every few
+  // seconds, and locking the input would interrupt typing), but a new code waits for the answer.
+  test('a poll in flight holds back a new code, not typing in the address', async () => {
     await openAdd('builtin');
     let finishPoll;
     const response = new Promise(resolve => { finishPoll = resolve; });
@@ -527,14 +530,16 @@ describe('the Outlook address to connect', () => {
     const newCode = byText('button', 'msSignIn.newCode');
     assert.equal(newCode.disabled, false);
     await wait(180);
-    assert.equal(field().disabled, true);
+    assert.equal(field().disabled, false);
+    await setValue(field(), 'mailbox2@example.test');
+    assert.equal(field().value, 'mailbox2@example.test');
     assert.equal(newCode.disabled, true);
     await click(newCode);
     assert.equal(deviceArgs.length, 1);
     await act(async () => finishPoll({ status: 'pending' }));
-    assert.equal(field().disabled, false);
+    assert.equal(newCode.disabled, false);
     await click(newCode);
-    assert.deepEqual(deviceArgs.at(-1), [null, 'personal', 'mailbox@example.test']);
+    assert.deepEqual(deviceArgs.at(-1), [null, 'personal', 'mailbox2@example.test']);
   });
 
   test('leaving while a poll stores the mailbox refreshes the account list', async () => {

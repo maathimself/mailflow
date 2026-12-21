@@ -114,10 +114,10 @@ describe('repairing an account by signing in again', () => {
   });
   const poll = async () => (await realFetch(`${base}/oauth/microsoft/device/poll`)).json();
 
-  it('refuses a different personal sign-in that cannot open the stored mailbox', async () => {
+  it('reports a different personal sign-in that cannot open the stored mailbox, and stores nothing', async () => {
     signedInAs = 'someone.else@hotmail.com';
     expect((await startDevice({ accountId: '11111111-1111-4111-8111-111111111111' })).status).toBe(200);
-    expect(await poll()).toMatchObject({ status: 'error', error: expect.stringContaining('Could not log in') });
+    expect(await poll()).toEqual({ status: 'wrong_account', signedInAs: 'someone.else@hotmail.com', expected: 'Maria.Lopez@outlook.com' });
     expect(mocks.checkImapLogin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ auth_user: 'Maria.Lopez@outlook.com' }));
     expect(writes()).toEqual([]);
     expect(mocks.imapManager.connectAccount).not.toHaveBeenCalled();

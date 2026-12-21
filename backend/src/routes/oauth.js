@@ -231,12 +231,13 @@ async function checkNamedMailbox(address, signInName, accessToken, expiry, login
     // Only the kind of failure is logged and returned: the server's text can quote the address.
     const { code } = classifyAccountError(probe, extractImapError(err));
     console.error(`Microsoft sign-in as ${redactEmail(signInName)}: IMAP login as ${redactEmail(address)} refused (${code})`);
-    // Outlook can send "User is authenticated but not connected" as its NO to AUTHENTICATE, so
-    // The same reply can mean IMAP is off or the token cannot open this mailbox.
+    // Outlook can send "User is authenticated but not connected" as its NO to AUTHENTICATE, both
+    // when IMAP is off and when the token cannot open this mailbox, so the answer names both.
+    // The text carries no address: the redirect sign-in puts it in the URL.
     const reason = code === 'ms_imap_disabled_personal'
       ? 'Microsoft could not open the mailbox over IMAP. IMAP may be turned off, or this sign-in’s token may not be able to open the specified mailbox. Check Settings > Mail > Forwarding and IMAP in Outlook.com, then sign in again.'
       : 'Could not log in to the specified mailbox with this Microsoft account. The address may belong to another account, or IMAP login may have failed.';
-    throw Object.assign(new Error(reason), { publicMessage: reason });
+    throw Object.assign(new Error(reason), { publicMessage: reason, accountErrorCode: code });
   }
   console.log(`Microsoft sign-in as ${redactEmail(signInName)}: IMAP login as ${redactEmail(address)} accepted`);
 }
@@ -290,7 +291,9 @@ async function processMicrosoftTokens(userId, tokens, { tenantId, clientId, publ
 
   // Microsoft says the email claim is no addressable mailbox to rely on, and to ask the person
   // instead. The address named here is the account's, once Outlook accepts a login to it.
-  // A repair uses the stored mailbox and login when the sign-in address differs.
+  // A repair uses the stored mailbox and login when the sign-in address differs, whatever its
+  // domain. Without a mailbox, a personal account signed in under an address outside Microsoft
+  // is asked for one.
   const signInName = email;
   let named = mailbox || null;
   let loginName = null;
@@ -307,6 +310,11 @@ async function processMicrosoftTokens(userId, tokens, { tenantId, clientId, publ
     named = repairing && allowsPersonal && repairing.email_address.trim().toLowerCase() !== email.trim().toLowerCase()
       ? repairing.email_address : null;
     if (named) loginName = repairing.auth_user || named;
+  } else if (named && named.trim().toLowerCase() === email.trim().toLowerCase()
+    && isPersonalMicrosoftAccount({ email_address: email })) {
+    // The Outlook address the token already carries (what Add account pre-fills): the sign-in
+    // connects as it always did. The same address on a domain of the person's own is checked.
+    named = null;
   } else if (device && !named && personal && !isPersonalMicrosoftAccount({ email_address: email })) {
     throw new MailboxNeededError(email);
   }
@@ -314,7 +322,13 @@ async function processMicrosoftTokens(userId, tokens, { tenantId, clientId, publ
   // connection uses auth_user before the address. A repair keeps the login it checked.
   let loggedInAs = null;
   if (named) {
-    await checkNamedMailbox(named, signInName, access_token, expiry, loginName || named);
+    try {
+      await checkNamedMailbox(named, signInName, access_token, expiry, loginName || named);
+    } catch (err) {
+      // Outlook refusing a repair's fresh token for the stored mailbox: another account signed in.
+      if (repairAccountId && err.accountErrorCode === 'oauth_reauth') throw new WrongAccountError(signInName, named);
+      throw err;
+    }
     email = named;
     if (!loginName) loggedInAs = named;
   }

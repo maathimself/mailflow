@@ -2415,23 +2415,23 @@
   },
   "accountErrors": {
     "label": {
-      "turnOnImap": "Sprawdź IMAP",
-      "imapOff": "Sprawdź IMAP",
+      "turnOnImap": "Włącz IMAP",
+      "imapOff": "IMAP wyłączony",
       "signInAgain": "Zaloguj się ponownie",
       "cantConnect": "Brak połączenia",
       "openRow": "Pokaż, co jest nie tak i jak to naprawić"
     },
     "imapOffPersonal": {
-      "title": "Nie udało się otworzyć skrzynki przez IMAP",
-      "body": "Protokół IMAP może być wyłączony lub bieżący token może nie mieć dostępu do tej skrzynki. Jeśli IMAP jest wyłączony, włącz go:",
+      "title": "Outlook.com blokuje aplikacje pocztowe",
+      "body": "Microsoft Cię zalogował, ale IMAP jest wyłączony dla tej skrzynki. Aby go włączyć:",
       "step1": "Otwórz Outlook.com i zaloguj się.",
       "step2": "Przejdź do Ustawienia > Poczta > Przekazywanie dalej i protokół IMAP.",
       "step3": "Włącz opcję „Zezwalaj urządzeniom i aplikacjom na korzystanie z protokołu IMAP”, a następnie wybierz Zapisz.",
       "outro": "Potem wróć tutaj i wybierz Spróbuj ponownie."
     },
     "imapOffWork": {
-      "title": "Nie udało się otworzyć skrzynki przez IMAP",
-      "body": "Protokół IMAP dla {{email}} może być wyłączony lub bieżący token może nie mieć dostępu do tej skrzynki. Jeśli IMAP jest wyłączony, poproś administratora IT o jego włączenie, a następnie wybierz Spróbuj ponownie."
+      "title": "IMAP jest wyłączony dla tej skrzynki",
+      "body": "Microsoft Cię zalogował, ale Twoja organizacja wyłączyła IMAP dla {{email}}. Poproś dział IT o jego włączenie, a potem wybierz Spróbuj ponownie."
     },
     "signIn": {
       "title": "Zaloguj się ponownie do Microsoft",

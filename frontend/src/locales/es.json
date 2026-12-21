@@ -2392,23 +2392,23 @@
   },
   "accountErrors": {
     "label": {
-      "turnOnImap": "Comprobar IMAP",
-      "imapOff": "Comprobar IMAP",
+      "turnOnImap": "Activar IMAP",
+      "imapOff": "IMAP desactivado",
       "signInAgain": "Volver a iniciar sesión",
       "cantConnect": "No se puede conectar",
       "openRow": "Ver qué falla y cómo solucionarlo"
     },
     "imapOffPersonal": {
-      "title": "No se pudo abrir el buzón mediante IMAP",
-      "body": "Puede que IMAP esté desactivado o que el token actual no pueda abrir este buzón. Si IMAP está desactivado, actívalo así:",
+      "title": "Outlook.com está bloqueando las aplicaciones de correo",
+      "body": "Microsoft inició tu sesión, pero IMAP está desactivado para este buzón. Para activarlo:",
       "step1": "Abre Outlook.com e inicia sesión.",
       "step2": "Ve a Configuración > Correo > Reenvío e IMAP.",
       "step3": "Activa «Permitir que los dispositivos y las aplicaciones usen IMAP» y selecciona Guardar.",
       "outro": "Después vuelve aquí y selecciona Reintentar."
     },
     "imapOffWork": {
-      "title": "No se pudo abrir el buzón mediante IMAP",
-      "body": "Puede que IMAP esté desactivado para {{email}} o que el token actual no pueda abrir ese buzón. Si IMAP está desactivado, pide a tu administrador de TI que lo active y luego selecciona Reintentar."
+      "title": "IMAP está desactivado para este buzón",
+      "body": "Microsoft inició tu sesión, pero tu organización desactivó IMAP para {{email}}. Pide a tu administrador de TI que lo active y luego selecciona Reintentar."
     },
     "signIn": {
       "title": "Vuelve a iniciar sesión en Microsoft",
