@@ -476,10 +476,8 @@ export const api = {
   saveIntegration: (provider, config) => request('POST', `/integrations/${provider}`, config),
   deleteIntegration: (provider) => request('DELETE', `/integrations/${provider}`),
   setMsBuiltinApp: (enabled) => request('PUT', '/integrations/microsoft/builtin-app', { enabled }),
-  // accountId signs in again to repair that account: the server then refuses a different
-  // address instead of adding a second account (poll status 'wrong_account').
-  // kind ('personal' | 'work') picks the app a new account signs in through. mailbox names the
-  // mailbox address to connect when it is not the one the person signs in with.
+  // accountId signs in again for the stored mailbox. For a new account, kind ('personal' |
+  // 'work') picks the app and mailbox optionally selects the address to connect.
   startMsDeviceFlow: async (accountId, kind, mailbox) => {
     const res = await fetch('/oauth/microsoft/device', {
       method: 'POST', credentials: 'include',

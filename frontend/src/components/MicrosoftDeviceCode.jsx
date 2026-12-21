@@ -8,16 +8,15 @@ import AccountErrorCallout from './AccountErrorCallout.jsx';
 // then "checking" while the server waits for the mailbox to accept the first login, then the
 // outcome. Starts as soon as it mounts; unmounting stops it.
 //
-// accountId: sign in again for that account. The server then refuses a different address
-// (status 'wrong_account') instead of adding a second account.
+// accountId: sign in again for that account. A personal alias is checked against the stored
+// mailbox, and a work sign-in must match the stored address.
 // onSignedIn(result) runs once the server has stored the sign-in, whatever the connection did:
 //   result = { accountId, email, connection: 'connected' | 'connecting' | 'failed', code, error }
 // onDone runs from the Done button after an outcome; onCancel from Cancel before one.
 // kind ('personal' | 'work') picks the app a new account signs in through. onStatus(status)
 // reports each step, for the page around it.
-// mailbox: the mailbox address a new sign-in connects, when it is not the address the Microsoft
-// account signs in with (one outside Microsoft, such as a QQ address). It can be changed here,
-// which gets a new code; the server refuses an address the account cannot log in to.
+// mailbox: the address a new sign-in connects after Outlook accepts an IMAP login. It can be
+// changed between polls, which gets a new code.
 export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: initialMailbox = '', onSignedIn, onDone, onCancel, onStatus }) {
   const { t } = useTranslation();
   // starting | pending | checking | done | declined | expired | error | wrong_account | mailbox_needed
@@ -30,6 +29,8 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
   const [attempt, setAttempt] = useState(0);
   const [mailbox, setMailbox] = useState((initialMailbox || '').trim());
   const [draft, setDraft] = useState(initialMailbox || '');
+  const [polling, setPolling] = useState(false);
+  const pollState = useRef(null);
   const signedInRef = useRef(onSignedIn);
   signedInRef.current = onSignedIn;
   const statusRef = useRef(onStatus);
@@ -37,9 +38,12 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
   useEffect(() => { statusRef.current?.(status); }, [status]);
 
   useEffect(() => {
-    let cancelled = false;
+    const current = { cancelled: false, polling: false };
+    pollState.current = current;
     let timer = null;
+    let stored = null;
     setStatus('starting');
+    setPolling(false);
     setFlow(null);
     setResult(null);
     setWrong(null);
@@ -47,18 +51,34 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
     // One poll at a time: after Microsoft approves, the server holds the poll while it waits
     // for the mailbox, so a fixed interval would overlap requests.
     const poll = async (intervalMs) => {
-      if (cancelled) return;
+      if (current.cancelled) return;
+      current.polling = true;
+      setPolling(true);
       let answer;
       try {
         answer = await api.pollMsDeviceFlow();
       } catch (err) {
-        if (!cancelled) { setStatus('error'); setErrorText(err?.message || ''); }
+        if (!current.cancelled) { setStatus('error'); setErrorText(err?.message || ''); }
+        return;
+      } finally {
+        current.polling = ['checking', 'success'].includes(answer?.status);
+        if (!current.cancelled) setPolling(current.polling);
+      }
+      if (current.cancelled) {
+        // Navigating away cannot undo a mailbox the server has already stored.
+        if (!stored && ['checking', 'success'].includes(answer.status)) signedInRef.current?.(answer);
         return;
       }
-      if (cancelled) return;
       if (answer.status === 'pending') { timer = setTimeout(() => poll(intervalMs), intervalMs); return; }
-      if (answer.status === 'checking') { setStatus('checking'); setResult(answer); timer = setTimeout(() => poll(intervalMs), 0); return; }
+      if (answer.status === 'checking') {
+        stored = answer;
+        setStatus('checking');
+        setResult(answer);
+        timer = setTimeout(() => poll(intervalMs), 0);
+        return;
+      }
       if (answer.status === 'success') {
+        stored = null;
         setResult(answer);
         setStatus('done');
         signedInRef.current?.(answer);
@@ -69,17 +89,21 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
       setStatus(['declined', 'expired', 'wrong_account', 'lost', 'mailbox_needed'].includes(answer.status) ? answer.status : 'error');
     };
     api.startMsDeviceFlow(accountId, kind, accountId ? undefined : mailbox || undefined).then((data) => {
-      if (cancelled) return;
+      if (current.cancelled) return;
       setFlow(data);
       setStatus('pending');
       const intervalMs = (data.interval || 5) * 1000;
       timer = setTimeout(() => poll(intervalMs), intervalMs);
     }).catch((err) => {
-      if (cancelled) return;
+      if (current.cancelled) return;
       setStatus('error');
       setErrorText(err?.message || '');
     });
-    return () => { cancelled = true; clearTimeout(timer); };
+    return () => {
+      current.cancelled = true;
+      clearTimeout(timer);
+      if (stored) signedInRef.current?.(stored);
+    };
   }, [accountId, kind, attempt, mailbox]);
 
   const copyCode = async () => {
@@ -114,16 +138,21 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
   );
 
   // A new sign-in can name the mailbox to connect; a changed address needs a new code.
-  const applyMailbox = () => { setMailbox(draft.trim()); setAttempt(a => a + 1); };
+  const applyMailbox = () => {
+    if (pollState.current.polling) return;
+    pollState.current.cancelled = true;
+    setMailbox(draft.trim());
+    setAttempt(a => a + 1);
+  };
   const mailboxField = (always) => (
     <div style={{ marginTop: 14 }}>
       <label htmlFor="ms-mailbox" style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>{t('msSignIn.mailboxLabel')}</label>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <input id="ms-mailbox" type="email" autoComplete="email" value={draft} onChange={e => setDraft(e.target.value)}
+        <input id="ms-mailbox" type="email" autoComplete="email" value={draft} onChange={e => setDraft(e.target.value)} disabled={polling}
           placeholder={t('admin.accounts.emailPh')}
           style={{ flex: '1 1 200px', minWidth: 0, padding: '7px 10px', borderRadius: 7, border: '1px solid var(--border)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: 13 }} />
         {(always || draft.trim() !== mailbox) && (
-          <button type="button" onClick={applyMailbox} disabled={always && !draft.trim()} style={always ? primary : quiet}>{t('msSignIn.newCode')}</button>
+          <button type="button" onClick={applyMailbox} disabled={polling || (always && !draft.trim())} style={always ? primary : quiet}>{t('msSignIn.newCode')}</button>
         )}
       </div>
       <div style={{ ...small, color: 'var(--text-tertiary)', marginTop: 6 }}>{t('msSignIn.mailboxHint')}</div>

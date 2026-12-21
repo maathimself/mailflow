@@ -2392,23 +2392,23 @@
   },
   "accountErrors": {
     "label": {
-      "turnOnImap": "Activer IMAP",
-      "imapOff": "IMAP désactivé",
+      "turnOnImap": "Vérifier IMAP",
+      "imapOff": "Vérifier IMAP",
       "signInAgain": "Se reconnecter",
       "cantConnect": "Connexion impossible",
       "openRow": "Voir le problème et comment le résoudre"
     },
     "imapOffPersonal": {
-      "title": "Outlook.com bloque les applications de messagerie",
-      "body": "Microsoft vous a connecté, mais IMAP est désactivé pour cette boîte aux lettres. Pour l'activer :",
+      "title": "Impossible d’ouvrir la boîte aux lettres via IMAP",
+      "body": "IMAP est peut-être désactivé, ou le jeton actuel ne permet peut-être pas d’ouvrir cette boîte aux lettres. Si IMAP est désactivé, activez-le :",
       "step1": "Ouvrez Outlook.com et connectez-vous.",
       "step2": "Allez dans Paramètres > Courrier > Transfert et IMAP.",
       "step3": "Activez « Autoriser les appareils et les applications à utiliser IMAP », puis sélectionnez Enregistrer.",
       "outro": "Revenez ensuite ici et sélectionnez Réessayer."
     },
     "imapOffWork": {
-      "title": "IMAP est désactivé pour cette boîte aux lettres",
-      "body": "Microsoft vous a connecté, mais votre organisation a désactivé IMAP pour {{email}}. Demandez à votre service informatique de l'activer, puis sélectionnez Réessayer."
+      "title": "Impossible d’ouvrir la boîte aux lettres via IMAP",
+      "body": "IMAP est peut-être désactivé pour {{email}}, ou le jeton actuel ne permet peut-être pas d’ouvrir cette boîte aux lettres. Si IMAP est désactivé, demandez à votre service informatique de l’activer, puis sélectionnez Réessayer."
     },
     "signIn": {
       "title": "Se reconnecter à Microsoft",

@@ -2392,23 +2392,23 @@
   },
   "accountErrors": {
     "label": {
-      "turnOnImap": "IMAP 켜기",
-      "imapOff": "IMAP 꺼짐",
+      "turnOnImap": "IMAP 확인",
+      "imapOff": "IMAP 확인",
       "signInAgain": "다시 로그인",
       "cantConnect": "연결할 수 없음",
       "openRow": "문제와 해결 방법 보기"
     },
     "imapOffPersonal": {
-      "title": "Outlook.com이 메일 앱을 차단하고 있습니다",
-      "body": "Microsoft 로그인은 되었지만 이 사서함의 IMAP이 꺼져 있습니다. 켜는 방법:",
+      "title": "IMAP을 통해 사서함을 열 수 없습니다",
+      "body": "IMAP이 꺼져 있거나 현재 토큰으로 이 사서함을 열 수 없을 수 있습니다. IMAP이 꺼져 있다면 다음과 같이 켜세요.",
       "step1": "Outlook.com을 열고 로그인합니다.",
       "step2": "설정 > 메일 > 전달 및 IMAP으로 이동합니다.",
       "step3": "'디바이스 및 앱에서 IMAP 사용 허용'을 켠 다음 저장을 선택합니다.",
       "outro": "그런 다음 여기로 돌아와 다시 시도를 선택하세요."
     },
     "imapOffWork": {
-      "title": "이 사서함의 IMAP이 꺼져 있습니다",
-      "body": "Microsoft 로그인은 되었지만 조직에서 {{email}}의 IMAP을 꺼 두었습니다. IT 관리자에게 켜 달라고 요청한 다음 다시 시도를 선택하세요."
+      "title": "IMAP을 통해 사서함을 열 수 없습니다",
+      "body": "{{email}}의 IMAP이 꺼져 있거나 현재 토큰으로 해당 사서함을 열 수 없을 수 있습니다. IMAP이 꺼져 있다면 IT 관리자에게 켜 달라고 요청한 뒤 다시 시도를 선택하세요."
     },
     "signIn": {
       "title": "Microsoft에 다시 로그인하세요",

@@ -513,6 +513,45 @@ describe('the Outlook address to connect', () => {
     assert.equal(state(), 'pending');
   });
 
+  test('a poll locks mailbox edits and new codes until Microsoft reports that approval is still pending', async () => {
+    await openAdd('builtin');
+    let finishPoll;
+    const response = new Promise(resolve => { finishPoll = resolve; });
+    api.startMsDeviceFlow = async (...args) => {
+      deviceArgs.push(args);
+      return { userCode: 'TESTCODE', interval: 0.15 };
+    };
+    api.pollMsDeviceFlow = () => response;
+    await click(tile('microsoftPersonal'));
+    await setValue(field(), 'mailbox@example.test');
+    const newCode = byText('button', 'msSignIn.newCode');
+    assert.equal(newCode.disabled, false);
+    await wait(180);
+    assert.equal(field().disabled, true);
+    assert.equal(newCode.disabled, true);
+    await click(newCode);
+    assert.equal(deviceArgs.length, 1);
+    await act(async () => finishPoll({ status: 'pending' }));
+    assert.equal(field().disabled, false);
+    await click(newCode);
+    assert.deepEqual(deviceArgs.at(-1), [null, 'personal', 'mailbox@example.test']);
+  });
+
+  test('leaving while a poll stores the mailbox refreshes the account list', async () => {
+    await openAdd('builtin');
+    let finishPoll;
+    const response = new Promise(resolve => { finishPoll = resolve; });
+    let polling = false;
+    api.pollMsDeviceFlow = () => { polling = true; return response; };
+    await click(tile('microsoftPersonal'));
+    await until(() => polling);
+    await click(byText('button', 'common.cancel'));
+    assert.ok(text().includes('addAccount.title'));
+    const before = reloaded;
+    await act(async () => finishPoll({ status: 'checking', accountId: 'new-1', email: 'mailbox@example.test' }));
+    assert.equal(reloaded, before + 1);
+  });
+
   test('an account whose main address is not Outlook is asked for the mailbox, and signs in again with it', async () => {
     await openAdd('builtin');
     polls.push({ status: 'mailbox_needed', signedInAs: '10000001@qq.com', error: 'main address' });

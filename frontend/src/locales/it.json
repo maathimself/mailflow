@@ -2392,23 +2392,23 @@
   },
   "accountErrors": {
     "label": {
-      "turnOnImap": "Attiva IMAP",
-      "imapOff": "IMAP disattivato",
+      "turnOnImap": "Controlla IMAP",
+      "imapOff": "Controlla IMAP",
       "signInAgain": "Accedi di nuovo",
       "cantConnect": "Connessione non riuscita",
       "openRow": "Mostra il problema e come risolverlo"
     },
     "imapOffPersonal": {
-      "title": "Outlook.com sta bloccando le app di posta",
-      "body": "Microsoft ti ha fatto accedere, ma IMAP è disattivato per questa casella. Per attivarlo:",
+      "title": "Impossibile aprire la casella tramite IMAP",
+      "body": "IMAP potrebbe essere disattivato oppure il token attuale potrebbe non avere accesso a questa casella. Se IMAP è disattivato, attivalo così:",
       "step1": "Apri Outlook.com e accedi.",
       "step2": "Vai a Impostazioni > Posta > Inoltro e IMAP.",
       "step3": "Attiva «Consenti a dispositivi e app di usare IMAP», poi seleziona Salva.",
       "outro": "Poi torna qui e seleziona Riprova."
     },
     "imapOffWork": {
-      "title": "IMAP è disattivato per questa casella",
-      "body": "Microsoft ti ha fatto accedere, ma la tua organizzazione ha disattivato IMAP per {{email}}. Chiedi al tuo reparto IT di attivarlo, poi seleziona Riprova."
+      "title": "Impossibile aprire la casella tramite IMAP",
+      "body": "IMAP potrebbe essere disattivato per {{email}} oppure il token attuale potrebbe non avere accesso alla casella. Se IMAP è disattivato, chiedi all’amministratore IT di attivarlo, quindi seleziona Riprova."
     },
     "signIn": {
       "title": "Accedi di nuovo a Microsoft",

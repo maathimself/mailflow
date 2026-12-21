@@ -2392,23 +2392,23 @@
   },
   "accountErrors": {
     "label": {
-      "turnOnImap": "Turn on IMAP",
-      "imapOff": "IMAP is off",
+      "turnOnImap": "Check IMAP",
+      "imapOff": "Check IMAP",
       "signInAgain": "Sign in again",
       "cantConnect": "Can't connect",
       "openRow": "Show what's wrong and how to fix it"
     },
     "imapOffPersonal": {
-      "title": "Outlook.com is blocking mail apps",
-      "body": "Microsoft signed you in, but IMAP is turned off for this mailbox. To turn it on:",
+      "title": "Could not open the mailbox over IMAP",
+      "body": "IMAP may be turned off, or the current token may be unable to open this mailbox. If IMAP is off, turn it on:",
       "step1": "Open Outlook.com and sign in.",
       "step2": "Go to Settings > Mail > Forwarding and IMAP.",
       "step3": "Turn on Let devices and apps use IMAP, then select Save.",
       "outro": "Then come back here and select Try again."
     },
     "imapOffWork": {
-      "title": "IMAP is turned off for this mailbox",
-      "body": "Microsoft signed you in, but your organization has turned off IMAP for {{email}}. Ask your IT administrator to turn it on, then select Try again."
+      "title": "Could not open the mailbox over IMAP",
+      "body": "IMAP may be turned off for {{email}}, or the current token may be unable to open that mailbox. If IMAP is off, ask your IT administrator to turn it on, then select Try again."
     },
     "signIn": {
       "title": "Sign in to Microsoft again",

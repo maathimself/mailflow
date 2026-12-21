@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   query: vi.fn(),
   withTransaction: vi.fn(),
   jwtVerify: vi.fn(),
+  checkImapLogin: vi.fn(),
 }));
 
 vi.mock('../index.js', () => ({ imapManager: mocks.imapManager }));
@@ -12,6 +13,10 @@ vi.mock('../services/db.js', () => ({ query: mocks.query, withTransaction: mocks
 vi.mock('../services/encryption.js', () => ({ encrypt: (v) => v, decrypt: (v) => v }));
 vi.mock('jose', () => ({ createRemoteJWKSet: vi.fn(() => ({})), jwtVerify: mocks.jwtVerify }));
 vi.mock('../services/microsoftBuiltinApp.js', () => ({ MAILFLOW_MS_CLIENT_ID: 'builtin-app-id' }));
+vi.mock('../services/imapManager.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  checkImapLogin: mocks.checkImapLogin,
+}));
 
 import express from 'express';
 import oauthRoutes from './oauth.js';
@@ -93,6 +98,7 @@ describe('repairing an account by signing in again', () => {
     mocks.jwtVerify.mockReset().mockImplementation(async () => ({ payload: { email: signedInAs, name: 'Maria', email_verified: true } }));
     mocks.imapManager.connectAccount.mockReset().mockResolvedValue(true);
     mocks.imapManager.clearConnectCooldown.mockReset();
+    mocks.checkImapLogin.mockReset().mockRejectedValue(new Error('AUTHENTICATE failed.'));
     vi.stubGlobal('fetch', vi.fn(async (url) => {
       if (url.endsWith('/devicecode')) {
         return { ok: true, json: async () => ({ device_code: 'dc', user_code: 'K7QWZP2M', verification_uri: 'https://microsoft.com/devicelogin', expires_in: 900, interval: 5 }) };
@@ -108,14 +114,25 @@ describe('repairing an account by signing in again', () => {
   });
   const poll = async () => (await realFetch(`${base}/oauth/microsoft/device/poll`)).json();
 
-  it('reports a different address and stores nothing', async () => {
+  it('refuses a different personal sign-in that cannot open the stored mailbox', async () => {
     signedInAs = 'someone.else@hotmail.com';
     expect((await startDevice({ accountId: '11111111-1111-4111-8111-111111111111' })).status).toBe(200);
-    expect(await poll()).toEqual({ status: 'wrong_account', signedInAs: 'someone.else@hotmail.com', expected: 'Maria.Lopez@outlook.com' });
+    expect(await poll()).toMatchObject({ status: 'error', error: expect.stringContaining('Could not log in') });
+    expect(mocks.checkImapLogin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ auth_user: 'Maria.Lopez@outlook.com' }));
     expect(writes()).toEqual([]);
     expect(mocks.imapManager.connectAccount).not.toHaveBeenCalled();
     // The flow is over: a second poll has nothing pending.
     expect((await poll()).status).toBe('lost');
+  });
+
+  it('still reports a different sign-in address for a work account', async () => {
+    process.env.MS_CLIENT_ID = 'own-app-id';
+    process.env.MS_TENANT_ID = 'organizations';
+    signedInAs = 'other@contoso.example';
+    expect((await startDevice({ accountId: '66666666-6666-4666-8666-666666666666' })).status).toBe(200);
+    expect(await poll()).toEqual({ status: 'wrong_account', signedInAs, expected: 'maria@contoso.example' });
+    expect(mocks.checkImapLogin).not.toHaveBeenCalled();
+    expect(writes()).toEqual([]);
   });
 
   it('updates the account it was started for when the address matches without regard to case', async () => {
@@ -405,5 +422,18 @@ describe('repairing an account by signing in again', () => {
       result: { provider: 'microsoft', accountId: '11111111-1111-4111-8111-111111111111', email: 'Maria.Lopez@outlook.com', connection: 'connected' },
     });
     expect(writes()[0][1][5]).toBe('11111111-1111-4111-8111-111111111111');
+  });
+
+  it('refuses a personal redirect sign-in for a work repair with a different address', async () => {
+    process.env.MS_CLIENT_ID = 'own-app-id';
+    process.env.MS_CLIENT_SECRET = 'secret';
+    process.env.MS_TENANT_ID = 'common';
+    process.env.MS_REDIRECT_URI = 'https://mail.example/oauth/microsoft/callback';
+    mocks.jwtVerify.mockResolvedValue({ payload: { email: 'other@outlook.com', tid: '9188040d-6c67-4c5b-b112-36a304b66dad' } });
+    await realFetch(`${base}/oauth/microsoft?accountId=66666666-6666-4666-8666-666666666666`, { redirect: 'manual' });
+    const cb = await realFetch(`${base}/oauth/microsoft/callback?code=c&state=${session.oauthNonce}`, { redirect: 'manual' });
+    expect(cb.headers.get('location')).toBe('/?oauth_error=wrong_account&oauth_result=1');
+    expect(mocks.checkImapLogin).not.toHaveBeenCalled();
+    expect(writes()).toEqual([]);
   });
 });

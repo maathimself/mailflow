@@ -132,7 +132,7 @@ describe('connecting a Microsoft mailbox whose address is not the account\'s sig
     expect(mocks.checkImapLogin.mock.calls[0][0]).toMatchObject({
       email_address: 'mailboxone@outlook.com', auth_user: 'mailboxone@outlook.com',
       imap_host: 'outlook.office365.com', imap_port: 993, imap_tls: true,
-      oauth_provider: 'microsoft', oauth_access_token: 'at',
+      oauth_provider: 'microsoft', oauth_access_token: 'at', oauth_tenant_id: 'consumers',
     });
     // One new account under the Outlook address, logging in with it; the QQ account is untouched.
     const [[sql, params], ...rest] = writes();
@@ -163,7 +163,7 @@ describe('connecting a Microsoft mailbox whose address is not the account\'s sig
     await startDevice({ kind: 'personal', mailbox: 'someone.else@outlook.com' });
     expect(await poll()).toEqual({
       status: 'error',
-      error: 'Could not log in to s***@outlook.com with this Microsoft account: the address does not belong to it, or IMAP login with it failed.',
+      error: 'Could not log in to the specified mailbox with this Microsoft account. The address may belong to another account, or IMAP login may have failed.',
     });
     // Neither the logs nor the answer carry the full address, nor the server's own text.
     const logged = [...console.log.mock.calls, ...console.error.mock.calls].flat().map(String).join('\n');
@@ -177,14 +177,14 @@ describe('connecting a Microsoft mailbox whose address is not the account\'s sig
     expect(mocks.imapManager.connectAccount).not.toHaveBeenCalled();
   });
 
-  // Outlook can send this as the NO to AUTHENTICATE itself, so it proves nothing: nothing is
-  // stored, and the answer says how to turn IMAP on.
-  it('refuses a mailbox whose IMAP is turned off, saying how to turn it on, and stores nothing', async () => {
+  it('explains both causes and gives personal IMAP instructions for a custom-domain mailbox', async () => {
     mocks.checkImapLogin.mockRejectedValue(new Error('User is authenticated but not connected.'));
-    await startDevice({ kind: 'personal', mailbox: 'mailboxone@outlook.com' });
+    await startDevice({ kind: 'personal', mailbox: 'mailbox@example.test' });
     const res = await poll();
     expect(res.status).toBe('error');
-    expect(res.error).toBe('Microsoft could not open m***@outlook.com over IMAP: IMAP may be turned off for it. Turn it on in Outlook.com under Settings > Mail > Forwarding and IMAP, then sign in again.');
+    expect(res.error).toContain('IMAP may be turned off, or this sign-in’s token may not be able to open the specified mailbox.');
+    expect(res.error).toContain('Settings > Mail > Forwarding and IMAP');
+    expect(res.error).not.toContain('IT administrator');
     expect(writes()).toEqual([]);
     expect(mocks.imapManager.connectAccount).not.toHaveBeenCalled();
   });
@@ -207,25 +207,26 @@ describe('connecting a Microsoft mailbox whose address is not the account\'s sig
     expect(writes()).toHaveLength(1);
   });
 
-  // Naming the address the token already carries is no new claim: the sign-in connects as before,
-  // and a failing IMAP login is the account's own error afterwards, not a refused sign-in.
   it.each([
-    ['exactly', 'new.person@outlook.com'],
-    ['in other case', 'New.Person@Outlook.com'],
-  ])('a mailbox equal to the sign-in name %s connects as before, with no extra login', async (_l, mailbox) => {
-    claims = { email: 'new.person@outlook.com', tid: MSA_TID };
+    ['on a Microsoft domain', 'new.person@outlook.com', 'new.person@outlook.com'],
+    ['on a custom domain, in other case', 'mailbox@example.test', 'Mailbox@Example.test'],
+  ])('checks and connects a named mailbox equal to the sign-in name %s', async (_label, email, mailbox) => {
+    claims = { email, tid: MSA_TID };
     await startDevice({ kind: 'personal', mailbox });
-    expect((await poll()).status).toBe('checking');
-    expect(mocks.checkImapLogin).not.toHaveBeenCalled();
-    expect(writes()).toHaveLength(1);
+    expect(await poll()).toEqual({ status: 'checking', accountId: 'new-1', email: mailbox });
+    expect(mocks.checkImapLogin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ email_address: mailbox, auth_user: mailbox }));
+    expect(writes()[0][1][2]).toBe(mailbox);
   });
 
-  it('a mailbox equal to a sign-in name outside Microsoft still asks for the Outlook address', async () => {
-    claims = { email: '2233445566@qq.com', tid: MSA_TID };
-    await startDevice({ kind: 'personal', mailbox: '2233445566@qq.com' });
-    expect((await poll()).status).toBe('mailbox_needed');
-    expect(mocks.checkImapLogin).not.toHaveBeenCalled();
+  it('refuses a named mailbox equal to a custom-domain sign-in when the login check fails', async () => {
+    const email = 'mailbox@example.test';
+    claims = { email, tid: MSA_TID };
+    mocks.checkImapLogin.mockRejectedValue(new Error('AUTHENTICATE failed.'));
+    await startDevice({ kind: 'personal', mailbox: email });
+    expect((await poll()).status).toBe('error');
+    expect(mocks.checkImapLogin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ auth_user: email }));
     expect(writes()).toEqual([]);
+    expect(mocks.imapManager.connectAccount).not.toHaveBeenCalled();
   });
 
   it('refuses to name a mailbox for a work or school account, and stores nothing', async () => {
@@ -274,7 +275,7 @@ describe('connecting a Microsoft mailbox whose address is not the account\'s sig
       { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', user_id: 'user-1', email_address: 'DUP@outlook.com', imap_host: 'outlook.office365.com', oauth_provider: 'microsoft' },
     );
     await startDevice({ kind: 'personal' });
-    expect(await poll()).toEqual({ status: 'error', error: 'Several accounts already use D***@Outlook.com. Remove the extra ones under Accounts, then sign in again.' });
+    expect(await poll()).toEqual({ status: 'error', error: 'Several accounts already use this address. Remove the extra ones under Accounts, then sign in again.' });
     expect(writes()).toEqual([]);
   });
 
@@ -325,26 +326,79 @@ describe('connecting a Microsoft mailbox whose address is not the account\'s sig
     expect(mocks.imapManager.connectAccount).not.toHaveBeenCalled();
   });
 
+  it.each(['device', 'redirect'])('repairs the stored alias with its saved login after a Microsoft-domain %s sign-in', async (method) => {
+    claims = { email: 'primary@outlook.com', tid: MSA_TID };
+    const alias = { ...ALIAS_ROW, id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+      email_address: 'alias@outlook.com', auth_user: 'mailbox-login@outlook.com' };
+    extraRows.push(alias);
+    if (method === 'device') {
+      expect((await startDevice({ accountId: alias.id })).status).toBe(200);
+      expect(await poll()).toEqual({ status: 'checking', accountId: alias.id, email: alias.email_address });
+    } else {
+      const cb = await redirectSignIn(alias.id);
+      expect(cb.headers.get('location')).toBe('/?oauth_success=microsoft&oauth_result=1');
+      expect(session.oauthResult).toMatchObject({ accountId: alias.id, email: alias.email_address });
+    }
+    expect(mocks.checkImapLogin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      email_address: alias.email_address, auth_user: alias.auth_user, oauth_tenant_id: 'consumers',
+    }));
+    expect(writes()).toHaveLength(1);
+    const [[sql, params]] = writes();
+    expect(sql).toMatch(/^\s*UPDATE email_accounts SET/);
+    expect(sql).not.toContain('auth_user =');
+    expect(params[5]).toBe(alias.id);
+  });
+
   it.each([
     ['not an address', 'mailboxone'], ['not a string', 42],
     ['carrying SOH', 'mail\x01box@outlook.com'], ['carrying DEL', 'mailboxone@outlook.com\x7f'],
     ['carrying a tab inside', 'mail\tbox@outlook.com'], ['ending in a control character', 'mailboxone@outlook.com\x1f'],
     ['starting with a newline', '\nmailboxone@outlook.com'],
+    ['non-ASCII in the user name', 'máilbox@example.test'], ['non-ASCII in the domain', 'mailbox@éxample.test'],
   ])('refuses a mailbox that is %s', async (_l, mailbox) => {
     const res = await startDevice({ kind: 'personal', mailbox });
     expect(res.status).toBe(400);
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
-  // Microsoft's own page (redirect) has nowhere to name a mailbox: it keeps its behavior.
-  it('a redirect sign-in under a non-Microsoft address adds that address as before', async () => {
+  const redirectSignIn = async (accountId) => {
     process.env.MS_CLIENT_ID = 'own-app-id';
     process.env.MS_CLIENT_SECRET = 'secret';
     process.env.MS_TENANT_ID = 'common';
     process.env.MS_REDIRECT_URI = 'https://mail.example/oauth/microsoft/callback';
+    const query = accountId ? `?accountId=${accountId}` : '';
+    expect((await realFetch(`${base}/oauth/microsoft${query}`, { redirect: 'manual' })).status).toBe(302);
+    return realFetch(`${base}/oauth/microsoft/callback?code=c&state=${session.oauthNonce}`, { redirect: 'manual' });
+  };
+
+  it('keeps case-ambiguous addresses out of the redirect URL', async () => {
+    claims = { email: 'Dup@example.test', tid: MSA_TID };
+    extraRows.push(
+      { ...ALIAS_ROW, email_address: 'dup@example.test' },
+      { ...ALIAS_ROW, email_address: 'DUP@example.test' },
+    );
+    const cb = await redirectSignIn();
+    const location = new URL(cb.headers.get('location'), base);
+    const error = location.searchParams.get('oauth_error');
+    expect(error).toMatch(/^Several accounts already use this address\./);
+    expect(decodeURIComponent(location.search)).not.toMatch(/@|example\.test/);
+    expect(writes()).toEqual([]);
+  });
+
+  it('keeps mailbox login failures free of addresses in the redirect URL', async () => {
+    claims = { email: 'primary@outlook.com', tid: MSA_TID };
+    mocks.checkImapLogin.mockRejectedValue(new Error('User is authenticated but not connected. mailbox.two@outlook.com'));
+    const cb = await redirectSignIn(ALIAS_ROW.id);
+    const location = new URL(cb.headers.get('location'), base);
+    expect(location.searchParams.get('oauth_error')).toContain('the specified mailbox');
+    expect(decodeURIComponent(location.search)).not.toMatch(/@|outlook\.com\s+over/i);
+    expect(writes()).toEqual([]);
+  });
+
+  // Microsoft's own page (redirect) has nowhere to name a mailbox for a new account.
+  it('a redirect sign-in under a non-Microsoft address adds that address as before', async () => {
     claims = { email: 'someone@gmail.com', tid: MSA_TID };
-    expect((await realFetch(`${base}/oauth/microsoft`, { redirect: 'manual' })).status).toBe(302);
-    const cb = await realFetch(`${base}/oauth/microsoft/callback?code=c&state=${session.oauthNonce}`, { redirect: 'manual' });
+    const cb = await redirectSignIn();
     expect(cb.headers.get('location')).toBe('/?oauth_success=microsoft&oauth_result=1');
     expect(mocks.checkImapLogin).not.toHaveBeenCalled();
     const [[sql, params]] = writes();
@@ -353,12 +407,7 @@ describe('connecting a Microsoft mailbox whose address is not the account\'s sig
   });
 
   it('a redirect sign-in whose address is on another server is refused as before, with no address in the URL', async () => {
-    process.env.MS_CLIENT_ID = 'own-app-id';
-    process.env.MS_CLIENT_SECRET = 'secret';
-    process.env.MS_TENANT_ID = 'common';
-    process.env.MS_REDIRECT_URI = 'https://mail.example/oauth/microsoft/callback';
-    await realFetch(`${base}/oauth/microsoft`, { redirect: 'manual' });
-    const cb = await realFetch(`${base}/oauth/microsoft/callback?code=c&state=${session.oauthNonce}`, { redirect: 'manual' });
+    const cb = await redirectSignIn();
     const location = cb.headers.get('location');
     expect(location).toBe(`/?oauth_error=${encodeURIComponent('An account with this address is already set up on a non-Microsoft mail server')}`);
     expect(location).not.toMatch(/qq\.com|mailbox/i);

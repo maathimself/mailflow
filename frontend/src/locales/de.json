@@ -2392,23 +2392,23 @@
   },
   "accountErrors": {
     "label": {
-      "turnOnImap": "IMAP einschalten",
-      "imapOff": "IMAP ist aus",
+      "turnOnImap": "IMAP prüfen",
+      "imapOff": "IMAP prüfen",
       "signInAgain": "Erneut anmelden",
       "cantConnect": "Keine Verbindung",
       "openRow": "Zeigen, was nicht stimmt und wie es sich beheben lässt"
     },
     "imapOffPersonal": {
-      "title": "Outlook.com sperrt E-Mail-Apps",
-      "body": "Microsoft hat Sie angemeldet, aber IMAP ist für dieses Postfach ausgeschaltet. So schalten Sie es ein:",
+      "title": "Postfach konnte nicht über IMAP geöffnet werden",
+      "body": "IMAP ist möglicherweise ausgeschaltet, oder das aktuelle Token erlaubt keinen Zugriff auf dieses Postfach. Wenn IMAP ausgeschaltet ist, schalten Sie es so ein:",
       "step1": "Öffnen Sie Outlook.com und melden Sie sich an.",
       "step2": "Gehen Sie zu Einstellungen > E-Mail > Weiterleitung und IMAP.",
       "step3": "Schalten Sie „Geräten und Apps die Verwendung von IMAP erlauben“ ein und wählen Sie Speichern.",
       "outro": "Kommen Sie dann hierher zurück und wählen Sie Erneut versuchen."
     },
     "imapOffWork": {
-      "title": "IMAP ist für dieses Postfach ausgeschaltet",
-      "body": "Microsoft hat Sie angemeldet, aber Ihre Organisation hat IMAP für {{email}} ausgeschaltet. Bitten Sie Ihre IT-Abteilung, es einzuschalten, und wählen Sie dann Erneut versuchen."
+      "title": "Postfach konnte nicht über IMAP geöffnet werden",
+      "body": "IMAP ist für {{email}} möglicherweise ausgeschaltet, oder das aktuelle Token erlaubt keinen Zugriff auf das Postfach. Wenn IMAP ausgeschaltet ist, bitten Sie Ihre IT-Abteilung, es einzuschalten, und wählen Sie dann Erneut versuchen."
     },
     "signIn": {
       "title": "Erneut bei Microsoft anmelden",
