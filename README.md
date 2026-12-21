@@ -704,7 +704,7 @@ MailFlow remains a self-hosted web app, but the repository includes native wrapp
 - On first launch, the native wrapper prompts for the MailFlow server URL, such as `https://mail.your-domain.com`, stores it locally, and connects to that server.
 - Native package sources live under `frontend/packages`.
 
-Prebuilt apps for Windows, macOS, Linux and Android are attached to each [GitHub release](https://github.com/maathimself/mailflow/releases/latest). To build them yourself from source:
+Prebuilt apps for Windows, macOS, Linux and Android are attached to each [GitHub release](https://github.com/maathimself/mailflow/releases/latest). The Android app is also on [Google Play](https://play.google.com/store/apps/details?id=sh.mailflow.app). To build them yourself from source:
 
 ```bash
 cd frontend
