@@ -7,7 +7,7 @@ vi.mock('../middleware/auth.js', () => ({
 }));
 vi.mock('../index.js', () => ({
   imapManager: {
-    ensureFolder: vi.fn(), moveMessage: vi.fn(), _guardMoveUid: vi.fn(), _unguardMoveUid: vi.fn(),
+    ensureFolder: vi.fn(), bulkMoveMessages: vi.fn(), _guardMoveUid: vi.fn(), _unguardMoveUid: vi.fn(),
     syncFolderOnDemand: vi.fn(), broadcast: vi.fn(), scheduleCountRefresh: vi.fn(),
   },
 }));
@@ -214,7 +214,18 @@ describe('POST /api/mail/messages/:id/snooze — Snoozed folder path', () => {
     snoozes = [];
     unmodelled = [];
     imapManager.ensureFolder.mockResolvedValue({ path: 'INBOX.Snoozed', created: false });
-    imapManager.moveMessage.mockResolvedValue(7);
+    moveTo({ 42: 7 });
+  });
+
+  // bulkMoveMessages as the server answers it: `newUids` maps a source uid to its uid in Snoozed
+  // (null: moved, new uid unknown); a uid it leaves out did not move.
+  const moveTo = (newUids) => imapManager.bulkMoveMessages.mockImplementation(async (_account, uids) => {
+    const succeeded = uids.filter(uid => uid in newUids);
+    return {
+      uidMap: new Map(succeeded.filter(uid => newUids[uid] != null).map(uid => [Number(uid), newUids[uid]])),
+      succeeded,
+      failed: uids.filter(uid => !(uid in newUids)),
+    };
   });
 
   const snooze = async () => {
@@ -237,7 +248,7 @@ describe('POST /api/mail/messages/:id/snooze — Snoozed folder path', () => {
       message_id_header: '<a@example.com>', original_folder: 'INBOX', snoozed_folder: path,
     })]);
     expect(countedPaths()).toEqual(['INBOX', path]);
-    expect(imapManager.moveMessage).toHaveBeenCalledWith(ACCOUNT, 42, 'INBOX', path);
+    expect(imapManager.bulkMoveMessages).toHaveBeenCalledWith(ACCOUNT, [42], 'INBOX', path);
     expect(imapManager.ensureFolder).toHaveBeenCalledWith(ACCOUNT, 'Snoozed', { resolvePath: true });
   });
 
@@ -247,11 +258,11 @@ describe('POST /api/mail/messages/:id/snooze — Snoozed folder path', () => {
       id: REPLY_ID, account_id: ACCOUNT_ID, uid: 43, folder: 'INBOX', is_read: true, thread_id: 'thread-1',
       message_id: '<b@example.com>', in_reply_to: '<a@example.com>', thread_references: '<a@example.com>',
     });
-    imapManager.moveMessage.mockResolvedValueOnce(7).mockResolvedValueOnce(8);
+    moveTo({ 42: 7, 43: 8 });
     expect((await snooze()).status).toBe(200);
-    expect(imapManager.moveMessage.mock.calls).toEqual([
-      [ACCOUNT, 42, 'INBOX', 'INBOX.Snoozed'],
-      [ACCOUNT, 43, 'INBOX', 'INBOX.Snoozed'],
+    // One MOVE for the conversation, the message acted on first.
+    expect(imapManager.bulkMoveMessages.mock.calls).toEqual([
+      [ACCOUNT, [42, 43], 'INBOX', 'INBOX.Snoozed'],
     ]);
     expect(messages).toMatchObject([{ folder: 'INBOX.Snoozed', uid: 7 }, { folder: 'INBOX.Snoozed', uid: 8 }]);
     expect(snoozes).toEqual([
@@ -263,7 +274,7 @@ describe('POST /api/mail/messages/:id/snooze — Snoozed folder path', () => {
 
   // The source uid can belong to another message in Snoozed (#665), so the row is not kept on it.
   it('without a new uid, drops the row and pulls the Snoozed folder, and still records the snooze', async () => {
-    imapManager.moveMessage.mockResolvedValue(null);
+    moveTo({ 42: null });
     imapManager.syncFolderOnDemand.mockResolvedValue(undefined);
     expect((await snooze()).status).toBe(200);
     expect(messages).toEqual([]);
@@ -288,12 +299,12 @@ describe('POST /api/mail/messages/:id/snooze — Snoozed folder path', () => {
     } finally {
       error.mockRestore();
     }
-    expect(imapManager.moveMessage).toHaveBeenCalled();
+    expect(imapManager.bulkMoveMessages).toHaveBeenCalled();
     expect(snoozes).toEqual([expect.objectContaining({ message_id_header: '<a@example.com>', original_folder: 'INBOX', snoozed_folder: 'INBOX.Snoozed' })]);
   });
 
   it('leaves no record behind when the move fails', async () => {
-    imapManager.moveMessage.mockRejectedValue(new Error('NO [TRYCREATE]'));
+    moveTo({});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       expect((await snooze()).status).toBe(500);
@@ -304,10 +315,72 @@ describe('POST /api/mail/messages/:id/snooze — Snoozed folder path', () => {
     expect(message.folder).toBe('INBOX');
   });
 
+  const withReply = () => {
+    message.thread_id = 'thread-1';
+    const reply = {
+      id: REPLY_ID, account_id: ACCOUNT_ID, uid: 43, folder: 'INBOX', is_read: true, thread_id: 'thread-1',
+      message_id: '<b@example.com>', in_reply_to: '<a@example.com>', thread_references: '<a@example.com>',
+    };
+    messages.push(reply);
+    return reply;
+  };
+
+  it('snoozes the rest of the conversation when one of its messages does not move', async () => {
+    const reply = withReply();
+    moveTo({ 42: 7 });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await snooze()).status).toBe(200);
+    } finally {
+      error.mockRestore();
+    }
+    expect(message).toMatchObject({ folder: 'INBOX.Snoozed', uid: 7 });
+    expect(reply).toMatchObject({ folder: 'INBOX', uid: 43 });
+    expect(snoozes.map(r => r.message_id_header)).toEqual(['<a@example.com>']);
+    expect(countedPaths()).toEqual(['INBOX', 'INBOX.Snoozed']);
+  });
+
+  // One MOVE takes the conversation, so the message acted on can fail while the others move. Those
+  // are snoozed (record and row), and the answer is still a failure for the message acted on.
+  it('fails when the message acted on does not move, keeping the others that did snoozed', async () => {
+    const reply = withReply();
+    moveTo({ 43: 8 });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await snooze()).status).toBe(500);
+    } finally {
+      error.mockRestore();
+    }
+    expect(message).toMatchObject({ folder: 'INBOX', uid: 42 });
+    expect(reply).toMatchObject({ folder: 'INBOX.Snoozed', uid: 8 });
+    expect(snoozes.map(r => r.message_id_header)).toEqual(['<b@example.com>']);
+  });
+
+  it('moves a conversation of more than SNOOZE_MOVE_BATCH messages in batches', async () => {
+    message.thread_id = 'thread-1';
+    const newUids = { 42: 1000 };
+    let prev = '<a@example.com>';
+    for (let i = 0; i < 501; i++) {
+      const mid = `<r${i}@example.com>`;
+      messages.push({
+        id: `d4d4d4d4-4444-4444-8444-${String(i).padStart(12, '0')}`, account_id: ACCOUNT_ID, uid: 100 + i, folder: 'INBOX',
+        is_read: true, thread_id: 'thread-1', message_id: mid, in_reply_to: prev, thread_references: prev,
+      });
+      newUids[100 + i] = 2000 + i;
+      prev = mid;
+    }
+    moveTo(newUids);
+    expect((await snooze()).status).toBe(200);
+    expect(imapManager.bulkMoveMessages.mock.calls.map(([, uids]) => uids.length)).toEqual([500, 2]);
+    expect(imapManager.bulkMoveMessages.mock.calls[0][1][0]).toBe(42);
+    expect(messages.every(m => m.folder === 'INBOX.Snoozed')).toBe(true);
+    expect(snoozes).toHaveLength(502);
+  });
+
   it('refuses a message that is already in the Snoozed folder', async () => {
     message.folder = 'INBOX.Snoozed';
     expect((await snooze()).status).toBe(400);
-    expect(imapManager.moveMessage).not.toHaveBeenCalled();
+    expect(imapManager.bulkMoveMessages).not.toHaveBeenCalled();
     expect(snoozes).toEqual([]);
   });
 

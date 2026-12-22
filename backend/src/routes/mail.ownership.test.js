@@ -102,6 +102,8 @@ beforeEach(() => {
     fetchRawMessage: vi.fn(() => Promise.resolve(Buffer.from('Subject: Hello\r\n\r\nBody'))),
     snoozedRows: vi.fn(() => Promise.resolve([])),
     isWakingSnooze: vi.fn(() => false),
+    // Moved, new uids unknown: what a server without UIDPLUS answers.
+    bulkMoveMessages: vi.fn((_account, uids) => Promise.resolve({ uidMap: new Map(), succeeded: uids, failed: [] })),
   });
 });
 

@@ -2354,6 +2354,10 @@ async function replyChainOf(msg) {
 
 // How many other messages one snooze may take along by id (`with`).
 export const SNOOZE_WITH_MAX = 500;
+// Messages per MOVE when a snooze takes a conversation: as many as a bulk archive moves at once.
+export const SNOOZE_MOVE_BATCH = 500;
+// Messages an Unsnooze brings back before it answers; the rest of the conversation follows.
+export const UNSNOOZE_INLINE_MAX = 25;
 
 // What one snooze takes (#923): the reply chain gatherSnoozeConversation finds, plus the messages
 // the reader saw grouped with `msg` and named in `withIds`. The conversation list groups by subject
@@ -2504,55 +2508,78 @@ router.post('/messages/:id/snooze', async (req, res) => {
     return res.status(400).json({ error: 'Message is already in Snoozed folder' });
   }
 
-  for (const tm of convo) {
-    imapManager._guardMoveUid(tm.account_id, tm.folder, tm.uid);
-    try {
-      // The record goes in before the move. Written after it, a failed row update or a restart
-      // in between left the message in Snoozed with nothing to wake it. Until the move lands the
-      // record is not live (no copy in Snoozed), so nothing reads it as a snooze yet.
+  // Every message a snooze takes sits in msg's account and folder (gatherSnoozeTargets), so the
+  // conversation moves in batched MOVEs (SNOOZE_MOVE_BATCH messages each) rather than one MOVE per
+  // message: a conversation of a few hundred, one round trip each, outlasted a reverse proxy's
+  // timeout, and the reader was told the snooze failed while it went on landing.
+  for (const tm of convo) imapManager._guardMoveUid(tm.account_id, tm.folder, tm.uid);
+  const moved = [];
+  let actedOnFailed = false;
+  let pullSnoozed = false;
+  try {
+    // The records go in before the move. Written after it, a failed row update or a restart in
+    // between left the message in Snoozed with nothing to wake it. Until the move lands a record
+    // is not live (no copy in Snoozed), so nothing reads it as a snooze yet.
+    const recordOf = new Map();
+    for (const tm of convo) {
       const record = await query(
         `INSERT INTO snoozed_messages (user_id, account_id, message_id_header, original_folder, snooze_until, snoozed_folder, snooze_group)
          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
         [req.session.userId, tm.account_id, tm.message_id, tm.folder, untilDate.toISOString(), snoozedFolder, snoozeGroup]
       );
-      let snoozedUid;
-      try {
-        snoozedUid = await imapManager.moveMessage(account, tm.uid, tm.folder, snoozedFolder);
-      } catch (err) {
-        await query('DELETE FROM snoozed_messages WHERE id = $1', [record.rows[0]?.id])
+      recordOf.set(tm.id, record.rows[0]?.id);
+    }
+    for (let i = 0; i < convo.length; i += SNOOZE_MOVE_BATCH) {
+      const batch = convo.slice(i, i + SNOOZE_MOVE_BATCH);
+      const byUid = new Map(batch.map(tm => [String(tm.uid), tm]));
+      // bulkMoveMessages does not throw: a failed command is checked against the server, and
+      // what did not move comes back in `failed`.
+      const { uidMap, succeeded, failed } = await imapManager.bulkMoveMessages(account, batch.map(tm => tm.uid), msg.folder, snoozedFolder);
+      for (const uid of failed) {
+        const tm = byUid.get(String(uid));
+        if (!tm) continue;
+        await query('DELETE FROM snoozed_messages WHERE id = $1', [recordOf.get(tm.id)])
           .catch(e => console.error(`Snooze record cleanup failed for message ${tm.id}:`, e.message));
-        console.error(`Snooze IMAP move failed for message ${tm.id}:`, err.message);
-        // The message the user acted on must succeed; a failed sibling is logged
-        // and skipped so the rest of the conversation still snoozes.
-        if (tm.id === msg.id) return res.status(500).json({ error: 'Failed to move message to Snoozed folder' });
-        continue;
+        console.error(`Snooze IMAP move failed for message ${tm.id}`);
+        // A failed sibling is logged and skipped so the rest of the conversation still snoozes;
+        // the message the user acted on failing is reported below.
+        if (tm.id === msg.id) actedOnFailed = true;
       }
+      for (const uid of succeeded) {
+        const tm = byUid.get(String(uid));
+        if (tm) moved.push({ tm, snoozedUid: uidMap.get(Number(uid)) ?? null });
+      }
+    }
+    for (const { tm, snoozedUid } of moved) {
       if (snoozedUid != null) {
         await query('UPDATE messages SET folder = $1, uid = $2 WHERE id = $3', [snoozedFolder, snoozedUid, tm.id]);
+        await adjustFolderCounts(tm.account_id, tm.folder, -1, tm.is_read ? 0 : -1);
+        await adjustFolderCounts(tm.account_id, snoozedFolder, 1, tm.is_read ? 0 : 1);
       } else {
-        // The new uid is not known (see moveMessage), and the source uid can belong to another
-        // message in Snoozed. Drop the row and let a sync of Snoozed file the message, which
-        // the snooze below still finds by its Message-ID.
+        // The new uid is not known (no UIDPLUS and no match by content), and the source uid can
+        // belong to another message in Snoozed. Drop the row and let a sync of Snoozed file the
+        // message, which the snooze still finds by its Message-ID.
         const dropped = await query('DELETE FROM messages WHERE id = $1 RETURNING *', [tm.id]);
         await adjustFolderCounts(tm.account_id, tm.folder, -1, tm.is_read ? 0 : -1);
         notifyMessageRowsDeleted(account, dropped.rows);
         rememberDroppedRows(snoozedFolder, dropped.rows);
-        imapManager.syncFolderOnDemand(account, snoozedFolder)
-          .catch(err => console.warn(`Sync of ${snoozedFolder} after a snooze without a new uid failed: ${err.message}`));
+        pullSnoozed = true;
       }
-
-      if (snoozedUid != null) {
-        await adjustFolderCounts(tm.account_id, tm.folder, -1, tm.is_read ? 0 : -1);
-        await adjustFolderCounts(tm.account_id, snoozedFolder, 1, tm.is_read ? 0 : 1);
-      }
-    } finally {
-      imapManager._unguardMoveUid(tm.account_id, tm.folder, tm.uid);
+    }
+  } finally {
+    for (const tm of convo) imapManager._unguardMoveUid(tm.account_id, tm.folder, tm.uid);
+    if (pullSnoozed) {
+      imapManager.syncFolderOnDemand(account, snoozedFolder)
+        .catch(err => console.warn(`Sync of ${snoozedFolder} after a snooze without a new uid failed: ${err.message}`));
     }
   }
 
   // Refresh GTD section data if the snoozed conversation carries a GTD label (its in_inbox flips).
-  notifyMailMutation(convo, req.session.userId);
+  if (moved.length) notifyMailMutation(moved.map(m => m.tm), req.session.userId);
 
+  // The message the user acted on must have moved. Others of its conversation that did are snoozed
+  // (their records stand), and the list's next refresh shows them gone.
+  if (actedOnFailed) return res.status(500).json({ error: 'Failed to move message to Snoozed folder' });
   res.json({ ok: true });
 });
 
@@ -2580,8 +2607,16 @@ router.post('/messages/:id/unsnooze', async (req, res) => {
   if (!UUID_RE.test(id)) return res.status(400).json({ error: 'Invalid message id' });
   const msg = await ownedMessage(id, req.session.userId);
   if (!msg) return res.status(404).json({ error: 'Message not found' });
-  const rows = msg.message_id ? await snoozedTogether(msg, req.session.userId) : [];
-  if (!rows.length) return res.status(404).json({ error: 'Message is not snoozed' });
+  const together = msg.message_id ? await snoozedTogether(msg, req.session.userId) : [];
+  if (!together.length) return res.status(404).json({ error: 'Message is not snoozed' });
+  // The message clicked comes back first, then the others, one MOVE each. A conversation snoozed
+  // whole (#923) can be hundreds of messages, so past UNSNOOZE_INLINE_MAX the rest come back after
+  // the answer: waited for, they outlasted a reverse proxy's timeout and the reader saw a failure.
+  // The view refreshes as they land.
+  const own = together.filter(r => r.message_id_header === msg.message_id);
+  const ordered = [...own, ...together.filter(r => r.message_id_header !== msg.message_id)];
+  const rows = ordered.slice(0, UNSNOOZE_INLINE_MAX);
+  const later = ordered.slice(UNSNOOZE_INLINE_MAX);
   const notWoken = [];
   for (const row of rows) {
     if (!(await imapManager.wakeSnoozed(row, { markUnread: false }))) notWoken.push(row);
@@ -2594,8 +2629,28 @@ router.post('/messages/:id/unsnooze', async (req, res) => {
     : [];
   const restored = rows.length - stillSnoozed.length;
   if (!restored) return res.status(500).json({ error: 'Failed to bring the message back' });
+  // Only once the reader's own message is back: a failure answered here leaves the rest snoozed.
+  if (later.length) {
+    const userId = req.session.userId;
+    (async () => {
+      const woken = [];
+      for (const row of later) {
+        try {
+          if (await imapManager.wakeSnoozed(row, { markUnread: false })) woken.push(row);
+        } catch (err) {
+          console.error(`Unsnooze of ${row.snooze_id} failed: ${err.message}`);
+        }
+      }
+      if (woken.length) {
+        notifyMailMutation(woken.map(r => ({ account_id: r.account_id, message_id: r.message_id_header, folder: r.snoozed_folder })), userId);
+      }
+      if (woken.length < later.length) {
+        console.warn(`Unsnooze: ${later.length - woken.length} of ${later.length} messages snoozed together did not come back; they wake at their snooze time`);
+      }
+    })().catch(err => console.error(`Unsnooze of the rest of a conversation failed: ${err.message}`));
+  }
   notifyMailMutation(rows.map(r => ({ account_id: r.account_id, message_id: r.message_id_header, folder: r.snoozed_folder })), req.session.userId);
-  res.json({ ok: true, restored });
+  res.json({ ok: true, restored, pending: later.length });
 });
 
 // A permanent delete refused because the row's uid holds another message on the server (see

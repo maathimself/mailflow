@@ -86,6 +86,10 @@ export const newestSnoozeTarget = messages => normalizeConversation(messages)
 // account and folder, as the reader sees them grouped. The backend takes only the reply chain by
 // itself, so a follow-up the list grouped by subject (no In-Reply-To or References) stayed in the
 // Inbox. Drafts stay where they are, as for the other conversation actions.
+// At most SNOOZE_WITH_MAX, the newest: the backend refuses a longer list (its SNOOZE_WITH_MAX), and
+// a row of hundreds of same-subject notifications then failed to snooze at all.
+export const SNOOZE_WITH_MAX = 500;
 export const snoozeCompanions = (messages, target) => (target ? normalizeConversation(messages)
   .filter(message => message.id && message.id !== target.id && !message.is_draft
-    && message.account_id === target.account_id && message.folder === target.folder) : []);
+    && message.account_id === target.account_id && message.folder === target.folder)
+  .slice(-SNOOZE_WITH_MAX) : []);

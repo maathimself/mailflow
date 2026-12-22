@@ -23,6 +23,7 @@ const {
   groupConversationMessagesByAccount,
   newestSnoozeTarget,
   snoozeCompanions,
+  SNOOZE_WITH_MAX,
   keepDraftsApart,
 } = await import('./conversationActions.js');
 
@@ -101,6 +102,17 @@ describe('conversation action targets', () => {
     ];
     assert.deepEqual(snoozeCompanions(messages, target).map(item => item.id), ['older']);
     assert.deepEqual(snoozeCompanions(messages, null), []);
+  });
+
+  it('sends at most SNOOZE_WITH_MAX companions, the newest, so a huge row still snoozes', () => {
+    const base = Date.parse('2026-07-01T00:00:00Z');
+    const messages = Array.from({ length: 700 }, (_, i) => message(`m${i}`, { date: new Date(base + i * 60000).toISOString() }));
+    const target = messages.at(-1);
+    const companions = snoozeCompanions(messages, target);
+    assert.equal(companions.length, SNOOZE_WITH_MAX);
+    assert.equal(SNOOZE_WITH_MAX, 500);
+    assert.equal(companions[0].id, 'm199');
+    assert.equal(companions.at(-1).id, 'm698');
   });
 });
 

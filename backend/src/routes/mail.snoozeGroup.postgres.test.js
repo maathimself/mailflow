@@ -12,7 +12,7 @@ vi.mock('../middleware/auth.js', () => ({
   requireAuth: (req, _res, next) => { req.session = { userId: '11111111-1111-4111-8111-111111111111' }; next(); },
 }));
 const imapManager = vi.hoisted(() => ({
-  ensureFolder: vi.fn(), moveMessage: vi.fn(), _guardMoveUid: vi.fn(), _unguardMoveUid: vi.fn(),
+  ensureFolder: vi.fn(), bulkMoveMessages: vi.fn(), _guardMoveUid: vi.fn(), _unguardMoveUid: vi.fn(),
   syncFolderOnDemand: vi.fn(), broadcast: vi.fn(), scheduleCountRefresh: vi.fn(), pluginFacade: {},
   snoozedRows: vi.fn(), wakeSnoozed: vi.fn(), isWakingSnooze: vi.fn(() => false),
 }));
@@ -64,7 +64,9 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('grouped snooze (#923) 
       return true;
     });
     imapManager.ensureFolder.mockResolvedValue({ path: 'Snoozed' });
-    imapManager.moveMessage.mockImplementation(async () => nextUid++);
+    imapManager.bulkMoveMessages.mockImplementation(async (_account, uids) => ({
+      uidMap: new Map(uids.map(uid => [Number(uid), nextUid++])), succeeded: uids, failed: [],
+    }));
     await new Promise(resolve => { server = express().use(express.json()).use('/api/mail', mailRoutes).listen(0, resolve); });
     base = `http://127.0.0.1:${server.address().port}`;
   });
@@ -179,6 +181,35 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('grouped snooze (#923) 
       `SELECT message_id_header, snooze_until FROM snoozed_messages WHERE message_id_header = '<s@x>'`)).rows;
     expect(groups).toHaveLength(1); // the earlier snooze, untouched
     expect(groups[0].snooze_until.getTime()).toBeGreaterThan(Date.now() + 1.5 * 86_400_000);
+  });
+
+  // A row of hundreds of same-subject notifications: one MOVE per message outlasted proxy timeouts,
+  // so the snooze moves in batches, and Unsnooze answers once the first ones are back.
+  it('snoozes 501 messages in two MOVEs and brings them back, the first 25 before it answers', async () => {
+    const target = await insert({ message_id: '<n-target@x>', subject: 'Daily report' });
+    const others = [];
+    for (let i = 0; i < 500; i++) others.push(await insert({ message_id: `<n${i}@x>`, subject: 'Daily report', thread_id: 'daily' }));
+    imapManager.bulkMoveMessages.mockClear();
+
+    const res = await call('POST', target.id, 'snooze', { until: inDays(1), with: others.map(o => o.id) });
+    expect(res.status).toBe(200);
+    expect(imapManager.bulkMoveMessages.mock.calls.map(([, uids, from, to]) => [uids.length, from, to]))
+      .toEqual([[500, 'INBOX', 'Snoozed'], [1, 'INBOX', 'Snoozed']]);
+    expect(String(imapManager.bulkMoveMessages.mock.calls[0][1][0])).toBe(String(target.uid));
+    const inSnoozed = async () => Number((await database.query(
+      "SELECT count(*) FROM messages WHERE folder = 'Snoozed'")).rows[0].count);
+    expect(await inSnoozed()).toBe(501);
+    expect(new Set((await records()).map(r => r.snooze_group)).size).toBe(1);
+
+    imapManager.wakeSnoozed.mockClear();
+    const back = await call('POST', others[200].id, 'unsnooze');
+    expect(back.status).toBe(200);
+    expect(await back.json()).toEqual({ ok: true, restored: 25, pending: 476 });
+    // The message clicked comes back first.
+    expect(imapManager.wakeSnoozed.mock.calls[0][0].message_id_header).toBe('<n200@x>');
+    for (let i = 0; i < 100 && await inSnoozed(); i++) await new Promise(r => setTimeout(r, 50));
+    expect(await inSnoozed()).toBe(0);
+    expect(await records()).toEqual([]);
   });
 
   it('refuses a `with` that is not a list of message ids', async () => {

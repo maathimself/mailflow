@@ -96,7 +96,7 @@ describe('PATCH /messages/:id/snooze and POST /messages/:id/unsnooze', () => {
     imapManager.wakeSnoozed.mockResolvedValue(true);
     const res = await call('POST', 'unsnooze');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, restored: 2 });
+    expect(await res.json()).toEqual({ ok: true, restored: 2, pending: 0 });
     expect(imapManager.wakeSnoozed.mock.calls.map(([row, opts]) => [row.snooze_id, opts])).toEqual([
       ['sz-1', { markUnread: false }], ['sz-2', { markUnread: false }],
     ]);
@@ -117,7 +117,7 @@ describe('PATCH /messages/:id/snooze and POST /messages/:id/unsnooze', () => {
     imapManager.isWakingSnooze.mockImplementation(id => id === 'sz-2');
     const res = await call('POST', 'unsnooze');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, restored: 2 });
+    expect(await res.json()).toEqual({ ok: true, restored: 2, pending: 0 });
     const [where, params] = imapManager.snoozedRows.mock.calls[1];
     expect(where).toContain('sm.id = ANY');
     expect(params).toEqual([['sz-1', 'sz-2']]);
