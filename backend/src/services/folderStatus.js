@@ -22,17 +22,22 @@ export function folderStaleMs(selectableFolders) {
 }
 export const STATUS_QUERY = { messages: true, unseen: true, uidNext: true, uidValidity: true, highestModseq: true };
 
+// UIDNEXT is optional: 163.com's Coremail leaves it out of every STATUS reply and out of SELECT
+// too (#927). Requiring it failed every folder of such an account on every cycle. When it is
+// sent it still has to be a real UID.
 export function validFolderStatus(s) {
   return !!s && Number.isSafeInteger(s.messages) && s.messages >= 0 &&
     Number.isSafeInteger(s.unseen) && s.unseen >= 0 && s.unseen <= s.messages &&
-    Number.isSafeInteger(s.uidNext) && s.uidNext > 0 &&
+    (s.uidNext == null || (Number.isSafeInteger(s.uidNext) && s.uidNext > 0)) &&
     /^(?:[1-9][0-9]*)$/.test(String(s.uidValidity));
 }
 
 export function folderNeedsSync(row, s, now = Date.now()) {
   if (!row.status_synced_at) return true;
   if (String(row.status_synced_uid_validity) !== String(s.uidValidity)) return true;
-  if (Number(row.status_synced_uid_next) !== s.uidNext) return true;
+  // Without UIDNEXT an arrival still changes the message count below; one that coincides with an
+  // expunge waits for the periodic verification.
+  if (s.uidNext != null && Number(row.status_synced_uid_next) !== s.uidNext) return true;
   if (Number(row.cached_total) !== s.messages || Number(row.cached_unread) !== s.unseen) return true;
   if (s.highestModseq != null && String(row.status_synced_modseq) !== String(s.highestModseq)) return true;
   // UIDNEXT cannot detect expunges/flags, and equal counts cannot prove equal UID sets.
@@ -67,7 +72,7 @@ export async function observeFolder(client, accountId, path) {
         status_attempted_at=NOW(), status_error=NULL
       WHERE account_id=$1 AND path=$2
         AND (status_attempt_revision IS NULL OR status_attempt_revision < $9)
-      RETURNING id`, [accountId, path, status.messages, status.unseen, status.uidNext,
+      RETURNING id`, [accountId, path, status.messages, status.unseen, status.uidNext ?? null,
       String(status.uidValidity), status.highestModseq == null ? null : String(status.highestModseq), sample.started_at, sample.revision]);
     return rows.length ? status : null;
   } catch (err) {
@@ -83,7 +88,7 @@ export async function checkpointFolderStatus(accountId, path, status) {
   // Only the completed ingestion/reconciliation callback calls this; STATUS itself never does.
   await query(`UPDATE folders SET status_synced_uid_next=$3, status_synced_uid_validity=$4,
     status_synced_modseq=$5, status_synced_at=NOW() WHERE account_id=$1 AND path=$2 AND uid_validity=$4`,
-  [accountId, path, status.uidNext, String(status.uidValidity),
+  [accountId, path, status.uidNext ?? null, String(status.uidValidity),
     status.highestModseq == null ? null : String(status.highestModseq)]);
 }
 

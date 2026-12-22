@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 vi.mock('./db.js', () => ({ query: vi.fn() }));
 import { query } from './db.js';
-import { validFolderStatus, observeFolder, folderNeedsSync, publicFolderCounts, FolderStatusMonitor, folderStaleMs, STATUS_FOLDER_BATCH, STATUS_STALE_MS } from './folderStatus.js';
+import { validFolderStatus, observeFolder, folderNeedsSync, checkpointFolderStatus, publicFolderCounts, FolderStatusMonitor, folderStaleMs, STATUS_FOLDER_BATCH, STATUS_STALE_MS } from './folderStatus.js';
 const good = { messages: 10, unseen: 3, uidNext: 42, uidValidity: 8n, highestModseq: 9007199254740993n };
 beforeEach(() => { query.mockReset(); });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -20,6 +20,20 @@ describe('independent server observations', () => {
     expect(query.mock.calls[1][0]).toContain('status_attempt_revision < $9');
     expect(query.mock.calls[1][1]).toEqual(['a', 'Sent', 10, 3, 42, '8', '9007199254740993', new Date(0), '13']);
     expect(query.mock.calls[1][0]).not.toContain('status_synced_at');
+  });
+  it.each([0, -1, 1.5, '42', Number.MAX_SAFE_INTEGER + 1])('still rejects a UIDNEXT that is no UID: %s', uidNext => {
+    expect(validFolderStatus({ ...good, uidNext })).toBe(false);
+  });
+  it('accepts a STATUS without UIDNEXT (163.com Coremail, #927)', () => {
+    const coremail = { messages: good.messages, unseen: good.unseen, uidValidity: good.uidValidity };
+    expect(validFolderStatus(coremail)).toBe(true);
+    expect(validFolderStatus({ ...coremail, uidNext: null })).toBe(true);
+  });
+  it('saves a STATUS without UIDNEXT with UIDNEXT unknown, not undefined', async () => {
+    query.mockResolvedValueOnce({ rows: [{ revision: '14', started_at: new Date(0) }] }).mockResolvedValueOnce({ rows: [{ id: 'f' }] });
+    const coremail = { messages: 61, unseen: 0, uidValidity: 1 };
+    expect(await observeFolder({ status: async () => coremail }, 'a', 'INBOX')).toBe(coremail);
+    expect(query.mock.calls[1][1]).toEqual(['a', 'INBOX', 61, 0, null, '1', null, new Date(0), '14']);
   });
   it('does not return a superseded observation for scheduling', async () => {
     query.mockResolvedValueOnce({ rows: [{ revision: '1', started_at: new Date(0) }] }).mockResolvedValueOnce({ rows: [] });
@@ -49,6 +63,22 @@ describe('completed sync checkpoints', () => {
     { ...good, uidNext: 43 }, { ...good, uidValidity: 9n }, { ...good, unseen: 2 },
     { ...good, messages: 9 }, { ...good, highestModseq: 9007199254740994n },
   ])('notices arrivals, rebuilds, flags, expunges, and exact modseq changes', status => expect(folderNeedsSync(row, status, 1)).toBe(true));
+  describe('without UIDNEXT (#927)', () => {
+    const noNext = { ...good, uidNext: undefined };
+    it('skips a recently verified unchanged folder instead of resyncing it every cycle', () => {
+      expect(folderNeedsSync({ ...row, status_synced_uid_next: null }, noNext, 1)).toBe(false);
+      // A server that stops sending UIDNEXT after it once did is not a change either.
+      expect(folderNeedsSync(row, noNext, 1)).toBe(false);
+    });
+    it.each([{ ...noNext, messages: 11 }, { ...noNext, unseen: 2 }, { ...noNext, uidValidity: 9n }])(
+      'still notices arrivals, read changes and rebuilds: %o', status => expect(folderNeedsSync(row, status, 1)).toBe(true));
+    it('still verifies membership periodically', () => expect(folderNeedsSync(row, noNext, 15 * 60000)).toBe(true));
+  });
+  it('checkpoints a completed sync without UIDNEXT as unknown', async () => {
+    query.mockResolvedValueOnce({ rows: [] });
+    await checkpointFolderStatus('a', 'INBOX', { messages: 61, unseen: 0, uidValidity: 1 });
+    expect(query.mock.calls[0][1]).toEqual(['a', 'INBOX', null, '1', null]);
+  });
   it('periodically verifies equal-count membership and retries uncompleted ingestion', () => {
     expect(folderNeedsSync(row, good, 15*60000)).toBe(true);
     expect(folderNeedsSync({ ...row, status_synced_at: null }, good, 1)).toBe(true);
