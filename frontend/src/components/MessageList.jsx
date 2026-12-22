@@ -4574,6 +4574,9 @@ function MailboxList() {
             message={contextMenu.message}
             defaultMoveView={contextMenu.defaultMoveView}
             defaultSnoozeView={contextMenu.defaultSnoozeView}
+            targetMessageIds={selectedIds.size > 1 && selectedIds.has(contextMenu.message.id)
+              ? displayMessages.filter(m => selectedIds.has(m.id)).map(m => m.id)
+              : [contextMenu.message.id]}
             onClose={() => setContextMenu(null)}
             onAction={(action, data) => handleContextAction(action, contextMenu.message, data)}
           />

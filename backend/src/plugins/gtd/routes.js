@@ -1,10 +1,11 @@
 import { Router } from 'express';
-import { requireAuth } from '../api.js';
+import { requireAuth, UUID_RE } from '../api.js';
 import { getGtdSections } from './gtdSections.js';
 import { queueGistGeneration } from './gtdGist.js';
 import { importPet, decodeUploadedSheet, getPetMeta, getPetSheet, parsePetSlug, customPetSlug } from './gtdPet.js';
+import { delegationKey, delegationKeyFits, parseContact, DELEGATION_VERSION, readableDelegation } from './delegations.js';
 import { getGtdConfig, resolveGtdStateFolder, sanitizeGtdFolders, sanitizeGtdFoldersDetailed, DEFAULT_GTD_FOLDERS, planGtdFolderPersist, invalidateGtdConfigCache } from './gtdConfig.js';
-import { applyLabel, hasMessageCopy, resolveLabelCopyUid, removeExactLabelCopy, removeLabel, markThreadRead, markCopySeen, isLabelStoreAccount, supportsUidPlus, ensureLabelFolders, archiveInboxCopy, broadcast, loadOwnedMessage, getOwnedAccount, getMessageCopyFolders, getLabelMetadata, getMessagesByThreadKeys, getAccountConfig, setAccountConfig, resolveAllDraftsPaths, resolveAllTrashPaths, resolveAllSpamPaths } from '../api.js';
+import { storage, applyLabel, hasMessageCopy, resolveLabelCopyUid, removeExactLabelCopy, removeLabel, markThreadRead, markCopySeen, isLabelStoreAccount, supportsUidPlus, ensureLabelFolders, archiveInboxCopy, broadcast, loadOwnedMessage, getOwnedAccount, getMessageCopyFolders, getLabelMetadata, getMessagesByThreadKeys, getAccountConfig, setAccountConfig, resolveAllDraftsPaths, resolveAllTrashPaths, resolveAllSpamPaths } from '../api.js';
 
 // removeMessageCopy refused a label row whose uid holds another message on the server (#665).
 const LABEL_CHANGED = 'This label changed on the server and was not removed. Refresh and try again.';
@@ -16,7 +17,6 @@ router.use(requireAuth);
 // id is a clean 400 rather than a parametrized query that just finds nothing (404) or a
 // driver cast error. Same idiom + regex as mail.js.
 const METADATA_STATE_ORDER = ['todo', 'watch', 'delegated', 'reference', 'someday'];
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Shared classify precondition: an account must have GTD enabled and the request's
 // state must resolve to a designated folder. Returns { folder } to proceed, or
@@ -117,10 +117,12 @@ router.post('/metadata', async (req, res) => {
   }
   const rows = await getLabelMetadata(accountId, ids, [...statesByFolder.keys()]);
   const messages = {};
+  const threadKeys = new Map();
   for (const row of rows) {
     const states = statesByFolder.get(row.folder);
     if (!states) continue;
-    if (!messages[row.messageId]) messages[row.messageId] = { states: [], dates: {}, date: null };
+    threadKeys.set(row.messageId, row.threadKey);
+    if (!messages[row.messageId]) messages[row.messageId] = { states: [], dates: {}, date: null, delegation: null };
     const entry = messages[row.messageId];
     for (const state of states) {
       if (!entry.states.includes(state)) entry.states.push(state);
@@ -131,6 +133,19 @@ router.post('/metadata', async (req, res) => {
   for (const entry of Object.values(messages)) {
     entry.states.sort((a, b) => METADATA_STATE_ORDER.indexOf(a) - METADATA_STATE_ORDER.indexOf(b));
     entry.dates = Object.fromEntries(entry.states.map(state => [state, entry.dates[state] ?? null]));
+  }
+  const delegationKeys = new Map();
+  for (const [id, entry] of Object.entries(messages)) {
+    const threadKey = threadKeys.get(id);
+    if (entry.states.includes('delegated') && threadKey) delegationKeys.set(id, delegationKey(accountId, threadKey));
+  }
+  if (delegationKeys.size) {
+    const records = await storage.getValues('gtd', [...new Set(delegationKeys.values())]);
+    const byKey = new Map(records.filter(r => r.owner_id === req.session.userId).map(r => [r.key, r.value]));
+    for (const [id, key] of delegationKeys) {
+      const value = byKey.get(key);
+      if (readableDelegation(value)) messages[id].delegation = { contact: value.contact ?? null, delegatedAt: value.delegatedAt ?? null };
+    }
   }
   return res.json({ messages });
 });
@@ -189,6 +204,90 @@ router.get('/pet/:slug/sheet', async (req, res) => {
   res.send(sheet.data);
 });
 
+// Put a thread in one GTD state: copy into `toFolder` first so a selected label-folder row remains
+// a valid source, then remove the thread's other GTD copies. Ordinary labels and the Inbox copy are
+// never removed. Shared by /classify and /delegations.
+async function applyGtdState({ account, msg, folders, state, toFolder, beforeRemove }) {
+  let oldCopies = [];
+  let sourceRemoved = false;
+  const oldStateFolders = new Set(Object.entries(folders)
+    .filter(([otherState, folder]) => otherState !== state && folder !== toFolder)
+    .map(([, folder]) => folder));
+  const threadCopies = msg.thread_key
+    ? await getMessagesByThreadKeys(msg.account_id, [msg.thread_key])
+    : [];
+  if (threadCopies.length) {
+    oldCopies = threadCopies
+      .filter(copy => oldStateFolders.has(copy.folder))
+      .map(copy => ({ message: { ...copy, account_id: msg.account_id }, folder: copy.folder }));
+    if (oldStateFolders.has(msg.folder) && !oldCopies.some(copy => copy.message.uid === msg.uid && copy.folder === msg.folder)) {
+      oldCopies.push({ message: msg, folder: msg.folder });
+    }
+  } else {
+    // A missing thread key or unindexed thread still gets the same-message
+    // labels. The selected row's folder remains known without Message-ID.
+    const present = new Set(msg.message_id
+      ? await getMessageCopyFolders(msg.account_id, msg.message_id)
+      : []);
+    present.add(msg.folder);
+    for (const folder of oldStateFolders) {
+      if (!present.has(folder)) continue;
+      const uid = await resolveLabelCopyUid(msg, folder);
+      if (uid != null) oldCopies.push({ message: { ...msg, uid, folder }, folder });
+    }
+  }
+
+  // A failed later removal must leave the selected message id available for
+  // retry. The selected old-state row is the last copy we strip.
+  const isSelectedCopy = copy => copy.folder === msg.folder && copy.message.uid === msg.uid;
+  oldCopies = [
+    ...oldCopies.filter(copy => !isSelectedCopy(copy)),
+    ...oldCopies.filter(isSelectedCopy),
+  ];
+
+  const result = await applyLabel(account, msg, toFolder, { forceCopy: oldCopies.length > 0 });
+  const newCopies = result.applied ? [{ message: msg, uid: result.uid }] : [];
+  // A cache-only destination can already be gone on IMAP. Confirm a fresh
+  // COPY for each email before expunging any old state, accepting duplicates.
+  // An arbitrary stored Message-ID must not collide with a headerless source.
+  const identity = message => message.message_id
+    ? `rfc:${message.message_id}`
+    : `physical:${message.folder}:${message.uid}`;
+  const confirmsIdentity = async (message, uid, folder) => {
+    if (!message.message_id) return true;
+    try {
+      return await hasMessageCopy(account, uid, folder, message.message_id);
+    } catch (err) {
+      console.warn(`GTD classify could not verify copy ${folder}: ${err.message}`);
+      return false;
+    }
+  };
+  const preserved = new Set();
+  // COPYUID confirms a physical copy, but cached Message-ID metadata may be
+  // stale. Reusing that copy for another source requires live identity proof
+  // on both sides; unavailable proof falls back to copying each source.
+  if (oldCopies.length && result.applied && result.uid != null && await confirmsIdentity(msg, result.uid, toFolder)) {
+    preserved.add(identity(msg));
+  }
+  for (const copy of oldCopies) {
+    const key = identity(copy.message);
+    if (preserved.has(key) && await confirmsIdentity(copy.message, copy.message.uid, copy.folder)) continue;
+    const copied = await applyLabel(account, copy.message, toFolder, { forceCopy: true });
+    if (copied.applied) newCopies.push({ message: copy.message, uid: copied.uid });
+    // Without COPYUID, an OK response may have copied no stale source UID.
+    // Copy each physical sibling unless this request confirmed a destination.
+    if (copied.uid != null && await confirmsIdentity(copy.message, copied.uid, toFolder)) preserved.add(key);
+  }
+  if (beforeRemove) await beforeRemove(newCopies);
+  // Removal can throw after EXPUNGE. Keep every confirmed target copy;
+  // compensation by deletion could erase the last surviving email.
+  for (const copy of oldCopies) {
+    const { removed } = await removeLabel(copy.message, copy.folder);
+    if (removed && isSelectedCopy(copy)) sourceRemoved = true;
+  }
+  return { result, oldCopies, sourceRemoved };
+}
+
 // Load a message the caller owns, or send a 404. The email_accounts join is the
 // ownership filter (a.user_id = $2); the message row itself carries everything the
 // callers need (account_id, uid, folder, message_id), so no account column is selected.
@@ -210,82 +309,9 @@ router.post('/classify', async (req, res) => {
 
   const account = await getOwnedAccount(req.session.userId, msg.account_id);
 
-  let result;
-  let oldCopies = [];
-  let sourceRemoved = false;
+  let applied;
   try {
-    const oldStateFolders = new Set(Object.entries(folders)
-      .filter(([otherState, folder]) => otherState !== state && folder !== toFolder)
-      .map(([, folder]) => folder));
-    const threadCopies = msg.thread_key
-      ? await getMessagesByThreadKeys(msg.account_id, [msg.thread_key])
-      : [];
-    if (threadCopies.length) {
-      oldCopies = threadCopies
-        .filter(copy => oldStateFolders.has(copy.folder))
-        .map(copy => ({ message: { ...copy, account_id: msg.account_id }, folder: copy.folder }));
-      if (oldStateFolders.has(msg.folder) && !oldCopies.some(copy => copy.message.uid === msg.uid && copy.folder === msg.folder)) {
-        oldCopies.push({ message: msg, folder: msg.folder });
-      }
-    } else {
-      // A missing thread key or unindexed thread still gets the same-message
-      // labels. The selected row's folder remains known without Message-ID.
-      const present = new Set(msg.message_id
-        ? await getMessageCopyFolders(msg.account_id, msg.message_id)
-        : []);
-      present.add(msg.folder);
-      for (const folder of oldStateFolders) {
-        if (!present.has(folder)) continue;
-        const uid = await resolveLabelCopyUid(msg, folder);
-        if (uid != null) oldCopies.push({ message: { ...msg, uid, folder }, folder });
-      }
-    }
-
-    // A failed later removal must leave the selected message id available for
-    // retry. The selected old-state row is the last copy we strip.
-    const isSelectedCopy = copy => copy.folder === msg.folder && copy.message.uid === msg.uid;
-    oldCopies = [
-      ...oldCopies.filter(copy => !isSelectedCopy(copy)),
-      ...oldCopies.filter(isSelectedCopy),
-    ];
-
-    result = await applyLabel(account, msg, toFolder, { forceCopy: oldCopies.length > 0 });
-    // A cache-only destination can already be gone on IMAP. Confirm a fresh
-    // COPY for each email before expunging any old state, accepting duplicates.
-    // An arbitrary stored Message-ID must not collide with a headerless source.
-    const identity = message => message.message_id
-      ? `rfc:${message.message_id}`
-      : `physical:${message.folder}:${message.uid}`;
-    const confirmsIdentity = async (message, uid, folder) => {
-      if (!message.message_id) return true;
-      try {
-        return await hasMessageCopy(account, uid, folder, message.message_id);
-      } catch (err) {
-        console.warn(`GTD classify could not verify copy ${folder}: ${err.message}`);
-        return false;
-      }
-    };
-    const preserved = new Set();
-    // COPYUID confirms a physical copy, but cached Message-ID metadata may be
-    // stale. Reusing that copy for another source requires live identity proof
-    // on both sides; unavailable proof falls back to copying each source.
-    if (oldCopies.length && result.applied && result.uid != null && await confirmsIdentity(msg, result.uid, toFolder)) {
-      preserved.add(identity(msg));
-    }
-    for (const copy of oldCopies) {
-      const key = identity(copy.message);
-      if (preserved.has(key) && await confirmsIdentity(copy.message, copy.message.uid, copy.folder)) continue;
-      const copied = await applyLabel(account, copy.message, toFolder, { forceCopy: true });
-      // Without COPYUID, an OK response may have copied no stale source UID.
-      // Copy each physical sibling unless this request confirmed a destination.
-      if (copied.uid != null && await confirmsIdentity(copy.message, copied.uid, toFolder)) preserved.add(key);
-    }
-    // Removal can throw after EXPUNGE. Keep every confirmed target copy;
-    // compensation by deletion could erase the last surviving email.
-    for (const copy of oldCopies) {
-      const { removed } = await removeLabel(copy.message, copy.folder);
-      if (removed && isSelectedCopy(copy)) sourceRemoved = true;
-    }
+    applied = await applyGtdState({ account, msg, folders, state, toFolder });
   } catch (err) {
     console.error(`GTD classify failed for message ${messageId} -> ${toFolder}:`, err.message);
     // An old label row named another message on the server, so that label was not removed (see
@@ -295,15 +321,109 @@ router.post('/classify', async (req, res) => {
     }
     return res.status(500).json({ error: 'Failed to apply GTD label' });
   }
+  const { result, oldCopies, sourceRemoved } = applied;
 
-  // The existing undo token can only remove the new copy. A state switch also
-  // removed the old state, so offering that token would silently lose it.
-  const undoToken = !oldCopies.length && result.applied && result.uid != null && msg.message_id
-    ? { messageId, state, folder: toFolder, uid: result.uid }
-    : null;
+  const undoToken = undoTokenFor(msg, messageId, state, toFolder, applied);
   res.json({ ok: true, folder: toFolder, applied: result.applied, undoToken,
     ...(oldCopies.length ? { switched: true, sourceRemoved } : {}),
   });
+});
+
+// Undo removes only the new copy, so it cannot reverse a state switch.
+function undoTokenFor(msg, messageId, state, toFolder, { result, oldCopies }) {
+  return !oldCopies.length && result.applied && result.uid != null && msg.message_id
+    ? { messageId, state, folder: toFolder, uid: result.uid }
+    : null;
+}
+
+// Delegate one message for POST /delegations. Returns the item for the reply; `saved` collects the
+// accounts whose records were written.
+async function delegateMessage(userId, messageId, contact, saved) {
+  const fail = (error, extra = {}) => ({ messageId, ok: false, error, ...extra });
+  const msg = await loadOwnedMessage(userId, messageId);
+  if (!msg) return fail('not_found');
+  const { enabled, folders } = await getGtdConfig(msg.account_id);
+  const target = classifyTarget({ enabled, folders, state: 'delegated' });
+  if (target.error) return fail('not_enabled');
+  // A message with no Message-ID gets a different thread key in the Delegated folder, so no
+  // record could ever match its copy; plugin_data.key also caps the key at 255 characters.
+  const recordable = !!msg.message_id && !!msg.thread_key && delegationKeyFits(msg.account_id, msg.thread_key);
+  if (contact && !recordable) return fail('unsupported');
+
+  const toFolder = target.folder;
+  const account = await getOwnedAccount(userId, msg.account_id);
+  let delegation = null;
+  let saveFailure;
+  let applied;
+  try {
+    applied = await applyGtdState({ account, msg, folders, state: 'delegated', toFolder,
+      beforeRemove: recordable ? async newCopies => {
+        delegation = { contact, delegatedAt: new Date().toISOString() };
+        try {
+          await storage.put('gtd', delegationKey(msg.account_id, msg.thread_key), {
+            value: { version: DELEGATION_VERSION, ...delegation }, ownerId: userId,
+          });
+          saved.add(msg.account_id);
+        } catch (err) {
+          console.error(`GTD delegation save failed for message ${messageId}:`, err.message);
+          let rolledBack = newCopies.length > 0;
+          for (const { message, uid } of newCopies) {
+            if (uid == null) {
+              rolledBack = false;
+              continue;
+            }
+            try {
+              if (!(await removeExactLabelCopy(message, toFolder, uid)).removed) rolledBack = false;
+            } catch (undoErr) {
+              rolledBack = false;
+              console.error(`GTD delegation rollback failed for message ${messageId}:`, undoErr.message);
+            }
+          }
+          saveFailure = { rolledBack };
+          throw err;
+        }
+      } : undefined,
+    });
+  } catch (err) {
+    if (saveFailure) return fail('save_failed', saveFailure);
+    console.error(`GTD delegate failed for message ${messageId} -> ${toFolder}:`, err.message);
+    return fail(err.copyChanged ? 'changed' : 'failed');
+  }
+  const { sourceRemoved } = applied;
+  return { messageId, accountId: msg.account_id, threadKey: msg.thread_key, ok: true, delegation, sourceRemoved, undoToken: undoTokenFor(msg, messageId, 'delegated', toFolder, applied) };
+}
+
+// POST /api/gtd/delegations { messageIds, contact } — delegate 1 to 100 messages to one person, or
+// to nobody (contact: null), recording who per thread. Each message succeeds or fails on its own,
+// and they run one at a time so a batch never floods the IMAP pool. A retry finds the label already
+// there, copies nothing and rewrites the record.
+router.post('/delegations', async (req, res) => {
+  const { messageIds } = req.body || {};
+  if (!Array.isArray(messageIds) || messageIds.length < 1 || messageIds.length > 100) {
+    return res.status(400).json({ error: 'messageIds must contain 1–100 ids' });
+  }
+  if (messageIds.some(id => typeof id !== 'string' || !UUID_RE.test(id))) {
+    return res.status(400).json({ error: 'Invalid message id' });
+  }
+  if (!('contact' in req.body)) return res.status(400).json({ error: 'contact is required (null for nobody)' });
+  const contact = parseContact(req.body.contact);
+  if (contact === undefined) return res.status(400).json({ error: 'Invalid contact' });
+
+  const userId = req.session.userId;
+  const saved = new Set();
+  const results = [];
+  for (const messageId of messageIds) {
+    try {
+      results.push(await delegateMessage(userId, messageId, contact, saved));
+    } catch (err) {
+      console.error(`GTD delegate failed for message ${messageId}:`, err.message);
+      results.push({ messageId, ok: false, error: 'failed' });
+    }
+  }
+  // The copy hook broadcast before the record existed, and a retry copies nothing, so tell other
+  // sessions to refetch once the people are stored.
+  for (const accountId of saved) broadcast({ type: 'gtd_sections_updated', accountId }, userId);
+  res.json({ results });
 });
 
 // POST /api/gtd/classify/undo — remove only the exact UID created by the classify request.

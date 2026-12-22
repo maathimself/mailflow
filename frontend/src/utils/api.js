@@ -518,12 +518,13 @@ export const api = {
   suggestContacts: (q) => request('GET', `/search/contacts?q=${encodeURIComponent(q)}`),
 
   // Contacts
-  getContacts:   ({ q, limit, offset, is_auto } = {}) => {
+  getContacts:   ({ q, limit, offset, is_auto, source } = {}) => {
     const p = new URLSearchParams();
     if (q) p.set('q', q);
     if (limit !== undefined) p.set('limit', limit);
     if (offset !== undefined) p.set('offset', offset);
     if (is_auto !== undefined) p.set('is_auto', is_auto);
+    if (source) p.set('source', source);
     const qs = p.toString();
     return request('GET', `/contacts${qs ? '?' + qs : ''}`);
   },
@@ -696,6 +697,7 @@ export const api = {
   gtdMetadata: (accountId, messageIds) => request('POST', '/gtd/metadata', { accountId, messageIds }),
   gtdClassify: (messageId, state) => request('POST', '/gtd/classify', { messageId, state }),
   gtdUndoClassify: (undoToken) => request('POST', '/gtd/classify/undo', undoToken),
+  gtdDelegate: (messageIds, contact) => request('POST', '/gtd/delegations', { messageIds, contact }),
   gtdUnclassify: (messageId, state) => request('DELETE', '/gtd/classify', { messageId, state }),
   // GTD "done": strip the row's label(s) for these states, mark read, archive the INBOX
   // copy. id is the rail head's row id (its label-folder copy); the server resolves the

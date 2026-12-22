@@ -13,15 +13,15 @@ beforeEach(() => query.mockReset());
 describe('getLabelMetadata', () => {
   it('maps requested rows to live same-thread label folders', async () => {
     query.mockResolvedValueOnce({ rows: [
-      { message_id: M1, folder: 'Todo', date: new Date('2026-08-01T00:00:00.000Z') },
-      { message_id: M2, folder: 'Watch', date: new Date('2026-07-01T00:00:00.000Z') },
+      { message_id: M1, thread_key: 'thread-1', folder: 'Todo', date: new Date('2026-08-01T00:00:00.000Z') },
+      { message_id: M2, thread_key: 'thread-2', folder: 'Watch', date: new Date('2026-07-01T00:00:00.000Z') },
     ] });
 
     const result = await getLabelMetadata(ACCOUNT, [M1, M2], ['Todo', 'Watch']);
 
     expect(result).toEqual([
-      { messageId: M1, folder: 'Todo', date: '2026-08-01T00:00:00.000Z' },
-      { messageId: M2, folder: 'Watch', date: '2026-07-01T00:00:00.000Z' },
+      { messageId: M1, threadKey: 'thread-1', folder: 'Todo', date: '2026-08-01T00:00:00.000Z' },
+      { messageId: M2, threadKey: 'thread-2', folder: 'Watch', date: '2026-07-01T00:00:00.000Z' },
     ]);
     const [, params] = query.mock.calls[0];
     expect(params).toEqual([ACCOUNT, [M1, M2], ['Todo', 'Watch']]);

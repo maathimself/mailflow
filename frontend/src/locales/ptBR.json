@@ -2357,6 +2357,23 @@
     "doneFailed": "Não foi possível marcar como concluída",
     "doneArchiveFailed": "Marcada como concluída, mas o arquivamento falhou — ainda está na sua Caixa de entrada",
     "doneThreadRemains": "Algumas mensagens desta conversa não puderam ser removidas, então ela continua na sua seção do GTD",
+    "delegate": {
+      "title": "Delegar mensagem",
+      "titleMany": "Delegar mensagens · {{total}}",
+      "hint": "Escolha um contato ou delegue sem atribuir uma pessoa.",
+      "search": "Pesquisar contatos",
+      "empty": "Nenhum contato encontrado",
+      "retry": "Tentar novamente",
+      "loadFailed": "Não foi possível carregar os contatos",
+      "withoutPerson": "Delegar sem pessoa",
+      "success": "Delegada",
+      "partial": "{{done}} de {{total}} delegadas",
+      "failed": "Não foi possível delegar",
+      "tooMany": "Você pode delegar no máximo {{max}} mensagens de uma vez",
+      "shortcutLabel": "Delegar a um contato",
+      "shortcutDescription": "Escolha um contato para a mensagem selecionada",
+      "pillAria": "Delegada a {{name}}"
+    },
     "state": {
       "todo": "A fazer",
       "watch": "Acompanhar",
