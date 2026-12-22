@@ -1760,15 +1760,25 @@ async function* fetchFromHeaders(client, ids, { uid = true } = {}) {
 }
 
 // FETCH by sequence number, then the members of `expected` (sequence numbers) the answer left
-// out, from their header blocks.
-async function* fetchBySequence(client, range, fetchQuery, expected) {
+// out, from their header blocks. A message expunged during the FETCH also goes missing, and its
+// sequence number may now be past the end of the folder, which Dovecot-style servers answer with
+// BAD. So the second ask goes only up to the folder's size as the connection now has it, and a
+// refusal of it is logged rather than failing the sync: everything the first FETCH returned is in,
+// and the next sync looks again.
+export async function* fetchBySequence(client, range, fetchQuery, expected) {
   const received = new Set();
   for await (const msg of client.fetch(range, fetchQuery)) {
     received.add(msg.seq);
     yield msg;
   }
-  const missing = expected.filter(seq => !received.has(seq));
-  if (missing.length) yield* fetchFromHeaders(client, missing, { uid: false });
+  const exists = client.mailbox?.exists ?? 0;
+  const missing = expected.filter(seq => !received.has(seq) && seq <= exists);
+  if (!missing.length) return;
+  try {
+    yield* fetchFromHeaders(client, missing, { uid: false });
+  } catch (err) {
+    console.warn(`Header-only refetch of ${missing.length} message(s) by sequence number failed (${err.message}); the next sync looks again`);
+  }
 }
 
 // Some providers omit otherwise retrievable messages when optional BODYSTRUCTURE /
