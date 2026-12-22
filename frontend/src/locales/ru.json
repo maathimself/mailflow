@@ -528,6 +528,8 @@
     "noSearchResults": "Результаты не найдены",
     "searching": "Поиск…",
     "noSearchResultsDesc": "Ничего не найдено по запросу {{query}}",
+    "includeTrashSpam": "Включить корзину и спам",
+    "searchScopeExpanded": "Поиск в «{{folder}}», корзине и спаме",
     "searchScopeNote": "Поиск только в «{{folder}}»",
     "searchFailed": "Ошибка поиска",
     "clearSearch": "Очистить поиск",

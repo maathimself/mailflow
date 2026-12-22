@@ -8,8 +8,7 @@ vi.mock('../middleware/auth.js', () => ({ requireAuth: vi.fn() }));
 import {
   parseSearchQuery,
   resolveSearchFolderScope,
-  shouldExcludeTrashFromSearch,
-  trashFolderExclusionCondition,
+  searchFolderCondition,
   freeTextTermCondition,
   FTS_BODY_CHAR_CAP,
   SEARCH_BODY_SQL,
@@ -124,20 +123,18 @@ describe('parseSearchQuery', () => {
     });
   });
 
-  it('excludes trash-like folders from ordinary all-folder searches', () => {
-    const { filters } = parseSearchQuery('subject:newsletter');
-    const { folderScope } = resolveSearchFolderScope(filters);
-    expect(folderScope).toBeNull();
-    expect(shouldExcludeTrashFromSearch(folderScope)).toBe(true);
-    expect(trashFolderExclusionCondition()).toContain('NOT EXISTS');
-    expect(trashFolderExclusionCondition()).toContain('%trash%');
-    expect(trashFolderExclusionCondition()).toContain('%deleted%');
+  it('excludes Trash and Spam from all-folder searches unless requested', () => {
+    const condition = searchFolderCondition(null, false, 2);
+    expect(condition).toContain('NOT EXISTS');
+    for (const rule of ['%trash%', '%deleted%', '\\Junk', 'spam|junk', "folder_mappings->>'spam'", "folder_mappings->>'trash'"]) {
+      expect(condition).toContain(rule);
+    }
+    expect(searchFolderCondition(null, true, 2)).toBeNull();
   });
 
-  it('keeps explicit folder searches eligible to find trash messages', () => {
-    const { filters } = parseSearchQuery('in:trash subject:newsletter');
-    const { folderScope } = resolveSearchFolderScope(filters);
-    expect(shouldExcludeTrashFromSearch(folderScope)).toBe(false);
+  it('adds only Trash and Spam to the selected folder on demand', () => {
+    expect(searchFolderCondition('Trash', false, 3)).toBe('m.folder = $3');
+    expect(searchFolderCondition('INBOX', true, 3)).toMatch(/^\(m.folder = \$3 OR EXISTS/);
   });
 });
 

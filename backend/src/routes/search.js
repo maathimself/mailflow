@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { query } from '../services/db.js';
+import { SPAM_FOLDER_SQL } from '../utils/mailUtils.js';
 import { requireAuth } from '../middleware/auth.js';
 import { resolveAccountScope } from '../services/unifiedInbox.js';
 import { gmailServerMatches } from '../services/gmailServerSearch.js';
@@ -93,20 +94,22 @@ export function resolveSearchFolderScope(filters, folderParam = '') {
   return { folderScope, folderFuzzy };
 }
 
-export function shouldExcludeTrashFromSearch(folderScope) {
-  return folderScope === null;
-}
+// The outer search joins email_accounts as a. Keep the existing deleted-folder
+// aliases and include account-specific mappings alongside provider folder rules.
+const trashOrSpamSql = `EXISTS (
+  SELECT 1 FROM folders f
+  WHERE f.account_id = m.account_id AND f.path = m.folder
+    AND (f.path IN (a.folder_mappings->>'trash', a.folder_mappings->>'spam')
+         OR f.special_use = '\\Trash'
+         OR lower(f.name) LIKE '%trash%'
+         OR lower(f.name) LIKE '%deleted%'
+         OR ${SPAM_FOLDER_SQL})
+)`;
 
-export function trashFolderExclusionCondition() {
-  return `NOT EXISTS (
-        SELECT 1
-        FROM folders f
-        WHERE f.account_id = m.account_id
-          AND f.path = m.folder
-          AND (f.special_use = '\\Trash'
-               OR lower(f.name) LIKE '%trash%'
-               OR lower(f.name) LIKE '%deleted%')
-      )`;
+export function searchFolderCondition(folderScope, includeTrashSpam, paramIndex) {
+  if (!folderScope) return includeTrashSpam ? null : `NOT ${trashOrSpamSql}`;
+  const exact = `m.folder = $${paramIndex}`;
+  return includeTrashSpam ? `(${exact} OR ${trashOrSpamSql})` : exact;
 }
 
 // Postgres refuses to build a tsvector larger than ~1MB of packed lexemes
@@ -250,24 +253,18 @@ router.get('/', searchLimiter, async (req, res) => {
 
   // Resolve folder scope: in: operator wins; otherwise use the param.
   const { folderScope, folderFuzzy } = resolveSearchFolderScope(filters, req.query.folder || '');
-  if (folderScope) {
-    if (folderFuzzy) {
-      // in:<name> — case-insensitive match on a folder named exactly that, or a
-      // nested folder whose path ends in it (in:sent → "Sent" or "Personal/Sent").
-      // A multi-word leaf like "[Gmail]/Sent Mail" needs the quoted form in:"sent mail".
+  if (folderScope && folderFuzzy) {
+    // Explicit in:<name> searches always target only the named folder.
+    params.push(folderScope, `%/${folderScope}`);
+    conditions.push(`(m.folder ILIKE $${p} OR m.folder ILIKE $${p + 1})`);
+    p += 2;
+  } else {
+    const scope = searchFolderCondition(folderScope, req.query.includeTrashSpam === 'true', p);
+    if (scope) conditions.push(scope);
+    if (folderScope) {
       params.push(folderScope);
-      params.push(`%/${folderScope}`);
-      conditions.push(`(m.folder ILIKE $${p} OR m.folder ILIKE $${p + 1})`);
-      p += 2;
-    } else {
-      params.push(folderScope);
-      conditions.push(`m.folder = $${p++}`);
+      p++;
     }
-  } else if (shouldExcludeTrashFromSearch(folderScope)) {
-    // Deleting moves mail into Trash, where it remains searchable by explicit
-    // folder queries like in:trash. Keep ordinary all-folder searches from
-    // resurfacing freshly-deleted messages after the optimistic UI guard expires.
-    conditions.push(trashFolderExclusionCondition());
   }
 
   const off = Math.max(0, parseInt(offset) || 0);
