@@ -298,6 +298,9 @@ async function processMicrosoftTokens(userId, tokens, { tenantId, clientId, publ
   let named = mailbox || null;
   let loginName = null;
   const personal = tokenTenant === MSA_TENANT_ID || tenantId === 'consumers';
+  // A work account can come through the personal tile (an own app that admits both) with the
+  // address typed in Add account, its own sign-in name: that names nothing, as before.
+  if (named && !personal && named.trim().toLowerCase() === email.trim().toLowerCase()) named = null;
   if (named && !personal) {
     const reason = 'A mailbox can only be named for a personal Microsoft account.';
     throw Object.assign(new Error(reason), { publicMessage: reason });

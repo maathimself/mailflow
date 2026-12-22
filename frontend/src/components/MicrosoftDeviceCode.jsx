@@ -121,7 +121,9 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
       <path d="M21 12a9 9 0 11-6.219-8.56"/>
     </svg>
   );
-  const ended = (message, restartKey = 'msSignIn.startOver') => (
+  // editMailbox: a new personal sign-in that failed, perhaps on the address it named (Outlook
+  // refused a login to it, or it was not one): the field is offered, and starting over uses it.
+  const ended = (message, restartKey = 'msSignIn.startOver', { editMailbox = false } = {}) => (
     <div role="alert">
       <div style={{ color: 'var(--red)', fontSize: 13, lineHeight: 1.5 }}>{message}</div>
       {errorText && (
@@ -130,8 +132,9 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
           <div style={{ marginTop: 6, fontFamily: 'JetBrains Mono, monospace', fontSize: 11, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{errorText}</div>
         </details>
       )}
+      {editMailbox && mailboxField(false)}
       <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-        <button type="button" onClick={() => setAttempt(a => a + 1)} style={primary}>{t(restartKey)}</button>
+        <button type="button" onClick={editMailbox ? applyMailbox : () => setAttempt(a => a + 1)} style={primary}>{t(restartKey)}</button>
         <button type="button" onClick={onCancel} style={quiet}>{t('common.cancel')}</button>
       </div>
     </div>
@@ -194,7 +197,7 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
   } else if (status === 'expired') {
     content = ended(t('msSignIn.expired'), 'msSignIn.newCode');
   } else if (status === 'error') {
-    content = ended(t('msSignIn.error'));
+    content = ended(t('msSignIn.error'), undefined, { editMailbox: !accountId && kind === 'personal' });
   } else if (status === 'starting') {
     content = <div style={{ ...small, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-tertiary)' }}>{spinner}{t('msSignIn.starting')}</div>;
   } else {

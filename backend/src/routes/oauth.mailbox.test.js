@@ -253,6 +253,34 @@ describe('connecting a Microsoft mailbox whose address is not the account\'s sig
     expect(writes()).toEqual([]);
   });
 
+  // An own app that admits personal accounts signs the personal tile in through it, so a work
+  // account can arrive there with the address typed in Add account as its mailbox.
+  describe('a work account signed in through the personal tile', () => {
+    beforeEach(() => {
+      process.env.MS_CLIENT_ID = 'own-app-id';
+      process.env.MS_TENANT_ID = 'common';
+      claims = { email: 'bob@corp.example', tid: '72f988bf-86f1-41af-91ab-2d7cd011db47' };
+    });
+
+    it.each([['exactly', 'bob@corp.example'], ['in other case', 'Bob@Corp.example']])(
+      'connects as before when the mailbox is its sign-in name %s', async (_l, mailbox) => {
+        expect((await startDevice({ kind: 'personal', mailbox })).status).toBe(200);
+        expect(await poll()).toEqual({ status: 'checking', accountId: 'new-1', email: 'bob@corp.example' });
+        expect(mocks.checkImapLogin).not.toHaveBeenCalled();
+        const [[sql, params], ...rest] = writes();
+        expect(rest).toEqual([]);
+        expect(sql).toMatch(/INSERT INTO email_accounts/);
+        expect(params[2]).toBe('bob@corp.example');
+      });
+
+    it('is still refused a mailbox other than its sign-in name', async () => {
+      await startDevice({ kind: 'personal', mailbox: 'shared.desk@corp.example' });
+      expect(await poll()).toEqual({ status: 'error', error: 'A mailbox can only be named for a personal Microsoft account.' });
+      expect(mocks.checkImapLogin).not.toHaveBeenCalled();
+      expect(writes()).toEqual([]);
+    });
+  });
+
   it('updates the account an address in other case belongs to rather than adding a second', async () => {
     extraRows.push({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', user_id: 'user-1', email_address: 'alias@outlook.com', imap_host: 'outlook.office365.com', oauth_provider: 'microsoft' });
     claims = { email: 'Alias@Outlook.com', tid: MSA_TID };

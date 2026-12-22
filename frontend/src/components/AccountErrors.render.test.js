@@ -208,6 +208,18 @@ describe('Settings > Accounts: the callout on the account row', () => {
     assert.ok(text().includes(wrong));
   });
 
+  // A repair signs in for the stored mailbox: its error offers no address to change.
+  test('a failed repair sign-in shows no mailbox field', async () => {
+    pollResult = { status: 'pending' };
+    await openAccounts(account('oauth_reauth'));
+    await click(byText('button', 'accountErrors.action.signIn'));
+    await waitFor(() => text().includes('K7QWZP2M'));
+    pollResult = { status: 'error', error: 'Could not log in to the specified mailbox with this Microsoft account.' };
+    await waitFor(() => text().includes('msSignIn.error'));
+    assert.ok(text().includes('msSignIn.error'));
+    assert.equal(doc.getElementById('ms-mailbox'), null);
+  });
+
   test('a successful repair reloads the accounts', async () => {
     pollResult = { status: 'success', accountId: 'acct-1', email: 'maria.lopez@outlook.com', connection: 'connected' };
     let reloaded = 0;

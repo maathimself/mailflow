@@ -557,6 +557,41 @@ describe('the Outlook address to connect', () => {
     assert.equal(reloaded, before + 1);
   });
 
+  // The address typed in Add account goes to the Outlook tile as the mailbox. When Outlook refuses
+  // a login to it, the error offers the field, and starting over uses what it holds.
+  const refusedFrom = async (typed) => {
+    await openAdd('builtin');
+    polls.push({ status: 'error', error: 'Could not log in to the specified mailbox with this Microsoft account.' });
+    await setValue(doc.getElementById('add-account-email'), typed);
+    await click(tile('microsoftPersonal'));
+    await until(() => state() === 'error');
+    assert.deepEqual(deviceArgs, [[null, 'personal', typed]]);
+    assert.equal(field()?.value, typed);
+  };
+
+  test('a refused Gmail sign-in name can be corrected from the error and tried again', async () => {
+    await refusedFrom('someone@gmail.com');
+    await setValue(field(), 'mailboxone@outlook.com');
+    await click(byText('button', 'msSignIn.startOver'));
+    await until(() => state() === 'pending');
+    assert.deepEqual(deviceArgs.at(-1), [null, 'personal', 'mailboxone@outlook.com']);
+  });
+
+  test('an Outlook address refused after signing in as another account can be corrected or cleared', async () => {
+    await refusedFrom('mailboxone@outlook.com');
+    await setValue(field(), 'mailbox.two@outlook.com');
+    await click(byText('button', 'msSignIn.newCode'));
+    await until(() => state() === 'pending');
+    assert.deepEqual(deviceArgs.at(-1), [null, 'personal', 'mailbox.two@outlook.com']);
+    // Refused again: clearing the field signs in with no mailbox named.
+    polls.push({ status: 'error', error: 'refused' });
+    await until(() => state() === 'error');
+    await setValue(field(), '');
+    await click(byText('button', 'msSignIn.startOver'));
+    await until(() => state() === 'pending');
+    assert.deepEqual(deviceArgs.at(-1), [null, 'personal', undefined]);
+  });
+
   test('an account whose main address is not Outlook is asked for the mailbox, and signs in again with it', async () => {
     await openAdd('builtin');
     polls.push({ status: 'mailbox_needed', signedInAs: '10000001@qq.com', error: 'main address' });
