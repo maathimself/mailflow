@@ -15,12 +15,18 @@ function safeDecode(str) {
 // Splits a raw recipient string on commas and line breaks outside "..." and <...>.
 // `open` is true when the string ends inside an unclosed quote or angle bracket, so a typed
 // comma belongs to the recipient being written ("Smith, John" <john@example.com>).
+// In the query of a bare `mailto:` URI (`mailto:a@x.com?cc=b@x.com,c@x.com`) a comma is part of
+// the URI unless whitespace or another `mailto:` follows it: a URI holds no raw space. Split there,
+// `c@x.com` became a recipient of the field pasted into, a Bcc one shown to everyone.
 export function splitRawRecipients(str) {
   if (!str) return { parts: [], open: false };
   const parts = [];
   let current = '';
   let inQuote = false;
   let inAngle = false;
+  // Whether the piece being read is a mailto: URI past its `?`, worked out once per piece.
+  let inMailtoQuery = false;
+  let queryChecked = false;
   for (let i = 0; i < str.length; i++) {
     const ch = str[i];
     if (ch === '"' && !inAngle) {
@@ -32,10 +38,20 @@ export function splitRawRecipients(str) {
     } else if (ch === '>' && !inQuote) {
       inAngle = false;
       current += ch;
+    } else if (ch === '?' && !inQuote && !inAngle && !queryChecked) {
+      queryChecked = true;
+      inMailtoQuery = MAILTO_PREFIX.test(current.trimStart());
+      current += ch;
+    } else if (ch === ',' && inMailtoQuery && !inQuote && !inAngle
+      && str[i + 1] !== undefined && !/\s/.test(str[i + 1])
+      && str.slice(i + 1, i + 8).toLowerCase() !== 'mailto:') {
+      current += ch;
     } else if ((ch === ',' || ch === '\r' || ch === '\n') && !inQuote && !inAngle) {
       const trimmed = current.trim();
       if (trimmed) parts.push(trimmed);
       current = '';
+      inMailtoQuery = false;
+      queryChecked = false;
     } else {
       current += ch;
     }
@@ -108,7 +124,9 @@ function stripTrailingFragment(str) {
 // Expands a single `mailto:...` URI into zero or more recipient strings.
 // Parses `?to=` manually instead of using URLSearchParams because URLSearchParams turns `+`
 // into a space, which would corrupt plus-addressed emails (`alice+tag@example.com`).
-function expandMailtoUri(uri, depth = 0) {
+// `cc=` and `bcc=` recipients go into `copies` ({ cc, bcc }), for the field they name: added to
+// the field pasted into, a Bcc address would be shown to everyone, and left out they were lost.
+function expandMailtoUri(uri, depth = 0, copies = null) {
   const trimmed = uri.trim();
   const rest = trimmed.replace(MAILTO_PREFIX, '');
   if (!rest) return [];
@@ -129,23 +147,28 @@ function expandMailtoUri(uri, depth = 0) {
       const eq = pair.indexOf('=');
       if (eq < 0) continue;
       const key = safeDecode(pair.slice(0, eq)).trim().toLowerCase();
-      if (key !== 'to') continue;
+      if (key !== 'to' && key !== 'cc' && key !== 'bcc') continue;
+      if (key !== 'to' && !copies) continue;
       const val = safeDecode(pair.slice(eq + 1)).trim();
-      if (val) out.push(...splitRawRecipients(val).parts);
+      if (!val) continue;
+      if (key === 'to') out.push(...splitRawRecipients(val).parts);
+      else copies[key].push(...splitRawRecipients(val).parts.filter(item => !MAILTO_PREFIX.test(item)));
     }
   }
 
   return out.flatMap(item => (
     MAILTO_PREFIX.test(item) && item !== trimmed
-      ? (depth < MAX_MAILTO_DEPTH ? expandMailtoUri(item, depth + 1) : [])
+      ? (depth < MAX_MAILTO_DEPTH ? expandMailtoUri(item, depth + 1, copies) : [])
       : [item]
   ));
 }
 
 // Parses a raw recipient string into normalized chips, tracking whether any `mailto:` scheme
 // was stripped and whether the raw text ends inside an unclosed quote or angle bracket.
+// `cc` and `bcc` are the recipients `mailto:` URIs in it name for those fields.
 export function parseRecipientList(str) {
-  if (!str || typeof str !== 'string') return { parts: [], open: false, strippedMailto: false };
+  if (!str || typeof str !== 'string') return { parts: [], open: false, strippedMailto: false, cc: [], bcc: [] };
+  const copies = { cc: [], bcc: [] };
 
   const trimmed = str.trim();
   if (
@@ -155,9 +178,10 @@ export function parseRecipientList(str) {
     && !recipientAfterMailto(trimmed)
   ) {
     return {
-      parts: expandMailtoUri(trimmed),
+      parts: expandMailtoUri(trimmed, 0, copies),
       open: false,
       strippedMailto: true,
+      ...copies,
     };
   }
 
@@ -168,20 +192,20 @@ export function parseRecipientList(str) {
   for (const part of rawParts) {
     if (MAILTO_PREFIX.test(part)) {
       strippedMailto = true;
-      parts.push(...expandMailtoUri(part));
+      parts.push(...expandMailtoUri(part, 0, copies));
       continue;
     }
     const angleMatch = part.match(ANGLE_MAILTO);
     if (angleMatch) {
       strippedMailto = true;
-      parts.push(...expandMailtoUri(angleMatch[1]));
+      parts.push(...expandMailtoUri(angleMatch[1], 0, copies));
       continue;
     }
     const namedMatch = matchNamedMailto(part);
     if (namedMatch) {
       strippedMailto = true;
       const name = namedMatch[1].trim();
-      const expanded = expandMailtoUri(namedMatch[2]);
+      const expanded = expandMailtoUri(namedMatch[2], 0, copies);
       if (expanded.length === 1 && !/[<>]/.test(expanded[0])) {
         parts.push(`${name} <${expanded[0]}>`);
       } else {
@@ -192,7 +216,7 @@ export function parseRecipientList(str) {
     parts.push(part);
   }
 
-  return { parts, open, strippedMailto };
+  return { parts, open, strippedMailto, ...copies };
 }
 
 // True for text that is a mailto: prefix still waiting for its address (`mailto:`, or
@@ -200,7 +224,9 @@ export function parseRecipientList(str) {
 export function isUnfinishedMailto(str) {
   if (!str || typeof str !== 'string') return false;
   const trimmed = str.trim();
-  return MAILTO_PREFIX.test(trimmed) && parseRecipientList(trimmed).parts.length === 0;
+  if (!MAILTO_PREFIX.test(trimmed)) return false;
+  const parsed = parseRecipientList(trimmed);
+  return parsed.parts.length === 0 && parsed.cc.length === 0 && parsed.bcc.length === 0;
 }
 
 export function readPastedRecipientText(clipboardData) {
@@ -224,6 +250,7 @@ export function readPastedRecipientText(clipboardData) {
 //   null                                           -> let the browser paste normally
 //   { kind: 'chips', recipients: string[] }        -> commit multiple recipients immediately
 //   { kind: 'value', value: string, caret: number } -> replace input text (e.g. mailto: stripped)
+// Either kind also carries `cc` and `bcc`: what a pasted `mailto:` names for those fields.
 export function applyRecipientPaste({ value = '', selectionStart, selectionEnd, pastedText }) {
   if (!pastedText) return null;
   const start = selectionStart ?? value.length;
@@ -232,16 +259,18 @@ export function applyRecipientPaste({ value = '', selectionStart, selectionEnd, 
   const inserted = pasted.strippedMailto ? pasted.parts.join(', ') : pastedText;
   const combined = value.slice(0, start) + inserted + value.slice(end);
   const parsed = parseRecipientList(combined);
+  // A stripped paste no longer holds its query in `combined`, so its own parse has the copies.
+  const { cc, bcc } = pasted.strippedMailto ? pasted : parsed;
 
   if (parsed.parts.length >= 2) {
-    return { kind: 'chips', recipients: parsed.parts };
+    return { kind: 'chips', recipients: parsed.parts, cc, bcc };
   }
   if (parsed.strippedMailto) {
     const next = parsed.parts[0] || '';
-    return { kind: 'value', value: next, caret: next.length };
+    return { kind: 'value', value: next, caret: next.length, cc, bcc };
   }
   if (pasted.strippedMailto) {
-    return { kind: 'value', value: combined, caret: start + inserted.length };
+    return { kind: 'value', value: combined, caret: start + inserted.length, cc, bcc };
   }
   return null;
 }

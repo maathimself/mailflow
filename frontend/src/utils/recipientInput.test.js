@@ -13,26 +13,36 @@ describe('parseRecipientList', () => {
       parts: ['support@example.com'],
       open: false,
       strippedMailto: true,
+      cc: [],
+      bcc: [],
     });
     assert.deepEqual(parseRecipientList('  MAILTO:support@example.com  '), {
       parts: ['support@example.com'],
       open: false,
       strippedMailto: true,
+      cc: [],
+      bcc: [],
     });
     assert.deepEqual(parseRecipientList('MailTo: support@example.com'), {
       parts: ['support@example.com'],
       open: false,
       strippedMailto: true,
+      cc: [],
+      bcc: [],
     });
     assert.deepEqual(parseRecipientList('mailto://support@example.com'), {
       parts: ['support@example.com'],
       open: false,
       strippedMailto: true,
+      cc: [],
+      bcc: [],
     });
     assert.deepEqual(parseRecipientList('mailto:mailto:support@example.com'), {
       parts: ['support@example.com'],
       open: false,
       strippedMailto: true,
+      cc: [],
+      bcc: [],
     });
   });
 
@@ -92,21 +102,29 @@ describe('parseRecipientList', () => {
       parts: ['support@example.com'],
       open: false,
       strippedMailto: true,
+      cc: [],
+      bcc: [],
     });
     assert.deepEqual(parseRecipientList('Support <mailto:support@example.com?subject=Hi>'), {
       parts: ['Support <support@example.com>'],
       open: false,
       strippedMailto: true,
+      cc: [],
+      bcc: [],
     });
     assert.deepEqual(parseRecipientList('"Smith, Jane" <mailto:jane@example.com>'), {
       parts: ['"Smith, Jane" <jane@example.com>'],
       open: false,
       strippedMailto: true,
+      cc: [],
+      bcc: [],
     });
     assert.deepEqual(parseRecipientList('alice@example.com, mailto:bob@example.com'), {
       parts: ['alice@example.com', 'bob@example.com'],
       open: false,
       strippedMailto: true,
+      cc: [],
+      bcc: [],
     });
   });
 
@@ -115,11 +133,15 @@ describe('parseRecipientList', () => {
       parts: [],
       open: false,
       strippedMailto: true,
+      cc: [],
+      bcc: [],
     });
     assert.deepEqual(parseRecipientList('mailto:?subject=Hello'), {
       parts: [],
       open: false,
       strippedMailto: true,
+      cc: [],
+      bcc: [],
     });
   });
 
@@ -128,16 +150,22 @@ describe('parseRecipientList', () => {
       parts: ['mailto@example.com'],
       open: false,
       strippedMailto: false,
+      cc: [],
+      bcc: [],
     });
     assert.deepEqual(parseRecipientList('"mailto: info" <info@example.com>'), {
       parts: ['"mailto: info" <info@example.com>'],
       open: false,
       strippedMailto: false,
+      cc: [],
+      bcc: [],
     });
     assert.deepEqual(parseRecipientList('"Smith, John" <john@example.com>'), {
       parts: ['"Smith, John" <john@example.com>'],
       open: false,
       strippedMailto: false,
+      cc: [],
+      bcc: [],
     });
     assert.equal(parseRecipientList('"Smith').open, true);
     assert.equal(parseRecipientList('Jane <jane@example.com').open, true);
@@ -163,7 +191,7 @@ describe('applyRecipientPaste', () => {
   test('strips mailto: when pasting a single address into an empty field', () => {
     assert.deepEqual(
       applyRecipientPaste({ value: '', selectionStart: 0, selectionEnd: 0, pastedText: 'mailto:support@example.com' }),
-      { kind: 'value', value: 'support@example.com', caret: 'support@example.com'.length },
+      { kind: 'value', value: 'support@example.com', caret: 'support@example.com'.length, cc: [], bcc: [] },
     );
     assert.deepEqual(
       applyRecipientPaste({
@@ -172,7 +200,7 @@ describe('applyRecipientPaste', () => {
         selectionEnd: 0,
         pastedText: 'MAILTO:support@example.com?subject=Help',
       }),
-      { kind: 'value', value: 'support@example.com', caret: 'support@example.com'.length },
+      { kind: 'value', value: 'support@example.com', caret: 'support@example.com'.length, cc: [], bcc: [] },
     );
   });
 
@@ -184,7 +212,7 @@ describe('applyRecipientPaste', () => {
         selectionEnd: 9,
         pastedText: 'mailto:support@example.com',
       }),
-      { kind: 'value', value: 'Support <support@example.com>', caret: 9 + 'support@example.com'.length },
+      { kind: 'value', value: 'Support <support@example.com>', caret: 9 + 'support@example.com'.length, cc: [], bcc: [] },
     );
   });
 
@@ -196,7 +224,7 @@ describe('applyRecipientPaste', () => {
         selectionEnd: 7,
         pastedText: 'support@example.com',
       }),
-      { kind: 'value', value: 'support@example.com', caret: 'support@example.com'.length },
+      { kind: 'value', value: 'support@example.com', caret: 'support@example.com'.length, cc: [], bcc: [] },
     );
   });
 
@@ -208,7 +236,7 @@ describe('applyRecipientPaste', () => {
         selectionEnd: 0,
         pastedText: 'mailto:alice@example.com,bob@example.com',
       }),
-      { kind: 'chips', recipients: ['alice@example.com', 'bob@example.com'] },
+      { kind: 'chips', recipients: ['alice@example.com', 'bob@example.com'], cc: [], bcc: [] },
     );
     assert.deepEqual(
       applyRecipientPaste({
@@ -217,7 +245,7 @@ describe('applyRecipientPaste', () => {
         selectionEnd: 19,
         pastedText: 'mailto:bob@example.com',
       }),
-      { kind: 'chips', recipients: ['alice@example.com', 'bob@example.com'] },
+      { kind: 'chips', recipients: ['alice@example.com', 'bob@example.com'], cc: [], bcc: [] },
     );
     assert.deepEqual(
       applyRecipientPaste({
@@ -226,7 +254,7 @@ describe('applyRecipientPaste', () => {
         selectionEnd: 0,
         pastedText: 'Ann <ann@example.com>, Bob <bob@example.com>',
       }),
-      { kind: 'chips', recipients: ['Ann <ann@example.com>', 'Bob <bob@example.com>'] },
+      { kind: 'chips', recipients: ['Ann <ann@example.com>', 'Bob <bob@example.com>'], cc: [], bcc: [] },
     );
   });
 
@@ -298,7 +326,7 @@ describe('a mailto URI followed by more recipients (#925 follow-up)', () => {
   test('pasting it into an empty field gives both chips', () => {
     assert.deepEqual(
       applyRecipientPaste({ value: '', selectionStart: 0, selectionEnd: 0, pastedText: 'mailto:a@example.com?subject=Hi, Bob <b@example.com>' }),
-      { kind: 'chips', recipients: ['a@example.com', 'Bob <b@example.com>'] },
+      { kind: 'chips', recipients: ['a@example.com', 'Bob <b@example.com>'], cc: [], bcc: [] },
     );
   });
 
@@ -322,5 +350,106 @@ describe('isUnfinishedMailto', () => {
   });
   test('anything else', () => {
     for (const s of ['', '   ', 'a@example.com', 'mailto:a@example.com', 'mail', ',', null, undefined, 42]) assert.equal(isUnfinishedMailto(s), false, String(s));
+  });
+});
+
+// A mailto: link names Cc and Bcc recipients too, for those fields (the composer puts them there).
+describe('cc and bcc of a mailto: link', () => {
+  test('are collected apart from the To recipients, plus-addresses and encoded names intact', () => {
+    const parsed = parseRecipientList('mailto:a@example.com?cc=b@example.com,Carol%20%3Cc@example.com%3E&bcc=d+tag@example.com&subject=Hi');
+    assert.deepEqual(parsed.parts, ['a@example.com']);
+    assert.deepEqual(parsed.cc, ['b@example.com', 'Carol <c@example.com>']);
+    assert.deepEqual(parsed.bcc, ['d+tag@example.com']);
+  });
+
+  test('keys are matched without case, repeated keys add up, and empty values are skipped', () => {
+    const parsed = parseRecipientList('mailto:a@example.com?CC=b@example.com&cc=&Bcc=c@example.com&bcc=d@example.com');
+    assert.deepEqual(parsed.cc, ['b@example.com']);
+    assert.deepEqual(parsed.bcc, ['c@example.com', 'd@example.com']);
+  });
+
+  test('come from every mailto: in a list, a named one, an angle-bracketed one, and a nested to=', () => {
+    const parsed = parseRecipientList('mailto:a@example.com?cc=x@example.com, Bob <mailto:b@example.com?bcc=y@example.com>, <mailto:c@example.com?cc=z@example.com>');
+    assert.deepEqual(parsed.parts, ['a@example.com', 'Bob <b@example.com>', 'c@example.com']);
+    assert.deepEqual(parsed.cc, ['x@example.com', 'z@example.com']);
+    assert.deepEqual(parsed.bcc, ['y@example.com']);
+    const nested = parseRecipientList('mailto:?to=mailto%3Aa%40example.com%3Fcc%3Db%40example.com');
+    assert.deepEqual(nested.parts, ['a@example.com']);
+    assert.deepEqual(nested.cc, ['b@example.com']);
+  });
+
+  test('in a list of links, a comma inside one link\'s cc or bcc list stays in it', () => {
+    const parsed = parseRecipientList('mailto:x@example.com, mailto:y@example.com?cc=b@example.com,z@example.com&bcc=h1@example.com,h2@example.com');
+    assert.deepEqual(parsed.parts, ['x@example.com', 'y@example.com']);
+    assert.deepEqual(parsed.cc, ['b@example.com', 'z@example.com']);
+    assert.deepEqual(parsed.bcc, ['h1@example.com', 'h2@example.com']);
+  });
+
+  test('a Bcc recipient never becomes a visible one, whatever follows the link', () => {
+    for (const s of [
+      'mailto:a@example.com?bcc=h1@example.com,h2@example.com, b@example.com',
+      'mailto:a@example.com?bcc=h1@example.com,h2@example.com,mailto:b@example.com',
+      'Ann <a@example.com>, mailto:c@example.com?bcc=h1@example.com,h2@example.com',
+      'mailto:c@example.com?bcc=h1@example.com,h2@example.com\nb@example.com',
+    ]) {
+      const parsed = parseRecipientList(s);
+      assert.ok(!parsed.parts.some(p => /h[12]@/.test(p)), `${s} -> ${parsed.parts}`);
+      assert.deepEqual(parsed.bcc, ['h1@example.com', 'h2@example.com'], s);
+    }
+  });
+
+  test('a mailto: right after a comma still starts the next link', () => {
+    const parsed = parseRecipientList('mailto:a@example.com?to=b@example.com,c@example.com,mailto:d@example.com');
+    assert.deepEqual(parsed.parts, ['a@example.com', 'b@example.com', 'c@example.com', 'd@example.com']);
+  });
+
+  test('stays linear on links full of question marks and commas', () => {
+    const started = Date.now();
+    parseRecipientList(`mailto:a@example.com, mailto:b?${'?,x'.repeat(100000)}`);
+    parseRecipientList(`${'mailto:?a,'.repeat(50000)}`);
+    parseRecipientList(`mailto:a, ${' mailto:b?c'.repeat(30000)}`);
+    assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
+  });
+
+  test('a mailto: inside a cc value is not followed', () => {
+    const parsed = parseRecipientList('mailto:a@example.com?cc=mailto%3Ab%40example.com');
+    assert.deepEqual(parsed.cc, []);
+  });
+
+  test('plain text and plain lists have none', () => {
+    for (const s of ['a@example.com', 'Ann <a@example.com>, b@example.com', 'cc=b@example.com', '']) {
+      const parsed = parseRecipientList(s);
+      assert.deepEqual([parsed.cc, parsed.bcc], [[], []], s);
+    }
+  });
+
+  test('a paste hands them over with either kind of result', () => {
+    assert.deepEqual(
+      applyRecipientPaste({ value: '', selectionStart: 0, selectionEnd: 0, pastedText: 'mailto:a@example.com?cc=b@example.com&bcc=c@example.com' }),
+      { kind: 'value', value: 'a@example.com', caret: 'a@example.com'.length, cc: ['b@example.com'], bcc: ['c@example.com'] },
+    );
+    assert.deepEqual(
+      applyRecipientPaste({ value: 'x@example.com, ', selectionStart: 15, selectionEnd: 15, pastedText: 'mailto:a@example.com?cc=b@example.com' }),
+      { kind: 'chips', recipients: ['x@example.com', 'a@example.com'], cc: ['b@example.com'], bcc: [] },
+    );
+    // Typed "mailto:" and then the rest pasted after it.
+    assert.deepEqual(
+      applyRecipientPaste({ value: 'mailto:', selectionStart: 7, selectionEnd: 7, pastedText: 'a@example.com?bcc=c@example.com' }),
+      { kind: 'value', value: 'a@example.com', caret: 'a@example.com'.length, cc: [], bcc: ['c@example.com'] },
+    );
+  });
+
+  test('a link with only cc or bcc is finished, not waiting for an address', () => {
+    assert.equal(isUnfinishedMailto('mailto:?cc=b@example.com'), false);
+    assert.equal(isUnfinishedMailto('mailto:?bcc=b@example.com'), false);
+    assert.equal(isUnfinishedMailto('mailto:?subject=Hi&cc='), true);
+  });
+
+  test('stays linear on a long cc list', () => {
+    const list = Array.from({ length: 20000 }, (_, i) => `u${i}@example.com`).join(',');
+    const started = Date.now();
+    const parsed = parseRecipientList(`mailto:a@example.com?cc=${list}&bcc=${list}`);
+    assert.equal(parsed.cc.length, 20000);
+    assert.ok(Date.now() - started < 500, `took ${Date.now() - started} ms`);
   });
 });

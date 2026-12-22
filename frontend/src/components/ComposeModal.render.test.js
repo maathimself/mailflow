@@ -376,6 +376,57 @@ describe('automatic Cc and Bcc (#491)', () => {
     } finally { await close(); }
   });
 
+  // A mailto: link names Cc and Bcc recipients too. They go to those fields, opened if hidden: in
+  // the field pasted into, a Bcc address would be shown to everyone, and dropped it was lost.
+  test('a pasted mailto: puts its cc and bcc in those fields, opening them, and sends them', async () => {
+    const close = await mountCompose({}, { accounts: [account('A')] });
+    try {
+      assert.equal([...document.querySelectorAll('span')].some(s => s.textContent === 'compose.cc'), false, 'Cc starts hidden');
+      const input = rowOf('compose.to').querySelector('input');
+      await React.act(async () => {
+        const event = new window.Event('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'clipboardData', { value: { getData: () => 'mailto:ann@example.invalid?cc=bob@example.invalid,Carol%20%3Ccarol@example.invalid%3E&bcc=dave+tag@example.invalid&subject=Hi' } });
+        input.dispatchEvent(event);
+        assert.equal(event.defaultPrevented, true);
+      });
+      assert.equal(input.value, 'ann@example.invalid');
+      assert.deepEqual(chips('compose.cc'), ['bob@example.invalid', 'Carol <carol@example.invalid>']);
+      assert.deepEqual(chips('compose.bcc'), ['dave+tag@example.invalid']);
+      await typeSubject('Hi');
+      const sent = await send();
+      assert.ok(sent, 'the message was sent');
+      assert.deepEqual(sent.to, ['ann@example.invalid']);
+      assert.deepEqual(sent.cc, ['bob@example.invalid', 'Carol <carol@example.invalid>']);
+      assert.deepEqual(sent.bcc, ['dave+tag@example.invalid']);
+    } finally { await close(); }
+  });
+
+  test('a mailto: cc already in Cc is not added twice, and one pasted into Cc goes there once', async () => {
+    const close = await mountCompose({ cc: ['Bob@Example.invalid'] }, { accounts: [account('A')] });
+    try {
+      const input = rowOf('compose.cc').querySelector('input');
+      await React.act(async () => {
+        const event = new window.Event('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'clipboardData', { value: { getData: () => 'mailto:x@example.invalid, mailto:y@example.invalid?cc=bob@example.invalid,zed@example.invalid' } });
+        input.dispatchEvent(event);
+      });
+      assert.deepEqual(chips('compose.cc'), ['Bob@Example.invalid', 'x@example.invalid', 'y@example.invalid', 'zed@example.invalid']);
+    } finally { await close(); }
+  });
+
+  test('a mailto: still typed in To when sending sends its cc and bcc too', async () => {
+    const close = await mountCompose({}, { accounts: [account('A')] });
+    try {
+      await typeInto(rowOf('compose.to').querySelector('input'), 'mailto:ann@example.invalid?cc=bob@example.invalid&bcc=dave@example.invalid');
+      await typeSubject('Hi');
+      const sent = await send();
+      assert.ok(sent, 'the message was sent');
+      assert.deepEqual(sent.to, ['ann@example.invalid']);
+      assert.deepEqual(sent.cc, ['bob@example.invalid']);
+      assert.deepEqual(sent.bcc, ['dave@example.invalid']);
+    } finally { await close(); }
+  });
+
   test('a new message shows the account\'s automatic Bcc in a visible Bcc row', async () => {
     const close = await mountCompose({}, { accounts: [account('A', { bcc: [ME] })] });
     try {
