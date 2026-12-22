@@ -68,6 +68,7 @@ import MessageHeaderModal from './MessageHeaderModal.jsx';
 import FolderIcon from './FolderIcon.jsx';
 import TodoistTaskModal from './TodoistTaskModal.jsx';
 import SenderAvatarImage from './SenderAvatarImage.jsx';
+import { avatarBimiTarget } from '../utils/senderAvatar.js';
 import ContextMenu from './ContextMenu.jsx';
 import { holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import { spamFolderPaths as spamFolderPathsFor } from '../utils/spamFolders.js';
@@ -1664,6 +1665,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
               <SenderAvatarImage
                 email={message.from_email}
                 hasContactPhoto={message.has_contact_photo}
+                {...avatarBimiTarget(message)}
               />
             </div>
 

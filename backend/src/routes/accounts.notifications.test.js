@@ -49,6 +49,14 @@ describe('PUT /api/accounts/:id notifications_enabled', () => {
 
   const put = (body) => fetch(`${base}/${ID}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
+  it.each([true, null, 'true', 1])('validates the BIMI setting: %s', async value => {
+    const res = await put({ bimi_logos: value });
+    expect(res.status).toBe(value === true ? 200 : 400);
+    const update = query.mock.calls.find(([sql]) => /^UPDATE email_accounts/.test(sql));
+    if (value === true) expect(update[1][0]).toBe(true);
+    else expect(update).toBeUndefined();
+  });
+
   it('writes the column and returns it', async () => {
     const res = await put({ notifications_enabled: false });
     expect(res.status).toBe(200);

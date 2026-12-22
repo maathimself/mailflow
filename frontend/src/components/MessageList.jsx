@@ -46,6 +46,7 @@ import { selectedMessage, markMessageUnread } from '../utils/messageHotkeys.js';
 import { applyMarkRead, cancelScheduledMarkRead, cancelScheduledMarkReadFor, scheduleMarkReadTimer } from '../utils/markRead.js';
 import { saveSenderCategory } from '../utils/senderCategory.js';
 import SenderAvatarImage from './SenderAvatarImage.jsx';
+import { avatarBimiTarget } from '../utils/senderAvatar.js';
 import FolderPathLabel from './FolderPathLabel.jsx';
 import {
   folderDisplayName, folderDisplayNameForPath, folderRole, buildMovePickerSections, movePickerSectionHeading,
@@ -5166,6 +5167,7 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
                 <SenderAvatarImage
                   email={message.from_email}
                   hasContactPhoto={message.has_contact_photo}
+                  {...avatarBimiTarget(message)}
                 />
               </>
             )}
@@ -5533,6 +5535,7 @@ function MessageRow({ message, selected, lastViewed, isChecked, selectionMode, s
                 <SenderAvatarImage
                   email={message.from_email}
                   hasContactPhoto={message.has_contact_photo}
+                  {...avatarBimiTarget(message)}
                 />
               </>
             )}

@@ -45,7 +45,10 @@ const addressList = raw => arrayField(raw).filter(a => a && emailKey(a.email));
 
 // A conversation row in the grouped list is labeled with its thread's first sender and subject,
 // but stands for the thread's newest message: the list query adds that message's own sender and
-// subject as reply_from_* and reply_subject. Shown or acted on, the message is its own.
+// subject as reply_from_* and reply_subject. Shown or acted on, the message is its own, and so is
+// its logo: the row's bimi_message_id vouches for the first sender, so only reply_bimi_message_id
+// carries over. The thread's contact-photo flag also describes the first sender, so another sender's
+// photo is tried rather than skipped.
 export function rowOwnMessage(row) {
   if (!row || !Object.hasOwn(row, 'reply_from_email')) return row;
   return {
@@ -53,6 +56,9 @@ export function rowOwnMessage(row) {
     from_email: row.reply_from_email,
     from_name: row.reply_from_name,
     ...(Object.hasOwn(row, 'reply_subject') ? { subject: row.reply_subject } : {}),
+    bimi_message_id: row.reply_bimi_message_id ?? null,
+    bimi_account_id: row.account_id,
+    ...(emailKey(row.reply_from_email) !== emailKey(row.from_email) ? { has_contact_photo: undefined } : {}),
   };
 }
 

@@ -58,6 +58,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { useStore } = await import('../store/index.js');
 const { api } = await import('../utils/api.js');
+const { spamApi } = await import('../utils/spamApi.js');
 const AdminPanel = (await import('./AdminPanel.jsx')).default;
 
 const ACCOUNT = {
@@ -204,5 +205,79 @@ describe('account form: icon (#376, #624)', () => {
     await click(button('admin.accounts.saveChanges'));
 
     assert.equal(sent[0].updates.icon, '💼');
+  });
+});
+
+// Verified brand logos: the toggle sat in the form, but handleEdit builds its update by hand, so a
+// field it does not list is never saved.
+describe('account form: verified brand logos', () => {
+  const sent = [];
+  let root;
+
+  before(() => {
+    api.admin.getSettings = async () => ({ settings: {} });
+    api.getUnreadCounts = async () => ({});
+    api.updateAccount = async (id, updates) => { sent.push({ id, updates }); return { ...ACCOUNT, ...updates }; };
+  });
+  afterEach(() => React.act(async () => root.unmount()));
+
+  const click = (el) => React.act(async () => { el.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); });
+  const button = (text) => [...document.querySelectorAll('button')].find(b => b.textContent === text);
+  const toggle = () => document.querySelector('button[aria-label="admin.accounts.bimiLogos"]');
+  const trustedField = () => document.querySelector('input[placeholder="admin.accounts.trustedAuthservPlaceholder"]');
+
+  async function openEdit(account) {
+    sent.length = 0;
+    useStore.setState({ user: { id: 'u1' }, accounts: [account], adminTab: 'accounts' });
+    root = createRoot(document.getElementById('root'));
+    await React.act(async () => { root.render(React.createElement(AdminPanel)); });
+    await click(document.querySelector('button[title="common.edit"]'));
+  }
+
+  test('an account with the setting off stays off and Save sends false', async () => {
+    await openEdit({ ...ACCOUNT, bimi_logos: false });
+    assert.equal(toggle().getAttribute('aria-pressed'), 'false');
+    await click(button('admin.accounts.saveChanges'));
+
+    assert.equal(sent[0].updates.bimi_logos, false);
+  });
+
+  test('turning it on shows the trusted ID field without antispam and Save sends true', async () => {
+    await openEdit({ ...ACCOUNT, antispam_enabled: false, bimi_logos: false });
+    assert.equal(trustedField(), null);
+    await click(toggle());
+    assert.ok(trustedField(), 'the trusted Authentication-Results field is shown');
+    await click(button('admin.accounts.saveChanges'));
+
+    assert.equal(sent[0].updates.bimi_logos, true);
+    assert.equal(useStore.getState().accounts[0].bimi_logos, true);
+  });
+
+  test('an account that has it on shows it on and keeps it on across an unrelated edit', async () => {
+    await openEdit({ ...ACCOUNT, bimi_logos: true, trusted_authserv_id: 'mx.trusted.example' });
+    assert.equal(toggle().getAttribute('aria-pressed'), 'true');
+    assert.equal(trustedField().value, 'mx.trusted.example');
+    await click(button('admin.accounts.saveChanges'));
+
+    assert.equal(sent[0].updates.bimi_logos, true);
+    assert.equal(sent[0].updates.trusted_authserv_id, 'mx.trusted.example');
+  });
+
+  test('the authserv-id hint goes away when only logos need the field', async () => {
+    const original = spamApi.getAuthservIds;
+    spamApi.getAuthservIds = async () => ({ analyzed: 0, detected: [] });
+    try {
+      const none = () => document.body.textContent.includes('admin.accounts.trustedAuthservDetectedNone');
+      await openEdit({ ...ACCOUNT, antispam_enabled: true, bimi_logos: true });
+      assert.equal(none(), true);
+      const antispam = document.evaluate(
+        '//div[text()="admin.accounts.antispamSection"]/following-sibling::div[1]/button',
+        document, null, window.XPathResult.FIRST_ORDERED_NODE_TYPE, null,
+      ).singleNodeValue;
+      await click(antispam);
+      assert.equal(none(), false);
+    } finally {
+      spamApi.getAuthservIds = original;
+    }
   });
 });
