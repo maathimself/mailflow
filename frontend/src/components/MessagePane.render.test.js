@@ -103,6 +103,14 @@ describe('MessagePane renders', () => {
     assert.ok(document.getElementById('root').innerHTML.length > 0, 'rendered something');
   });
 
+  test('reader presentation hooks retain the existing subject, sender and actions', () => {
+    assert.ok(document.querySelector('.mail-reader-subject'));
+    assert.match(document.querySelector('.mail-reader-subject').textContent, /First/);
+    assert.match(document.querySelector('.mail-reader-sender').textContent, /X/);
+    assert.ok(document.querySelector('.mail-reader-toolbar .mail-message-action[aria-label="message.archive"]'));
+    assert.ok(document.querySelector('.mail-reader-toolbar .mail-reply-split'));
+  });
+
   test('changing the selected message re-renders without throwing', async () => {
     await React.act(async () => { useStore.getState().setSelectedMessage('b2'); });
     assert.ok(document.getElementById('root').innerHTML.length > 0);
@@ -1616,4 +1624,19 @@ describe('List first back bar', () => {
     await React.act(async () => { useStore.setState({ layout: 'comfortable' }); });
     assert.equal(backButton(), undefined);
   });
+});
+
+test('the palette Snooze opens the snooze picker, and does nothing with a message window on top', async (t) => {
+  const original = useStore.getState();
+  t.after(async () => { await React.act(async () => useStore.setState({ messages: original.messages, selectedMessageId: original.selectedMessageId, messageWindows: original.messageWindows })); });
+  const picker = () => document.body.textContent.includes('contextMenu.snooze.tomorrowMorning');
+  await React.act(async () => {
+    useStore.setState({ messages: [MSG_A], selectedMessageId: MSG_A.id, messageWindows: [{ winId: 'fixture', messageId: 'elsewhere', z: 1 }] });
+    root.render(React.createElement(MessagePane));
+  });
+  await React.act(async () => shortcutBus.emit('snoozeOpen'));
+  assert.equal(picker(), false, 'the window on top takes the key');
+  await React.act(async () => useStore.setState({ messageWindows: [] }));
+  await React.act(async () => shortcutBus.emit('snoozeOpen'));
+  assert.equal(picker(), true);
 });

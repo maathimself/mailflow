@@ -151,7 +151,7 @@ export function useGtdTriage() {
     }
   };
 
-  const openRow = (thread) => {
+  const openRow = (thread, { canCommit = () => true } = {}) => {
     cancelAutoMarkRead();
     const identity = thread.message_id || thread.id;
     let opened = null;
@@ -164,6 +164,7 @@ export function useGtdTriage() {
         thread,
         onMiss: scheduleGtdSectionsFetch,
         singleAccountView: Boolean(useStore.getState().selectedAccountId),
+        canCommit,
       })),
       isCancelled: () => !mountedRef.current,
       // Registered under the opened message's id, so a manual read or unread on it from the

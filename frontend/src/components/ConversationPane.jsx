@@ -12,7 +12,7 @@ import {
 } from '../utils/conversation.js';
 import { archiveThread, deleteThread, spamThread, moveThread, snoozeThread, inAccount, otherAccountsDraft } from '../utils/threadActions.js';
 import { listFolderScope } from '../utils/roleViews.js';
-import { advanceSelectionAfterRemoval, adjacentRow, openAdjacentRow } from '../utils/listSelection.js';
+import { advanceSelectionAfterRemoval, adjacentRow, openAdjacentRow, displayedRows } from '../utils/listSelection.js';
 import { useSwipeBack } from '../hooks/useSwipeBack.js';
 import SwipePager from './SwipePager.jsx';
 import { buildPrintDocument, openPrintWindow, printInWindow } from '../utils/printMessage.js';
@@ -80,6 +80,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
   // { x, y, view, message } — the move and snooze pickers are ContextMenu's, opened straight
   // into the relevant sub-view rather than reimplemented here. message is the copy they open on.
   const [picker, setPicker] = useState(null);
+  const snoozeButtonRef = useRef(null);
   const [openedOnNewest, setOpenedOnNewest] = useState(null);
   // The conversation the cards on screen belong to, set when its fetch lands (the stack's key).
   const [loadedConversation, setLoadedConversation] = useState(null);
@@ -234,8 +235,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
       // row, the other account's included, still moves on from the row, which stays listed: the pane
       // has always moved on after deleting a draft.
       beforeRemove: () => {
-        const { messages: listed, searchResults, searchQuery } = useStore.getState();
-        const row = (searchQuery.trim() ? searchResults : listed)
+        const row = displayedRows()
           .find(m => (m.thread_id || m.id) === threadId && (!accountId || m.account_id === accountId));
         if (row) advanceSelectionAfterRemoval(row.id, true);
         else setSelectedMessage(null);
@@ -256,16 +256,32 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
     const button = moveButtonRef.current;
     if (button) openPicker({ currentTarget: button }, 'move');
   };
+  // And the archive key or palette entry on a GTD-tab reader, which the list cannot archive: this bar's Archive.
+  const archiveShortcutRef = useRef(null);
+  archiveShortcutRef.current = () => runAction('archive', archiveThread);
+  // And the palette's Snooze: this bar's Snooze picker, under its button.
+  const snoozeShortcutRef = useRef(null);
+  snoozeShortcutRef.current = () => {
+    if (picker?.view === 'snooze') return;
+    const button = snoozeButtonRef.current;
+    if (button) openPicker({ currentTarget: button }, 'snooze');
+  };
   useEffect(() => {
     if (!selectedHere) return;
     const onTop = () => Boolean(topOpenMessageWindow(useStore.getState()));
     const onMarkSpam = () => { if (!onTop()) spamShortcutRef.current(); };
     const onMoveToFolder = () => { if (!onTop()) moveShortcutRef.current(); };
+    const onSnoozeOpen = () => { if (!onTop()) snoozeShortcutRef.current(); };
+    const onArchiveOpen = () => { if (!onTop()) archiveShortcutRef.current(); };
     shortcutBus.on('markSpamOpen', onMarkSpam);
     shortcutBus.on('moveToFolderOpen', onMoveToFolder);
+    shortcutBus.on('snoozeOpen', onSnoozeOpen);
+    shortcutBus.on('archiveOpen', onArchiveOpen);
     return () => {
       shortcutBus.off('markSpamOpen', onMarkSpam);
       shortcutBus.off('moveToFolderOpen', onMoveToFolder);
+      shortcutBus.off('snoozeOpen', onSnoozeOpen);
+      shortcutBus.off('archiveOpen', onArchiveOpen);
     };
   }, [selectedHere]);
 
@@ -321,7 +337,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
   const hasBackBar = isMobile || listFirst;
   const threadSubject = newestConversationMessage(messages)?.subject;
   const mobileBackBar = hasBackBar && (
-    <div style={{
+    <div className="mail-reader-backbar" style={{
       display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8,
       paddingTop: 'calc(var(--sat) + 10px)', paddingBottom: 'calc(10px - var(--sat-trim))', paddingLeft: 14, paddingRight: 14,
       borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-secondary)', flexShrink: 0,
@@ -339,7 +355,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
         </svg>
         {t('common.back')}
       </button>
-      <div style={{
+      <div className="mail-reader-back-subject" style={{
         flex: '1 1 120px', minWidth: 0,
         fontSize: 14, fontWeight: 500, color: 'var(--text-primary)',
         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
@@ -370,13 +386,13 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
   if (!messages.length) return null;
 
   return (
-    <div ref={paneRef} style={{ ...fill, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div className="mail-conversation-pane" ref={paneRef} style={{ ...fill, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       {mobileBackBar}
       {/* Thread-level actions, the way Gmail does it: archiving a conversation archives all of it,
           so the reader does not file the same thread message by message. The reading pane's buttons,
           in its order and pinned at the top as its toolbar is (#650); snooze, which the reading pane
           keeps in its menu, sits with the other ways of putting the conversation away. */}
-      <div role="group" aria-label={t('message.conversationActions')} style={{
+      <div className="mail-reader-toolbar" role="group" aria-label={t('message.conversationActions')} style={{
         padding: isMobile ? '0 8px' : '8px 16px', borderBottom: '1px solid var(--border-subtle)',
         display: 'flex', alignItems: 'center', gap: isMobile ? 0 : 6, flexShrink: 0,
         background: 'var(--bg-primary)',
@@ -387,7 +403,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
         <ActionBtn btnRef={moveButtonRef} onClick={e => openPicker(e, 'move')} label={t('contextMenu.moveToFolder')} title={withShortcut(t('contextMenu.moveToFolder'), 'moveToFolder')} touch={isMobile} popup expanded={picker?.view === 'move'}>
           <MoveIcon />
         </ActionBtn>
-        <ActionBtn onClick={e => openPicker(e, 'snooze')} label={t('contextMenu.snooze.label')} touch={isMobile} popup expanded={picker?.view === 'snooze'}>
+        <ActionBtn btnRef={snoozeButtonRef} onClick={e => openPicker(e, 'snooze')} label={t('contextMenu.snooze.label')} touch={isMobile} popup expanded={picker?.view === 'snooze'}>
           <SnoozeIcon />
         </ActionBtn>
         {!hasBackBar && headerMessage && <PluginSlot name="message-header-meta" ctx={headerContext} />}
@@ -449,6 +465,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
         // cards stay on screen until the next one lands, and a remount would mark them read again.
         key={loadedConversation ?? ''}
         ref={stackRef}
+        className="mail-conversation-stack"
         // flex: 1 and minWidth: 0 are load-bearing. The reading area is a flex row, so
         // without them this pane is sized shrink-to-fit by its contents: collapsed cards
         // are narrow, an expanded newsletter is as wide as the newsletter, and the pane

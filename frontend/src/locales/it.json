@@ -566,6 +566,10 @@
     "changeLayout": "Cambia disposizione",
     "layout": "Layout",
     "layouts": {
+      "gmail": {
+        "label": "Gmail",
+        "description": "Posta in arrivo e lettura a tutta larghezza in stile Gmail"
+      },
       "focused": {
         "label": "Concentrato",
         "description": "Pannello elenco minimo, area di lettura massima"
@@ -586,6 +590,7 @@
         "label": "Divisione verticale",
         "description": "Elenco messaggi sopra il riquadro di lettura"
       },
+      "superhuman": { "label": "Superhuman", "description": "Elenco da tastiera con barra di navigazione compatta" },
       "list": {
         "label": "Prima l'elenco",
         "description": "Elenco a tutta larghezza; un messaggio si apre da solo"

@@ -31,7 +31,7 @@ import {
 } from '../utils/aiConfig.js';
 import { THEMES, applyTheme, applyCustomCss } from '../themes.js';
 import { FONT_SETS, loadFontSet, isRetroFont } from '../fonts.js';
-import { LAYOUTS, applyLayout } from '../layouts.js';
+import { LAYOUTS } from '../layouts.js';
 import { NOTIFICATION_SOUNDS, playNotificationSound, playCustomSound, warmUpAudioContext } from '../utils/notificationSounds.js';
 import { usePushNotifications } from '../hooks/usePushNotifications.js';
 import SignatureEditor from './SignatureEditor.jsx';
@@ -1888,7 +1888,7 @@ function FontsTab() {
 }
 
 // ─── Layout Diagram ───────────────────────────────────────────────────────────
-function LayoutDiagram({ layoutConfig, active }) {
+function LayoutDiagram({ layoutKey, layoutConfig, active }) {
   const isColumn = layoutConfig.direction === 'column';
   const accent = active ? 'var(--accent)' : 'var(--border)';
   const bg1 = active ? 'var(--accent-dim)' : 'var(--bg-elevated)';
@@ -1900,22 +1900,54 @@ function LayoutDiagram({ layoutConfig, active }) {
   const lw = isColumn ? 50 : Math.round(10 + (layoutConfig.listWidth / 460) * 32);
   const rw = 72 - lw; // reading pane width
 
+  if (layoutKey === 'gmail') {
+    return (
+      <svg data-layout-preview="gmail" aria-hidden="true" width="80" height="52" viewBox="0 0 80 52" xmlns="http://www.w3.org/2000/svg">
+        <rect x="0.5" y="0.5" width="79" height="51" rx="4" fill="var(--bg-secondary)" stroke={accent} strokeWidth={active ? 1.5 : 1}/>
+        <rect x="18" y="4" width="47" height="6" rx="3" fill={bg1}/>
+        <rect x="4" y="5" width="9" height="2" rx="1" fill={accent} opacity="0.5"/>
+        <rect x="3" y="14" width="12" height="7" rx="3" fill={bg1}/>
+        <rect x="2" y="25" width="14" height="4" rx="2" fill={accent} opacity="0.25"/>
+        {[32, 37, 42].map(y => <rect key={y} x="4" y={y} width="9" height="1.5" rx="0.75" fill={accent} opacity="0.3"/>)}
+        <rect x="18" y="13" width="59" height="36" rx="4" fill={bg2}/>
+        <rect x="22" y="17" width="16" height="1.5" rx="0.75" fill={accent} opacity="0.4"/>
+        {[24, 30, 36, 42].map((y, i) => (
+          <g key={y}>
+            <rect x="22" y={y} width="11" height="1.5" rx="0.75" fill={accent} opacity={i === 1 ? 0.7 : 0.4}/>
+            <rect x="36" y={y} width="30" height="1.5" rx="0.75" fill={accent} opacity={i === 1 ? 0.7 : 0.25}/>
+            <line x1="20" y1={y + 4} x2="75" y2={y + 4} stroke={accent} strokeWidth="0.5" opacity="0.2"/>
+          </g>
+        ))}
+      </svg>
+    );
+  }
+
   if (layoutConfig.listFirst) {
-    // List first (#596): sidebar left, the list across the rest, no reading pane.
+    // List first (#596): sidebar left, the list across the rest, no reading pane. Superhuman swaps
+    // the sidebar for a narrow rail of dots, tops the content with a tab strip and draws one-line rows.
+    const rail = Boolean(layoutConfig.rail);
+    const left = rail ? 8 : sw;
     return (
       <svg width="80" height="52" viewBox="0 0 80 52" xmlns="http://www.w3.org/2000/svg">
         <rect x="0.5" y="0.5" width="79" height="51" rx="4" fill="var(--bg-secondary)" stroke={accent} strokeWidth={active ? 1.5 : 1}/>
-        <rect x="1" y="1" width={sw} height="50" rx="3" fill={bg1}/>
-        <rect x={sw + 2} y="1" width={63} height="50" fill={bg2}/>
-        <line x1={sw + 1} y1="1" x2={sw + 1} y2="51" stroke={accent} strokeWidth="0.8"/>
-        <rect x="3" y="8" width={sw - 4} height="1.5" rx="0.75" fill={accent} opacity="0.5"/>
-        <rect x="3" y="13" width={sw - 6} height="1.5" rx="0.75" fill={accent} opacity="0.3"/>
-        <rect x="3" y="18" width={sw - 5} height="1.5" rx="0.75" fill={accent} opacity="0.3"/>
-        {[5, 15, 25, 35].map((y, i) => (
+        <rect x="1" y="1" width={left} height="50" rx="3" fill={bg1}/>
+        <rect x={left + 2} y="1" width={77 - left} height="50" fill={bg2}/>
+        <line x1={left + 1} y1="1" x2={left + 1} y2="51" stroke={accent} strokeWidth="0.8"/>
+        {rail ? (
+          [10, 17, 24].map((y, i) => <circle key={y} cx="5" cy={y} r="1.5" fill={accent} opacity={i === 0 ? 0.6 : 0.3}/>)
+        ) : (
+          <>
+            <rect x="3" y="8" width={sw - 4} height="1.5" rx="0.75" fill={accent} opacity="0.5"/>
+            <rect x="3" y="13" width={sw - 6} height="1.5" rx="0.75" fill={accent} opacity="0.3"/>
+            <rect x="3" y="18" width={sw - 5} height="1.5" rx="0.75" fill={accent} opacity="0.3"/>
+          </>
+        )}
+        {rail && <line x1={left + 2} y1="7" x2="79" y2="7" stroke={accent} strokeWidth="0.8" opacity="0.5"/>}
+        {(rail ? [12, 19, 26, 33, 40] : [5, 15, 25, 35]).map((y, i) => (
           <g key={y}>
-            <rect x={sw + 4} y={y} width={40 - i * 4} height="1.5" rx="0.75" fill={accent} opacity={0.6 - i * 0.1}/>
-            <rect x={sw + 4} y={y + 4} width={55 - i * 3} height="1" rx="0.5" fill={accent} opacity="0.25"/>
-            <line x1={sw + 2} y1={y + 8} x2="79" y2={y + 8} stroke={accent} strokeWidth="0.5" opacity="0.3"/>
+            <rect x={left + 4} y={y} width={(rail ? 54 : 40) - i * 4} height="1.5" rx="0.75" fill={accent} opacity={0.6 - i * 0.1}/>
+            {!rail && <rect x={left + 4} y={y + 4} width={55 - i * 3} height="1" rx="0.5" fill={accent} opacity="0.25"/>}
+            <line x1={left + 2} y1={rail ? y + 4 : y + 8} x2="79" y2={rail ? y + 4 : y + 8} stroke={accent} strokeWidth="0.5" opacity="0.3"/>
           </g>
         ))}
       </svg>
@@ -2114,11 +2146,6 @@ function LayoutsTab() {
   const { layout, setLayout, pageSize, setPageSize, scrollMode, setScrollMode, conversationMode, setConversationMode, hoverQuickActions, setHoverQuickActions, hoverActionSet, setHoverActionSet, showMobileAvatars, setShowMobileAvatars, gravatarAvatars, setGravatarAvatars, senderFavicons, senderFaviconsSaving, setSenderFavicons, showMessagePreviews, setShowMessagePreviews } = useStore();
   const [senderFaviconsError, setSenderFaviconsError] = useState('');
 
-  const handleSelect = (key) => {
-    setLayout(key);
-    applyLayout(key);
-  };
-
   return (
     <div>
       <SettingGroup first title={t('admin.appearance.layout')} desc={t('admin.appearance.layoutDescription')}>
@@ -2130,7 +2157,7 @@ function LayoutsTab() {
                 key={key}
                 type="button"
                 aria-pressed={isActive}
-                onClick={() => handleSelect(key)}
+                onClick={() => setLayout(key)}
                 style={{
                   ...choiceStyle(isActive), borderRadius: 10, padding: '14px',
                   textAlign: 'left', display: 'flex', alignItems: 'center', gap: 14,

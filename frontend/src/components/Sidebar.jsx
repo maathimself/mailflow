@@ -287,14 +287,14 @@ function badgeStyle(badge) {
     : { fontSize: 10, color: 'var(--text-tertiary)', background: 'var(--bg-elevated)', padding: '1px 5px', borderRadius: 8 };
 }
 
-export default function Sidebar() {
+export default function Sidebar({ drawer = false }) {
   const { t } = useTranslation();
   const uiScale = useUiScale();
   const {
     accounts, unreadCounts, selectedAccountId, selectedFolder,
     setSelectedAccount, setShowAdmin, setAdminTab, setAccountsIntent, openCompose,
     folders, setFolders, setAccounts, user, signOut, lockScreen, sidebarCollapsed: sidebarCollapsedPref, toggleSidebar,
-    blockRemoteImages, setBlockRemoteImages, setMobileSidebarOpen, addNotification,
+    blockRemoteImages, setBlockRemoteImages, mobileSidebarOpen, setMobileSidebarOpen, addNotification,
     searchAllFolders, setSearchAllFolders,
     hiddenFolders, setHiddenFolders,
     folderOrder, setFolderOrder,
@@ -304,16 +304,16 @@ export default function Sidebar() {
     accountsReady,
     sidebarWidth,
     isSidebarResizing,
-    showContacts, setShowContacts,
+    showContacts, setShowContacts, layout,
   } = useStore();
 
   const isMobile = useMobile();
   // On mobile the sidebar is always expanded (shown as an overlay drawer)
-  const sidebarCollapsed = isMobile ? false : sidebarCollapsedPref;
+  const sidebarCollapsed = isMobile ? false : drawer ? !mobileSidebarOpen : sidebarCollapsedPref;
 
   // Close the mobile drawer whenever the user navigates to a different folder/account
   useEffect(() => {
-    if (isMobile) setMobileSidebarOpen(false);
+    if (isMobile || drawer) setMobileSidebarOpen(false);
   }, [selectedAccountId, selectedFolder]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [msgDragTarget, setMsgDragTarget] = useState(null);
@@ -907,7 +907,7 @@ export default function Sidebar() {
   };
 
   return (
-    <div style={{
+    <div className="mail-sidebar" style={{
       width: sidebarCollapsed ? 60 : sidebarWidth,
       minWidth: sidebarCollapsed ? 60 : sidebarWidth,
       height: isMobile ? '100%' : '100%',
@@ -918,8 +918,8 @@ export default function Sidebar() {
       transition: isSidebarResizing ? 'none' : 'width 0.2s ease, min-width 0.2s ease',
       overflow: 'hidden',
     }}>
-      {/* Header */}
-      <div style={{
+      {/* Header. The Gmail desktop shell's own header carries the logo and the toggle. */}
+      {(layout !== 'gmail' || isMobile) && <div style={{
         paddingTop: 'calc(var(--sat) + 16px)',
         paddingBottom: 'calc(16px - var(--sat-trim))', paddingLeft: 12, paddingRight: 12,
         display: 'flex', alignItems: 'center',
@@ -950,7 +950,7 @@ export default function Sidebar() {
           </div>
         )}
         <button
-          onClick={isMobile ? () => setMobileSidebarOpen(false) : toggleSidebar}
+          onClick={drawer ? () => setMobileSidebarOpen(!mobileSidebarOpen) : isMobile ? () => setMobileSidebarOpen(false) : toggleSidebar}
           title={t('sidebar.toggleSidebar')}
           className="btn-press"
           style={{
@@ -972,13 +972,13 @@ export default function Sidebar() {
             </svg>
           )}
         </button>
-      </div>
+      </div>}
 
       {/* Compose button */}
       <div style={{ padding: '12px 10px' }}>
         <button
           onClick={() => openCompose({})}
-          className="btn-press"
+          className="btn-press mail-compose-launcher"
           style={{
             width: '100%', padding: sidebarCollapsed ? '10px' : '10px 14px',
             background: 'var(--accent)', border: 'none', borderRadius: 8,
@@ -1946,7 +1946,7 @@ export default function Sidebar() {
         <>
           <div style={{ padding: '4px 8px', display: 'flex', justifyContent: sidebarCollapsed ? 'center' : 'flex-start' }}>
             <button
-              onClick={() => { setShowContacts(!showContacts); if (isMobile) setMobileSidebarOpen(false); }}
+              onClick={() => { setShowContacts(!showContacts); if (isMobile || drawer) setMobileSidebarOpen(false); }}
               title={t('contacts.title')}
               style={{
                 width: 28, height: 28, borderRadius: 7,
