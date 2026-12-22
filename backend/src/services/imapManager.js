@@ -1732,11 +1732,15 @@ export async function countMissingInboxCopies(account, fetched) {
 
 // Records the UIDs a backfill asked for and did not get, and says which ones that wrote off: from
 // then on they no longer count as missing, so the folder's count stays short of the server's.
-export async function noteUnfetchable(account, folder, uids, uidValidity) {
+// Returns those UIDs. quiet leaves the warning to a caller that logs the event itself, so one
+// refused message is one line (#920).
+export const WRITTEN_OFF_NOTE = `not counted as missing for the next ${UNFETCHABLE_RETRY_AFTER_MS / 86400000} days`;
+export async function noteUnfetchable(account, folder, uids, uidValidity, { quiet = false } = {}) {
   const writtenOff = await recordUnfetchable(account.id, folder, uids, uidValidity);
-  if (writtenOff.length) {
-    console.warn(`Backfill ${logAccount(account)}/${folder}: giving up on UID ${writtenOff.join(', ')}, which the server listed but did not hand over in ${UNFETCHABLE_ATTEMPT_THRESHOLD} attempts; not counted as missing for the next ${UNFETCHABLE_RETRY_AFTER_MS / 86400000} days`);
+  if (writtenOff.length && !quiet) {
+    console.warn(`Backfill ${logAccount(account)}/${folder}: giving up on UID ${writtenOff.join(', ')}, which the server listed but did not hand over in ${UNFETCHABLE_ATTEMPT_THRESHOLD} attempts; ${WRITTEN_OFF_NOTE}`);
   }
+  return writtenOff;
 }
 
 // The last thing asked of a message a FETCH left out: no ENVELOPE and no BODYSTRUCTURE, and the
@@ -6261,9 +6265,12 @@ export class ImapManager {
             // Three in a row is the server refusing everything: the run ends, and the folder
             // check finds the gap again later.
             const [uid] = batch;
-            try { await noteUnfetchable(account, folder, [Number(uid)], bfUidValidity); }
+            let writtenOff = [];
+            try { writtenOff = await noteUnfetchable(account, folder, [Number(uid)], bfUidValidity, { quiet: true }); }
             catch (uErr) { console.warn(`Unfetchable bookkeeping failed for ${logAccount(account)}:`, uErr.message); }
-            console.warn(`Backfill skipping UID ${uid} in ${logAccount(account)}/${folder}: the server refused it 3 times (${detail})`);
+            const givenUp = writtenOff.length
+              ? `; giving up on it after ${UNFETCHABLE_ATTEMPT_THRESHOLD} attempts, ${WRITTEN_OFF_NOTE}` : '';
+            console.warn(`Backfill skipping UID ${uid} in ${logAccount(account)}/${folder}: the server refused it 3 times (${detail})${givenUp}`);
             if (++skippedInRow >= 3) throw new Error(`the server refused ${skippedInRow} messages in a row (${detail})`, { cause: err });
             i += 1;
             cfg.batchSize = fullBatchSize;

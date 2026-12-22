@@ -4174,6 +4174,40 @@ describe('Gmail label memberships (#418)', () => {
     const written = query.mock.calls.filter(([sql]) => sql.includes('INSERT INTO unfetchable_uids'));
     expect(written.some(([, params]) => params[2].map(Number).includes(17))).toBe(true);
   });
+  // #920 review: the run that writes a refused message off logged it twice, once from
+  // noteUnfetchable ("giving up on UID") and once as the skip. One message, one line.
+  for (const [attempts, writtenOff] of [[3, true], [1, false]]) {
+    it(`logs one line for a refused message${writtenOff ? ' that this run writes off' : ' still below the write-off'}`, async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      serverUids = Array.from({ length: 30 }, (_, k) => k + 1);
+      const base = query.getMockImplementation();
+      query.mockImplementation(async (sql, params) => (sql.includes('INSERT INTO unfetchable_uids')
+        ? { rows: params[2].map(uid => ({ uid, attempts })) } : base(sql, params)));
+      ImapFlow.mockImplementation(function () {
+        const client = clientFor('INBOX');
+        const fetchAll = client.fetch;
+        client.fetch = vi.fn(function (range, ...rest) {
+          if (!range.includes(':') && range.split(',').map(Number).includes(17)) {
+            return (async function* () {
+              if (range) throw new Error('Some messages could not be FETCHed (Failure)');
+              yield null;
+            })();
+          }
+          return fetchAll(range, ...rest);
+        });
+        return client;
+      });
+      const pending = ImapManager.prototype.backfillMessages.call(manager(), acct, 'INBOX');
+      await vi.runAllTimersAsync();
+      await pending;
+      const about17 = warn.mock.calls.map(c => String(c[0])).filter(m => /UID 17\b/.test(m));
+      expect(about17).toHaveLength(1);
+      expect(about17[0]).toMatch(/^Backfill skipping UID 17 in .*: the server refused it 3 times \(Some messages could not be FETCHed/);
+      if (writtenOff) expect(about17[0]).toMatch(/; giving up on it after 3 attempts, not counted as missing for the next 7 days$/);
+      else expect(about17[0]).not.toMatch(/giving up/);
+    });
+  }
   // Throttling or a dropped connection says nothing about the message a FETCH named: it must not
   // count toward writing that message off, and a run that cannot get through ends instead.
   // Dovecot's default for a corrupt message (imap_fetch_failure disconnect-immediately) drops the
