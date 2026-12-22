@@ -18,7 +18,10 @@ vi.mock('./gtdTransitions.js', () => ({
   threadKeysInFolders: vi.fn(),
 }));
 
+vi.mock('./delegations.js', () => ({ sweepDelegations: vi.fn(), clearUndelegated: vi.fn(), delegationPrefix: vi.fn() }));
+
 import { query } from '../../services/db.js';
+import { sweepDelegations } from './delegations.js';
 import { getAccountConfig } from '../accountConfig.js';
 import { invalidateGtdConfigCache } from './gtdConfig.js';
 import { runGtdTransitions, threadKeysInFolders } from './gtdTransitions.js';
@@ -41,9 +44,11 @@ describe('gtd hooks — gtdSyncTick', () => {
     getAccountConfig.mockReset();
     runGtdTransitions.mockReset();
     threadKeysInFolders.mockReset();
+    sweepDelegations.mockReset();
     [
       'acct-tick-noconn', 'acct-tick-err', 'acct-tick-off',
       'acct-tick-same', 'acct-tick-changed', 'acct-tick-first', 'acct-tick-partial',
+      'acct-tick-sweep', 'acct-tick-sweep-busy', 'acct-tick-sweep-err',
     ].forEach(invalidateGtdConfigCache);
   });
 
@@ -138,5 +143,44 @@ describe('gtd hooks — gtdSyncTick', () => {
     expect(mgr.syncFolderViaPool).toHaveBeenNthCalledWith(2, account, 'Watch');
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('GTD sync error'), 'imap boom');
     warnSpy.mockRestore();
+  });
+
+  describe('delegation sweep', () => {
+    const delegatedAndTodo = { todo: 'Todo', watch: 'Todo', delegated: 'Delegated', someday: 'Todo', reference: 'Todo' };
+
+    it('sweeps the Delegated folder after its claimed sync, with the time that sync started', async () => {
+      getAccountConfig.mockResolvedValueOnce({ enabled: true, folders: delegatedAndTodo });
+      const mgr = mgrWithConnection('acct-tick-sweep', { folderFingerprint: vi.fn().mockResolvedValue('1:0:1:1') });
+      const account = { id: 'acct-tick-sweep', user_id: 'user-1' };
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-01T12:00:00Z'));
+      await gtdSyncTick({ mgr, account });
+      expect(sweepDelegations).toHaveBeenCalledTimes(1);
+      expect(sweepDelegations).toHaveBeenCalledWith(account, 'Delegated', Date.parse('2026-12-01T12:00:00Z'));
+      vi.useRealTimers();
+    });
+
+    it('does not sweep when the Delegated folder was not claimed', async () => {
+      getAccountConfig.mockResolvedValueOnce({ enabled: true, folders: delegatedAndTodo });
+      const mgr = mgrWithConnection('acct-tick-sweep-busy', {
+        folderFingerprint: vi.fn().mockResolvedValue('1:0:1:1'),
+        tryClaimFolderSync: vi.fn((_, folder) => folder !== 'Delegated'),
+      });
+      await gtdSyncTick({ mgr, account: { id: 'acct-tick-sweep-busy', user_id: 'user-1' } });
+      expect(sweepDelegations).not.toHaveBeenCalled();
+    });
+
+    it('does not sweep when the Delegated folder sync threw', async () => {
+      getAccountConfig.mockResolvedValueOnce({ enabled: true, folders: delegatedAndTodo });
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const mgr = mgrWithConnection('acct-tick-sweep-err', {
+        folderFingerprint: vi.fn().mockResolvedValue('1:0:1:1'),
+        syncFolderViaPool: vi.fn(async (_, folder) => { if (folder === 'Delegated') throw new Error('imap boom'); }),
+      });
+      await gtdSyncTick({ mgr, account: { id: 'acct-tick-sweep-err', user_id: 'user-1' } });
+      expect(mgr.syncFolderViaPool).toHaveBeenCalledWith(expect.anything(), 'Delegated');
+      expect(sweepDelegations).not.toHaveBeenCalled();
+      warnSpy.mockRestore();
+    });
   });
 });

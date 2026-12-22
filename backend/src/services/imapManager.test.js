@@ -8000,7 +8000,7 @@ describe('UIDVALIDITY purge notifications', () => {
       expect(mgr.backfillMessages).toHaveBeenCalledOnce();
     } else await mgr.backfillMessages(acct, 'Todo');
     if (mode === 'sync') expect(order.slice(0, 2)).toEqual(['recount', 'hook']);
-    expect(hook).toHaveBeenCalledWith('messageRowsDeleted', { account: acct, folder: 'Todo', threadKeys: ['removed'] });
+    expect(hook).toHaveBeenCalledWith('messageRowsDeleted', { account: acct, folder: 'Todo', threadKeys: ['removed'], purged: true });
     expect(query.mock.calls.find(([sql]) => sql.startsWith('DELETE FROM messages'))[0]).toContain('RETURNING thread_key');
   });
 });
