@@ -2,6 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyRecipientPaste,
+  isUnfinishedMailto,
   parseRecipientList,
   readPastedRecipientText,
 } from './recipientInput.js';
@@ -263,5 +264,63 @@ describe('parseRecipientList on hostile input', () => {
     assert.doesNotThrow(() => parseRecipientList(nested));
     const shallow = parseRecipientList('mailto:?to=mailto:%3Fto%3Db@example.com');
     assert.deepEqual(shallow.parts, ['b@example.com']);
+  });
+});
+
+describe('a mailto URI followed by more recipients (#925 follow-up)', () => {
+  test('a named or bare address after the comma is the next recipient, not part of the subject', () => {
+    assert.deepEqual(parseRecipientList('mailto:a@example.com?subject=Hi, Bob <b@example.com>').parts,
+      ['a@example.com', 'Bob <b@example.com>']);
+    assert.deepEqual(parseRecipientList('mailto:a@example.com?subject=Hi, b@example.com').parts,
+      ['a@example.com', 'b@example.com']);
+    assert.deepEqual(parseRecipientList('mailto:a@example.com, "Lee, Ann" <ann@example.com>').parts,
+      ['a@example.com', '"Lee, Ann" <ann@example.com>']);
+  });
+
+  test('plain words after a comma stay part of the subject and are dropped with it', () => {
+    assert.deepEqual(parseRecipientList('mailto:a@example.com?subject=Hello, world').parts, ['a@example.com']);
+    assert.deepEqual(parseRecipientList('mailto:a@example.com?subject=Hi, see you at 5').parts, ['a@example.com']);
+    // Not a whole address on its own: an @ inside running text.
+    assert.deepEqual(parseRecipientList('mailto:a@example.com?subject=Re, bob@example.com said hi').parts, ['a@example.com']);
+  });
+
+  test('an address still carrying URI parameters stays with the URI', () => {
+    assert.deepEqual(parseRecipientList('mailto:a@example.com, b@example.com?subject=Hi').parts, ['a@example.com', 'b@example.com']);
+    assert.deepEqual(parseRecipientList('mailto:a@example.com, b%40example.com').parts, ['a@example.com', 'b@example.com']);
+  });
+
+  test('a comma inside the URI itself never splits it', () => {
+    assert.deepEqual(parseRecipientList('mailto:a@example.com?to=b@example.com,c@example.com&subject=Hi').parts,
+      ['a@example.com', 'b@example.com', 'c@example.com']);
+    assert.deepEqual(parseRecipientList('mailto:a@example.com?subject=x,b@example.com').parts, ['a@example.com']);
+  });
+
+  test('pasting it into an empty field gives both chips', () => {
+    assert.deepEqual(
+      applyRecipientPaste({ value: '', selectionStart: 0, selectionEnd: 0, pastedText: 'mailto:a@example.com?subject=Hi, Bob <b@example.com>' }),
+      { kind: 'chips', recipients: ['a@example.com', 'Bob <b@example.com>'] },
+    );
+  });
+
+  test('stays linear on hostile input', () => {
+    const t0 = performance.now();
+    for (const input of [
+      'mailto:a?subject=x,' + ' '.repeat(50000) + 'b@c',
+      'mailto:a?subject=x,' + '<'.repeat(50000) + 'b@c>',
+      'mailto:a?subject=x,' + 'a@'.repeat(50000),
+      'mailto:a?subject=x' + ', x'.repeat(30000),
+      'mailto:a?subject=x,' + 'b'.repeat(50000) + '@' + 'c'.repeat(50000) + ' ',
+    ]) parseRecipientList(input);
+    const ms = performance.now() - t0;
+    assert.ok(ms < 500, `${ms.toFixed(0)} ms`);
+  });
+});
+
+describe('isUnfinishedMailto', () => {
+  test('a mailto: prefix still waiting for its address', () => {
+    for (const s of ['mailto:', ' MAILTO: ', 'mailto://', 'mailto:?subject=Hi']) assert.equal(isUnfinishedMailto(s), true, s);
+  });
+  test('anything else', () => {
+    for (const s of ['', '   ', 'a@example.com', 'mailto:a@example.com', 'mail', ',', null, undefined, 42]) assert.equal(isUnfinishedMailto(s), false, String(s));
   });
 });

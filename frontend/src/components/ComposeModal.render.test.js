@@ -1884,6 +1884,20 @@ describe('recipient fields (#806)', () => {
     } finally { await close(); }
   });
 
+  test('leaving the field keeps a mailto: still waiting for its address (#925)', async () => {
+    const close = await mountNew();
+    try {
+      await typeInto(toInput(), 'mailto:');
+      await React.act(async () => { toInput().dispatchEvent(new window.FocusEvent('blur')); toInput().dispatchEvent(new window.FocusEvent('focusout', { bubbles: true })); });
+      assert.deepEqual(toChips(), []);
+      assert.equal(toInput().value, 'mailto:');
+      await typeInto(toInput(), 'mailto:ann@example.invalid');
+      await React.act(async () => { toInput().dispatchEvent(new window.FocusEvent('blur')); toInput().dispatchEvent(new window.FocusEvent('focusout', { bubbles: true })); });
+      assert.deepEqual(toChips(), ['ann@example.invalid']);
+      assert.equal(toInput().value, '');
+    } finally { await close(); }
+  });
+
   test('a comma typed inside a quoted name is part of the name; outside it, it commits', async () => {
     const close = await mountNew();
     try {

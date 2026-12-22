@@ -35,6 +35,7 @@ import { unproxyImages } from '../utils/imageProxy.js';
 import { autoListsOf, openAutoRecipients, replyTypeFields, swapAccountFields } from '../utils/autoRecipients.js';
 import {
   applyRecipientPaste,
+  isUnfinishedMailto,
   parseRecipientList,
   readPastedRecipientText,
 } from '../utils/recipientInput.js';
@@ -4758,7 +4759,7 @@ function ChipInput({ chips, onChipsChange, value, onChange, placeholder, autoFoc
   const commitInput = () => {
     const recipients = parseChips(value);
     if (recipients.length) { onChipsChange([...chips, ...recipients]); onChange(''); }
-    else if (value.trim()) onChange('');
+    else if (value.trim() && !isUnfinishedMailto(value)) onChange('');
     clearSuggestions();
   };
 

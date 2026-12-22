@@ -67,6 +67,37 @@ function matchNamedMailto(part) {
   return [part, name, uri];
 }
 
+// A piece that is a whole recipient on its own: `b@example.com` or `Bob <b@example.com>`. URI
+// characters (`?&=%#`) mean it is still part of the URI: `mailto:a@x.com, b@x.com?subject=Hi`.
+const BARE_ADDRESS = /^[^\s@,<>"?&=%#]+@[^\s@,<>"?&=%#]+$/;
+function looksLikeRecipient(part) {
+  if (BARE_ADDRESS.test(part)) return true;
+  if (!part.endsWith('>')) return false;
+  const lt = part.lastIndexOf('<');
+  return lt >= 0 && BARE_ADDRESS.test(part.slice(lt + 1, -1).trim());
+}
+
+// True when a mailto URI is followed by another recipient: `mailto:a?subject=Hi, Bob <b@x.com>`.
+// A URI cannot hold a raw space, so only a comma followed by whitespace can end it; a comma
+// inside it (`?to=b@x.com,c@x.com&subject=Hi`) never is. Plain words after such a comma stay
+// with the subject, as before (`?subject=Hello, world`). One pass, each piece sliced once.
+function recipientAfterMailto(str) {
+  let inQuote = false;
+  let inAngle = false;
+  let start = -1;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (ch === '"' && !inAngle) inQuote = !inQuote;
+    else if (ch === '<' && !inQuote) inAngle = true;
+    else if (ch === '>' && !inQuote) inAngle = false;
+    else if (ch === ',' && !inQuote && !inAngle) {
+      if (start >= 0 && looksLikeRecipient(str.slice(start, i).trim())) return true;
+      start = /\s/.test(str[i + 1] || '') ? i + 1 : -1;
+    }
+  }
+  return start >= 0 && looksLikeRecipient(str.slice(start).trim());
+}
+
 function stripTrailingFragment(str) {
   const hash = str.indexOf('#');
   if (hash < 0) return str;
@@ -121,6 +152,7 @@ export function parseRecipientList(str) {
     MAILTO_PREFIX.test(trimmed)
     && !/[\r\n]/.test(trimmed)
     && !SECOND_MAILTO_AFTER_COMMA.test(trimmed.slice(7))
+    && !recipientAfterMailto(trimmed)
   ) {
     return {
       parts: expandMailtoUri(trimmed),
@@ -161,6 +193,14 @@ export function parseRecipientList(str) {
   }
 
   return { parts, open, strippedMailto };
+}
+
+// True for text that is a mailto: prefix still waiting for its address (`mailto:`, or
+// `mailto:?subject=Hi`). Leaving the field must not throw it away (#925).
+export function isUnfinishedMailto(str) {
+  if (!str || typeof str !== 'string') return false;
+  const trimmed = str.trim();
+  return MAILTO_PREFIX.test(trimmed) && parseRecipientList(trimmed).parts.length === 0;
 }
 
 export function readPastedRecipientText(clipboardData) {
