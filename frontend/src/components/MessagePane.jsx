@@ -1157,13 +1157,17 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       case 'snooze':
         if (data) {
           const snoozedMsg = message;
+          // Held like the other actions (#860), so a list fetched before the request lands cannot
+          // show the message again.
+          const snoozeHold = holdRemoval([snoozedMsg]);
           advanceSelectionAfterRemoval(snoozedMsg.id);
           removeMessage(snoozedMsg.id);
           closeWindowIfWindowed();
           if (!snoozedMsg.is_read) decrementUnread(snoozedMsg.account_id, inboxShare(snoozedMsg));
           addNotification({ title: t('message.snoozed.title'), body: snoozedMsg.subject || t('common.noSubject') });
-          api.snoozeMessage(snoozedMsg.id, data).then(refreshCounts).catch(err => {
+          api.snoozeMessage(snoozedMsg.id, data).then(() => { snoozeHold.settle(); return refreshCounts(); }).catch(err => {
             console.error('Snooze failed:', err.message);
+            snoozeHold.release();
             useStore.getState().restoreMessages([snoozedMsg]);
             if (!snoozedMsg.is_read) incrementUnread(snoozedMsg.account_id, inboxShare(snoozedMsg));
             addNotification({ title: t('message.snoozed.failTitle'), body: t('message.snoozed.failBody') });

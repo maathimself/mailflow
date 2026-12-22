@@ -43,6 +43,7 @@ globalThis.fetch = async (url, opts = {}) => {
 const { useStore } = await import('../store/index.js');
 const { resolveThreadMessages, archiveThread, deleteThread, spamThread, moveThread, snoozeThread } = await import('./threadActions.js');
 const { flushUndoables } = await import('./undoableAction.js');
+const { applyDeleteGuard, pendingDeleteMap, completedDeleteMap } = await import('./pendingDeletes.js');
 
 // A thread of three: two from the correspondent, one the reader sent.
 const THREAD = [
@@ -81,7 +82,8 @@ beforeEach(() => { mock.timers.enable({ apis: ['setTimeout'] }); });
 // What a test left on the clock (the delete guards' expiry, a recent-folder save) runs before the
 // reset: a module still holding a mocked timer would clear an unrelated one later. A minute rather
 // than runAll(), which ticks only to the last timer in its queue, not the latest.
-afterEach(() => { mock.timers.tick(60_000); mock.timers.reset(); });
+// A hold settled by that last tick starts its expiry after it, so the guards are cleared as well.
+afterEach(() => { mock.timers.tick(60_000); mock.timers.reset(); pendingDeleteMap.clear(); completedDeleteMap.clear(); });
 
 beforeEach(() => {
   requests = [];
@@ -435,6 +437,44 @@ describe('snoozeThread', () => {
     await tick(UNDO_WINDOW + 50);
     assert.deepEqual(notifications, [], 'no toast for an action that had no target');
     assert.equal(requests.filter(r => /snooze/.test(r.url)).length, 0);
+  });
+});
+
+// A list fetched just before the action, answering after the rows left, must not show them again
+// (#860): the snoozed row came back from the context menu and stayed until a reload.
+describe('a list fetched while a conversation action is pending', () => {
+  const stale = () => applyDeleteGuard(THREAD.map(m => ({ ...m }))).map(m => m.id).sort();
+
+  test('snooze keeps its messages out of the list through the undo window and after the commit', async () => {
+    snoozeThread(THREAD, '2026-06-01T09:00:00.000Z', { t, addNotification });
+    assert.deepEqual(stale(), ['a2'], 'held while the undo window runs');
+    await tick(UNDO_WINDOW + 50);
+    assert.deepEqual(stale(), ['a2'], 'still held once the server has them, for a fetch that answers late');
+  });
+
+  test('archive and move are held the same way', async () => {
+    archiveThread(THREAD, { t, addNotification });
+    assert.deepEqual(stale(), []);
+    notifications[0].onUndo();
+    moveThread(THREAD, 'Work', { t, addNotification });
+    assert.deepEqual(stale(), [], 'held, but only in the folders they are leaving');
+    assert.deepEqual(applyDeleteGuard(THREAD.map(m => ({ ...m, folder: 'Work' }))).length, 3, 'shown in the folder they went to');
+    notifications[1].onUndo();
+    assert.deepEqual(stale(), ['a1', 'a2', 'a3'], 'and undo releases them');
+  });
+
+  test('undo shows them again', async () => {
+    snoozeThread(THREAD, '2026-06-01T09:00:00.000Z', { t, addNotification });
+    notifications[0].onUndo();
+    assert.deepEqual(stale(), ['a1', 'a2', 'a3']);
+  });
+
+  test('a failed request shows them again', async () => {
+    failNext = true;
+    snoozeThread(THREAD, '2026-06-01T09:00:00.000Z', { t, addNotification });
+    await tick(UNDO_WINDOW + 50);
+    assert.deepEqual(stale(), ['a1', 'a2', 'a3']);
+    assert.deepEqual(ids(), ['a1', 'a2', 'a3']);
   });
 });
 

@@ -2,7 +2,7 @@ import { useStore } from '../store/index.js';
 import { api } from './api.js';
 import { normalizeConversation, newestConversationMessage } from './conversation.js';
 import { conversationActionIds, conversationSpamTargets, newestSnoozeTarget, snoozeCompanions, keepDraftsApart } from './conversationActions.js';
-import { setPendingDelete, setCompletedDelete, clearDeleteGuard, clearPendingDelete } from './pendingDeletes.js';
+import { setPendingDelete, setCompletedDelete, clearDeleteGuard, clearPendingDelete, holdRemoval } from './pendingDeletes.js';
 import { archiveTargetsForFolder } from './threadedArchive.js';
 import { holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from './undoableAction.js';
 import { inboxMoveDelta, inboxShare } from './inboxBadge.js';
@@ -89,12 +89,16 @@ export function runThreadAction({ messages, destination = null, commit, resolve,
   const badge = targets.map(message => [message.account_id, destination
     ? inboxMoveDelta(message, destination)
     : -inboxShare(message, message.is_read ? 0 : 1)]);
+  // A caller with guards of its own (delete) passes onRemove; every other action is held as the
+  // list's own actions are (#860), so a list fetched just before the removal cannot show it again.
+  const hold = onRemove ? null : holdRemoval(targets);
   const store = useStore.getState();
   targets.forEach(message => store.removeMessage(message.id));
   badge.forEach(([accountId, delta]) => store.adjustUnread(accountId, delta, { undoable: true }));
   onRemove?.(targets);
 
   const restore = () => {
+    hold?.release();
     const state = useStore.getState();
     state.restoreMessages(targets);
     badge.forEach(([accountId, delta]) => state.adjustUnread(accountId, -delta));
@@ -112,6 +116,7 @@ export function runThreadAction({ messages, destination = null, commit, resolve,
       const resolved = resolve ? ((flushing && await early) || await resolve(targets)) : null;
       const live = resolve ? normalizeConversation(resolved) : targets;
       await commit(live.length ? live : targets);
+      hold?.settle();
     } catch (err) {
       console.error('Thread action failed:', err);
       restore();

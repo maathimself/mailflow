@@ -2661,6 +2661,9 @@ function MailboxList() {
             .catch((err) => { console.warn('Snooze: could not read the conversation:', err.message); return []; })
           : Promise.resolve([]);
         const snoozeUnread = threadRow ? rowInboxUnread(snoozedMsg, true) : (snoozedMsg.is_read ? 0 : inboxShare(snoozedMsg));
+        // Held like the other actions (#860): a list fetched before the request lands still has the
+        // row, and showed it again until the next reload.
+        const snoozeHold = holdRemoval([snoozedMsg]);
         removeMessage(snoozedMsg.id);
         if (threadRow && expandedThreadId === threadId) setExpandedThreadId(null);
         if (snoozeUnread > 0) decrementUnread(snoozedMsg.account_id, snoozeUnread);
@@ -2672,10 +2675,12 @@ function MailboxList() {
         }
         addNotification({ title: t('message.snoozed.title'), body: snoozedMsg.subject || t('common.noSubject') });
         companionsRead.then(withIds => api.snoozeMessage(snoozedMsg.id, untilIso, withIds)).then(() => {
+          snoozeHold.settle();
           if (threadRow) invalidateThreadCache(threadId);
           return refreshCounts();
         }).catch(err => {
           console.error('Snooze failed:', err.message);
+          snoozeHold.release();
           useStore.getState().restoreMessages([snoozedMsg]);
           if (snoozeUnread > 0) incrementUnread(snoozedMsg.account_id, snoozeUnread);
           addNotification({ title: t('message.snoozed.failTitle'), body: t('message.snoozed.failBody') });

@@ -100,6 +100,10 @@ beforeEach(() => bodyCache.clear());
 const { shortcutBus } = await import('../utils/shortcutBus.js');
 const { api } = await import('../utils/api.js');
 const { UNDO_COMMIT_DELAY_MS } = await import('../utils/undoableAction.js');
+const { pendingDeleteMap, completedDeleteMap, clearDeleteGuard } = await import('../utils/pendingDeletes.js');
+// A conversation action holds its messages out of the list for a while after it commits (#860), on
+// a timer a test does not wait out: one test's hold would hide the same ids in the next.
+beforeEach(() => { [...pendingDeleteMap.keys(), ...completedDeleteMap.keys()].forEach(clearDeleteGuard); });
 const { useGtdTriage } = await import('../hooks/useGtdTriage.js');
 
 let root;
