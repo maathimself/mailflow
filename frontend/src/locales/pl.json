@@ -2523,7 +2523,10 @@
     "useRedirect": "Zaloguj się na stronie Microsoft",
     "back": "Wstecz",
     "lost": "MailFlow stracił ślad tego logowania, np. z powodu ponownego uruchomienia serwera. Jeśli logowanie na stronie Microsoft zostało dokończone, konto może już być na liście.",
-    "checkAccounts": "Sprawdź swoje konta"
+    "checkAccounts": "Sprawdź swoje konta",
+    "mailboxLabel": "Adres Outlook do podłączenia (opcjonalnie)",
+    "mailboxHint": "Potrzebny tylko wtedy, gdy Twoje konto Microsoft loguje się adresem spoza Outlooka, np. adresem QQ lub Gmail. MailFlow podłączy ten adres tylko wtedy, gdy Twoje konto Microsoft może się na niego zalogować.",
+    "mailboxNeeded": "Główny adres tego konta Microsoft to {{signedInAs}}. Wpisz adres Outlook, który chcesz podłączyć, a potem pobierz nowy kod."
   },
   "mailSignIn": {
     "title": "Dostawcy poczty",

@@ -2500,7 +2500,10 @@
     "useRedirect": "Stattdessen auf der Microsoft-Seite anmelden",
     "back": "Zurück",
     "lost": "MailFlow hat diese Anmeldung aus den Augen verloren, etwa weil der Server neu gestartet wurde. Wenn Sie die Anmeldung auf der Microsoft-Seite abgeschlossen haben, ist das Konto vielleicht schon in Ihrer Liste.",
-    "checkAccounts": "Konten prüfen"
+    "checkAccounts": "Konten prüfen",
+    "mailboxLabel": "Zu verbindende Outlook-Adresse (optional)",
+    "mailboxHint": "Nur nötig, wenn sich Ihr Microsoft-Konto mit einer Adresse anmeldet, die keine Outlook-Adresse ist, etwa einer QQ- oder Gmail-Adresse. MailFlow verbindet diese Adresse nur, wenn sich Ihr Microsoft-Konto bei ihr anmelden kann.",
+    "mailboxNeeded": "Die Hauptadresse dieses Microsoft-Kontos ist {{signedInAs}}. Geben Sie die Outlook-Adresse ein, die Sie verbinden möchten, und holen Sie dann einen neuen Code."
   },
   "mailSignIn": {
     "title": "E-Mail-Anbieter",

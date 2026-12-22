@@ -9,8 +9,8 @@ import { OUTLOOK_WEB_URL } from '../utils/accountErrors.js';
 // alternative; otherwise the code.
 //
 // status: GET /api/integrations/status's microsoft entry. onDone after the outcome; onCancel
-// to go back.
-export default function MicrosoftSignIn({ mode, status, onSignedIn, onDone, onCancel }) {
+// to go back. email: the address typed in Add account, the mailbox a personal sign-in connects.
+export default function MicrosoftSignIn({ mode, status, email, onSignedIn, onDone, onCancel }) {
   const { t } = useTranslation();
   // Microsoft's page is the main path whenever the instance's own app signs this kind of
   // account in with a secret and redirect URI: such an app may not allow the device code
@@ -79,7 +79,7 @@ export default function MicrosoftSignIn({ mode, status, onSignedIn, onDone, onCa
       )}
 
       {useCode ? (
-        <MicrosoftDeviceCode kind={mode} onSignedIn={onSignedIn} onDone={onDone} onCancel={onCancel} onStatus={setDeviceStatus} />
+        <MicrosoftDeviceCode kind={mode} mailbox={mode === 'personal' ? email : undefined} onSignedIn={onSignedIn} onDone={onDone} onCancel={onCancel} onStatus={setDeviceStatus} />
       ) : (
         <div style={{ padding: 14, borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
           {redirect?.result ? (

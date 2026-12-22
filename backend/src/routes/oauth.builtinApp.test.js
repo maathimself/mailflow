@@ -134,7 +134,7 @@ describe('Microsoft device-code flow client', () => {
     const client = {
       query: vi.fn(async (sql, params) => {
         statements.push([sql, params]);
-        if (/SELECT id, imap_host, oauth_provider FROM email_accounts/.test(sql)) {
+        if (/SELECT id, imap_host, oauth_provider(, email_address)? FROM email_accounts/.test(sql)) {
           return { rows: [{ id: 'acc-1', imap_host: 'outlook.office365.com', oauth_provider: 'microsoft' }] };
         }
         return { rows: [{ id: 'acc-1' }] };

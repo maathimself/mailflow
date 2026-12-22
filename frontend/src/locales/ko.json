@@ -2500,7 +2500,10 @@
     "useRedirect": "대신 Microsoft 페이지에서 로그인",
     "back": "뒤로",
     "lost": "서버가 다시 시작되는 등의 이유로 MailFlow가 이 로그인을 추적하지 못했습니다. Microsoft 페이지에서 로그인을 마쳤다면 계정이 이미 목록에 있을 수 있습니다.",
-    "checkAccounts": "계정 확인"
+    "checkAccounts": "계정 확인",
+    "mailboxLabel": "연결할 Outlook 주소(선택)",
+    "mailboxHint": "Microsoft 계정이 QQ나 Gmail 주소처럼 Outlook이 아닌 주소로 로그인할 때만 필요합니다. MailFlow는 Microsoft 계정으로 이 주소에 로그인할 수 있을 때만 연결합니다.",
+    "mailboxNeeded": "이 Microsoft 계정의 기본 주소는 {{signedInAs}}입니다. 연결할 Outlook 주소를 입력한 다음 새 코드를 받으세요."
   },
   "mailSignIn": {
     "title": "이메일 제공업체",

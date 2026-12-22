@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { randomBytes } from 'crypto';
 import pg from 'pg';
 
-const h = vi.hoisted(() => ({ pool: null }));
+const h = vi.hoisted(() => ({ pool: null, checkImapLogin: vi.fn().mockRejectedValue(new Error('AUTHENTICATE failed.')) }));
 
 // The real migration runner, oauth.js and the engine's error recording on a fresh database.
 vi.mock('../services/db.js', () => ({
@@ -32,11 +32,15 @@ vi.mock('jose', () => ({
   jwtVerify: vi.fn(async () => ({ payload: { email: signedIn.email, name: 'Maria' } })),
 }));
 vi.mock('../services/microsoftBuiltinApp.js', () => ({ MAILFLOW_MS_CLIENT_ID: 'builtin-app-id' }));
+vi.mock('../services/imapManager.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  checkImapLogin: h.checkImapLogin,
+}));
 
 import express from 'express';
 import { runMigrations } from '../services/migrations.js';
-import { ImapManager } from '../services/imapManager.js';
 import oauthRoutes from './oauth.js';
+import { ImapManager } from '../services/imapManager.js';
 
 // Runs every migration against PostgreSQL. Well under a second here, but over the 5 s default on a
 // busy CI runner sharing one database service, and every new migration adds to it.
@@ -125,11 +129,24 @@ describe.skipIf(!ADMIN_URL)('account error codes and repair sign-in on PostgreSQ
 
   it('refuses a repair signed in as a different address, adding nothing', async () => {
     await h.pool.query("UPDATE email_accounts SET sync_error = 'AUTHENTICATE failed.', sync_error_code = 'oauth_reauth' WHERE id = $1", [account.id]);
+    h.checkImapLogin.mockClear();
     expect(await signIn('someone.else@hotmail.com')).toEqual({
       status: 'wrong_account', signedInAs: 'someone.else@hotmail.com', expected: 'Maria.Lopez@outlook.com',
     });
+    expect(h.checkImapLogin).toHaveBeenCalledTimes(1);
     const { rows } = await h.pool.query('SELECT id, oauth_refresh_token, sync_error_code FROM email_accounts WHERE user_id = $1', [user.id]);
     expect(rows).toEqual([{ id: account.id, oauth_refresh_token: 'rt', sync_error_code: 'oauth_reauth' }]);
+  });
+
+  it('keeps the existing tokens if the login name changes during the alias check', async () => {
+    h.checkImapLogin.mockImplementationOnce(async () => {
+      await h.pool.query('UPDATE email_accounts SET auth_user = $1 WHERE id = $2', ['login@example.test', account.id]);
+    });
+    const outcome = await signIn('alias-signin@outlook.com');
+    expect(h.checkImapLogin).toHaveBeenLastCalledWith(expect.objectContaining({ auth_user: account.email_address }));
+    expect(outcome).toMatchObject({ status: 'error', error: expect.stringContaining('login changed') });
+    const { rows } = await h.pool.query('SELECT auth_user, oauth_refresh_token FROM email_accounts WHERE id = $1', [account.id]);
+    expect(rows).toEqual([{ auth_user: 'login@example.test', oauth_refresh_token: 'rt' }]);
   });
 
   it('repairs the account for its own address, whatever the case, and clears its error', async () => {

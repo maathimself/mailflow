@@ -208,6 +208,18 @@ describe('Settings > Accounts: the callout on the account row', () => {
     assert.ok(text().includes(wrong));
   });
 
+  // A repair signs in for the stored mailbox: its error offers no address to change.
+  test('a failed repair sign-in shows no mailbox field', async () => {
+    pollResult = { status: 'pending' };
+    await openAccounts(account('oauth_reauth'));
+    await click(byText('button', 'accountErrors.action.signIn'));
+    await waitFor(() => text().includes('K7QWZP2M'));
+    pollResult = { status: 'error', error: 'Could not log in to the specified mailbox with this Microsoft account.' };
+    await waitFor(() => text().includes('msSignIn.error'));
+    assert.ok(text().includes('msSignIn.error'));
+    assert.equal(doc.getElementById('ms-mailbox'), null);
+  });
+
   test('a successful repair reloads the accounts', async () => {
     pollResult = { status: 'success', accountId: 'acct-1', email: 'maria.lopez@outlook.com', connection: 'connected' };
     let reloaded = 0;
@@ -218,6 +230,32 @@ describe('Settings > Accounts: the callout on the account row', () => {
     assert.ok(text().includes('msSignIn.connected {"email":"maria.lopez@outlook.com"}'));
     assert.equal(reloaded, 1);
   });
+
+  for (const duringCheck of [false, true]) {
+    test(`closing a repair ${duringCheck ? 'while checking the connection' : 'while the first poll is in flight'} reloads a saved account`, async () => {
+      await openAccounts(account('oauth_reauth'));
+      let reloaded = 0;
+      let finishPoll;
+      let firstPoll = true;
+      const saved = { status: 'checking', accountId: 'acct-1', email: 'mailbox@example.test' };
+      api.getAccounts = async () => { reloaded++; return [account(null)]; };
+      api.pollMsDeviceFlow = () => {
+        if (duringCheck && firstPoll) {
+          firstPoll = false;
+          return Promise.resolve(saved);
+        }
+        return new Promise(resolve => { finishPoll = resolve; });
+      };
+      await click(byText('button', 'accountErrors.action.signIn'));
+      await waitFor(() => duringCheck ? text().includes('msSignIn.checking') : !!finishPoll);
+      if (duringCheck) assert.ok(text().includes('msSignIn.checking'));
+      else assert.ok(finishPoll);
+      await React.act(async () => { doc.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+      assert.equal(doc.querySelector('[role="dialog"]'), null);
+      await React.act(async () => finishPoll?.(duringCheck ? { ...saved, status: 'success' } : saved));
+      assert.equal(reloaded, 1);
+    });
+  }
 
   test('the dialog takes focus, closes on Escape, and gives focus back', async () => {
     pollResult = { status: 'pending' };

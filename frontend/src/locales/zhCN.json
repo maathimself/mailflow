@@ -2500,7 +2500,10 @@
     "useRedirect": "改为在 Microsoft 页面登录",
     "back": "返回",
     "lost": "MailFlow 丢失了此次登录的进度，例如因为服务器重新启动。如果你已在 Microsoft 页面完成登录，该帐户可能已在你的列表中。",
-    "checkAccounts": "查看你的帐户"
+    "checkAccounts": "查看你的帐户",
+    "mailboxLabel": "要接入的 Outlook 地址（选填）",
+    "mailboxHint": "仅当你的微软账号用非 Outlook 地址（如 QQ 或 Gmail 地址）登录时需要填写。只有你的微软账号能登录这个地址，MailFlow 才会接入它。",
+    "mailboxNeeded": "这个微软账号的主地址是 {{signedInAs}}。请填写要接入的 Outlook 地址，然后获取新代码。"
   },
   "mailSignIn": {
     "title": "邮件服务商",

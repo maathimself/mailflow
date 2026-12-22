@@ -2500,7 +2500,10 @@
     "useRedirect": "Accedi invece nella pagina di Microsoft",
     "back": "Indietro",
     "lost": "MailFlow ha perso traccia di questo accesso, ad esempio perché il server è stato riavviato. Se hai completato l'accesso nella pagina di Microsoft, l'account potrebbe essere già nel tuo elenco.",
-    "checkAccounts": "Controlla i tuoi account"
+    "checkAccounts": "Controlla i tuoi account",
+    "mailboxLabel": "Indirizzo Outlook da collegare (facoltativo)",
+    "mailboxHint": "Serve solo se il tuo account Microsoft accede con un indirizzo che non è di Outlook, ad esempio QQ o Gmail. MailFlow collega questo indirizzo solo se il tuo account Microsoft può accedervi.",
+    "mailboxNeeded": "L'indirizzo principale di questo account Microsoft è {{signedInAs}}. Inserisci l'indirizzo Outlook da collegare, poi ottieni un nuovo codice."
   },
   "mailSignIn": {
     "title": "Provider di posta",

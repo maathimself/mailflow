@@ -2601,6 +2601,13 @@ async function withFreshLogin(account, fn) {
   }
 }
 
+// Log in once to a mailbox that has no account row yet, and close the session at once. Throws
+// what the login failed with. The OAuth sign-in uses it to check that a mailbox address the
+// person named belongs to the account they signed in with, before storing anything.
+export async function checkImapLogin(account) {
+  await withFreshLogin(account, async () => {});
+}
+
 // Create a mailbox idempotently and report its REAL server path. The name is handed to
 // imapflow as an array (split on the '/' the GTD config uses for nesting) so imapflow
 // joins the segments with the account's hierarchy delimiter: ['Work', 'Todo'] becomes

@@ -2500,7 +2500,10 @@
     "useRedirect": "Sign in on Microsoft's page instead",
     "back": "Back",
     "lost": "MailFlow lost track of this sign-in, for example because the server restarted. If you finished signing in on Microsoft's page, the account may already be in your list.",
-    "checkAccounts": "Check your accounts"
+    "checkAccounts": "Check your accounts",
+    "mailboxLabel": "Outlook address to connect (optional)",
+    "mailboxHint": "Only needed when your Microsoft account signs in with an address that is not an Outlook one, such as a QQ or Gmail address. MailFlow connects this address only if your Microsoft account can log in to it.",
+    "mailboxNeeded": "This Microsoft account's main address is {{signedInAs}}. Enter the Outlook address you want to connect, then get a new code."
   },
   "mailSignIn": {
     "title": "Email providers",

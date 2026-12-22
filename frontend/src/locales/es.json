@@ -2500,7 +2500,10 @@
     "useRedirect": "Iniciar sesión en la página de Microsoft en su lugar",
     "back": "Atrás",
     "lost": "MailFlow perdió el rastro de este inicio de sesión, por ejemplo porque el servidor se reinició. Si terminaste de iniciar sesión en la página de Microsoft, puede que la cuenta ya esté en tu lista.",
-    "checkAccounts": "Revisar tus cuentas"
+    "checkAccounts": "Revisar tus cuentas",
+    "mailboxLabel": "Dirección de Outlook que conectar (opcional)",
+    "mailboxHint": "Solo hace falta si tu cuenta de Microsoft inicia sesión con una dirección que no es de Outlook, como una de QQ o Gmail. MailFlow conecta esta dirección solo si tu cuenta de Microsoft puede iniciar sesión en ella.",
+    "mailboxNeeded": "La dirección principal de esta cuenta de Microsoft es {{signedInAs}}. Escribe la dirección de Outlook que quieres conectar y pide un código nuevo."
   },
   "mailSignIn": {
     "title": "Proveedores de correo",

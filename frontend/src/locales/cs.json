@@ -2523,7 +2523,10 @@
     "useRedirect": "Přihlásit se raději na stránce Microsoftu",
     "back": "Zpět",
     "lost": "MailFlow ztratil přehled o tomto přihlášení, například kvůli restartu serveru. Pokud jste přihlášení na stránce Microsoftu dokončili, účet už možná je ve vašem seznamu.",
-    "checkAccounts": "Zkontrolovat účty"
+    "checkAccounts": "Zkontrolovat účty",
+    "mailboxLabel": "Adresa Outlook k připojení (nepovinné)",
+    "mailboxHint": "Potřebné jen tehdy, když se váš účet Microsoft přihlašuje adresou, která není z Outlooku, například adresou QQ nebo Gmail. MailFlow tuto adresu připojí, jen pokud se k ní váš účet Microsoft dokáže přihlásit.",
+    "mailboxNeeded": "Hlavní adresa tohoto účtu Microsoft je {{signedInAs}}. Zadejte adresu Outlook, kterou chcete připojit, a pak si vyžádejte nový kód."
   },
   "mailSignIn": {
     "title": "Poskytovatelé e-mailu",
