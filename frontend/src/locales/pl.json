@@ -1501,7 +1501,25 @@
       "faviconBadge": "Odznaka karty przeglądarki",
       "faviconBadgeDesc": "Licznik nieprzeczytanych wiadomości na ikonie karty przeglądarki.",
       "badgeOn": "Włączone",
-      "badgeOff": "Wyłączone"
+      "badgeOff": "Wyłączone",
+      "actions": {
+        "title": "Akcje powiadomień Androida",
+        "description": "Wybierz i uporządkuj maksymalnie trzy akcje. To ustawienie synchronizuje się z kontem i dotyczy powiadomień Androida.",
+        "reply": "Odpowiedz",
+        "delete": "Usuń",
+        "star": "Oznacz gwiazdką",
+        "markRead": "Oznacz jako przeczytane",
+        "archive": "Zarchiwizuj",
+        "testButton": "Przetestuj powiadomienie",
+        "testSending": "Wysyłanie…",
+        "testSent": "Zażądano testowego powiadomienia. Jeśli się nie pojawi, sprawdź uprawnienia powiadomień MailFlow w Androidzie.",
+        "testUnsupported": "Ta funkcja wymaga aplikacji MailFlow na Androida.",
+        "testError": "Nie udało się wysłać testowego powiadomienia.",
+        "testTitle": "MailFlow — e-mail testowy",
+        "testBody": "To przykładowe powiadomienie, a nie prawdziwa wiadomość.",
+        "moveUp": "Przenieś wyżej",
+        "moveDown": "Przenieś niżej"
+      }
     },
     "push": {
       "title": "Powiadomienia push",

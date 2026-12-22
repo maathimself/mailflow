@@ -1482,7 +1482,25 @@
       "faviconBadge": "Badge scheda browser",
       "faviconBadgeDesc": "Non letti sull'icona della scheda del browser.",
       "badgeOn": "Attivato",
-      "badgeOff": "Disattivato"
+      "badgeOff": "Disattivato",
+      "actions": {
+        "title": "Azioni delle notifiche Android",
+        "description": "Scegli e ordina fino a tre azioni. Questa preferenza si sincronizza con il tuo account e si applica alle notifiche Android.",
+        "reply": "Rispondi",
+        "delete": "Elimina",
+        "star": "Aggiungi stella",
+        "markRead": "Segna come letto",
+        "archive": "Archivia",
+        "testButton": "Prova notifica",
+        "testSending": "Invio…",
+        "testSent": "Notifica di prova richiesta. Se non appare, controlla il permesso di notifica di MailFlow in Android.",
+        "testUnsupported": "Questa funzione richiede l’app MailFlow per Android.",
+        "testError": "Impossibile inviare la notifica di prova.",
+        "testTitle": "MailFlow — email di prova",
+        "testBody": "Questa è una notifica di esempio. Non è un messaggio reale.",
+        "moveUp": "Sposta su",
+        "moveDown": "Sposta giù"
+      }
     },
     "push": {
       "title": "Notifiche push",

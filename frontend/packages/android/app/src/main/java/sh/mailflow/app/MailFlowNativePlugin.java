@@ -46,6 +46,7 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONException;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 @CapacitorPlugin(
@@ -59,6 +60,8 @@ public class MailFlowNativePlugin extends Plugin {
     static final String ACTION_REPLY_MESSAGE = "sh.mailflow.app.REPLY_MESSAGE";
     static final String ACTION_DELETE_MESSAGE = "sh.mailflow.app.DELETE_MESSAGE";
     static final String ACTION_STAR_MESSAGE = "sh.mailflow.app.STAR_MESSAGE";
+    static final String ACTION_MARK_READ_MESSAGE = "sh.mailflow.app.MARK_READ_MESSAGE";
+    static final String ACTION_ARCHIVE_MESSAGE = "sh.mailflow.app.ARCHIVE_MESSAGE";
     static final String ACTION_COMPOSE = "sh.mailflow.app.COMPOSE";
     static final String ACTION_SYNC = "sh.mailflow.app.SYNC";
     static final String ACTION_INSTALL_UPDATE = "sh.mailflow.app.INSTALL_UPDATE";
@@ -362,12 +365,14 @@ public class MailFlowNativePlugin extends Plugin {
         String accountId = call.getString("accountId", null);
         String folder = call.getString("folder", "INBOX");
         JSObject message = call.getObject("message");
+        JSArray actions = call.getArray("actions");
+        JSObject actionLabels = call.getObject("actionLabels");
 
-        postNewMailNotification(getContext(), title, body, messageId, accountId, folder, message);
+        postNewMailNotification(getContext(), title, body, messageId, accountId, folder, message, actions, actionLabels);
         call.resolve();
     }
 
-    static void postNewMailNotification(Context context, String title, String body, String messageId, String accountId, String folder, JSObject message) {
+    static void postNewMailNotification(Context context, String title, String body, String messageId, String accountId, String folder, JSObject message, JSONArray actions, JSONObject labels) {
         if (!hasNotificationPermission(context)) return;
 
         Intent intent = new Intent(context, MainActivity.class);
@@ -386,45 +391,23 @@ public class MailFlowNativePlugin extends Plugin {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
-        PendingIntent replyPendingIntent = messageActionPendingIntent(
-            context,
-            notificationId,
-            ACTION_REPLY_MESSAGE,
-            messageId,
-            accountId,
-            folder,
-            message
-        );
-        PendingIntent deletePendingIntent = messageActionPendingIntent(
-            context,
-            notificationId,
-            ACTION_DELETE_MESSAGE,
-            messageId,
-            accountId,
-            folder,
-            message
-        );
-        PendingIntent starPendingIntent = messageActionPendingIntent(
-            context,
-            notificationId,
-            ACTION_STAR_MESSAGE,
-            messageId,
-            accountId,
-            folder,
-            message
-        );
-
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_NEW_MAIL)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(pendingIntent)
-            .addAction(R.mipmap.ic_launcher, "Reply", replyPendingIntent)
-            .addAction(R.mipmap.ic_launcher, "Delete", deletePendingIntent)
-            .addAction(R.mipmap.ic_launcher, "Star", starPendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT);
+
+        JSONObject safeLabels = labels == null ? new JSONObject() : labels;
+        for (String action : configuredNotificationActions(actions)) {
+            String label = safeLabels.optString(action, defaultNotificationActionLabel(action));
+            PendingIntent actionIntent = messageActionPendingIntent(
+                context, notificationId, nativeNotificationAction(action), messageId, accountId, folder, message
+            );
+            builder.addAction(R.mipmap.ic_launcher, label, actionIntent);
+        }
 
         try {
             NotificationManagerCompat.from(context).notify(notificationId, builder.build());
@@ -465,8 +448,46 @@ public class MailFlowNativePlugin extends Plugin {
         NotificationManagerCompat.from(context).cancel(TAG_CLIENT_CERT_MISSING, ID_CLIENT_CERT_MISSING);
     }
 
+    private static List<String> configuredNotificationActions(JSONArray configured) {
+        List<String> result = new ArrayList<>();
+        if (configured != null) {
+            for (int i = 0; i < configured.length() && result.size() < 3; i++) {
+                String action = configured.optString(i, "");
+                if (isNotificationAction(action) && !result.contains(action)) result.add(action);
+            }
+        }
+        if (result.isEmpty()) {
+            result.add("reply");
+            result.add("delete");
+            result.add("star");
+        }
+        return result;
+    }
+
+    private static boolean isNotificationAction(String action) {
+        return "reply".equals(action) || "delete".equals(action) || "star".equals(action)
+            || "markRead".equals(action) || "archive".equals(action);
+    }
+
+    private static String nativeNotificationAction(String action) {
+        if ("reply".equals(action)) return ACTION_REPLY_MESSAGE;
+        if ("delete".equals(action)) return ACTION_DELETE_MESSAGE;
+        if ("star".equals(action)) return ACTION_STAR_MESSAGE;
+        if ("markRead".equals(action)) return ACTION_MARK_READ_MESSAGE;
+        return ACTION_ARCHIVE_MESSAGE;
+    }
+
+    private static String defaultNotificationActionLabel(String action) {
+        if ("reply".equals(action)) return "Reply";
+        if ("delete".equals(action)) return "Delete";
+        if ("star".equals(action)) return "Star";
+        if ("markRead".equals(action)) return "Mark as read";
+        return "Archive";
+    }
+
     private static PendingIntent messageActionPendingIntent(Context context, int notificationId, String action, String messageId, String accountId, String folder, JSObject message) {
-        boolean backgroundAction = ACTION_DELETE_MESSAGE.equals(action) || ACTION_STAR_MESSAGE.equals(action);
+        boolean backgroundAction = ACTION_DELETE_MESSAGE.equals(action) || ACTION_STAR_MESSAGE.equals(action)
+            || ACTION_MARK_READ_MESSAGE.equals(action) || ACTION_ARCHIVE_MESSAGE.equals(action);
         Intent intent = new Intent(
             context,
             backgroundAction ? MailFlowNotificationActionReceiver.class : MainActivity.class
@@ -518,6 +539,8 @@ public class MailFlowNativePlugin extends Plugin {
             || ACTION_REPLY_MESSAGE.equals(action)
             || ACTION_DELETE_MESSAGE.equals(action)
             || ACTION_STAR_MESSAGE.equals(action)
+            || ACTION_MARK_READ_MESSAGE.equals(action)
+            || ACTION_ARCHIVE_MESSAGE.equals(action)
             || ACTION_COMPOSE.equals(action)
             || ACTION_SYNC.equals(action)
             || ACTION_INSTALL_UPDATE.equals(action);
@@ -1376,6 +1399,7 @@ public class MailFlowNativePlugin extends Plugin {
             JSONObject notification = args == null ? new JSONObject() : args;
             JSONObject messageObject = notification.optJSONObject("message");
             JSObject message = messageObject == null ? null : JSObject.fromJSONObject(messageObject);
+            JSONObject actionConfig = notification.optJSONObject("actionConfig");
             postNewMailNotification(
                 context,
                 notification.optString("title", "New mail"),
@@ -1383,7 +1407,9 @@ public class MailFlowNativePlugin extends Plugin {
                 notification.optString("messageId", null),
                 notification.optString("accountId", null),
                 notification.optString("folder", "INBOX"),
-                message
+                message,
+                actionConfig == null ? notification.optJSONArray("actions") : actionConfig.optJSONArray("actions"),
+                actionConfig == null ? notification.optJSONObject("actionLabels") : actionConfig.optJSONObject("actionLabels")
             );
             JSObject result = new JSObject();
             result.put("shown", true);
