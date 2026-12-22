@@ -605,6 +605,7 @@
     "sortAToZ": "De A à Z",
     "sortZToA": "De Z à A",
     "starredOnTop": "Suivis en haut",
+    "unreadFirst": "Non lus en premier",
     "sortReset": "Revenir aux plus récents d'abord",
     "sortedBy": "Tri : {{order}}",
     "sortSummary": "{{sort}}, {{dir}}",

@@ -9,6 +9,8 @@ const BASE = '/api';
 export const CSRF_HEADER = 'X-Requested-With';
 export const CSRF_VALUE = 'MailFlow';
 const messageBodyRequests = new Map();
+// Message id: bulk-read requests sent and not yet answered.
+const readsSent = new Map();
 // Hover prefetches of bodies under way (prefetchMessageBody), by the same keys.
 const prefetchRequests = new Map();
 
@@ -431,7 +433,23 @@ export const api = {
   },
   // Per message, in the order the user acted (utils/readOrder.js). `since`, from reserveReadIntent,
   // leaves out the messages acted on after it was taken.
-  bulkRead: (ids, read, { since } = {}) => orderedRead(ids, list => request('POST', '/mail/messages/bulk-read', { ids: list, read }), { since }),
+  bulkRead: (ids, read, { since } = {}) => orderedRead(ids, async list => {
+    for (const id of list) readsSent.set(id, (readsSent.get(id) || 0) + 1);
+    let result;
+    try {
+      result = await request('POST', '/mail/messages/bulk-read', { ids: list, read });
+    } finally {
+      for (const id of list) readsSent.get(id) > 1 ? readsSent.set(id, readsSent.get(id) - 1) : readsSent.delete(id);
+    }
+    // A committed change moves rows in a list the server orders by read state (MessageList).
+    // An old server that omits `updated` is treated as changed; only an empty list proves it was not.
+    if ((!Array.isArray(result?.updated) || result.updated.length) && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('mailflow:read-committed'));
+    }
+    return result;
+  }, { since }),
+  // Whether a read of this message is awaiting its response, which announces it (useWebSocket).
+  readInFlight: (id) => readsSent.has(id),
   bulkStar: (ids, starred) => request('POST', '/mail/messages/bulk-star', { ids, starred }),
   markStarred: (id, starred) => request('PATCH', `/mail/messages/${id}/star`, { starred }),
   markAllRead: (accountId, folder) => request('POST', '/mail/mark-all-read', { accountId, folder }),

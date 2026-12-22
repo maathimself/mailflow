@@ -605,6 +605,7 @@
     "sortAToZ": "A→Z",
     "sortZToA": "Z→A",
     "starredOnTop": "별표 메일 맨 위",
+    "unreadFirst": "읽지 않은 메일 먼저",
     "sortReset": "최신순으로 되돌리기",
     "sortedBy": "정렬: {{order}}",
     "sortSummary": "{{sort}}, {{dir}}",

@@ -2,13 +2,18 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/index.js';
 import { useUiScale, descale } from '../hooks/useUiScale.js';
-import { DEFAULT_LIST_ORDER, LIST_SORTS, isDefaultListOrder, listOrderFor, pickListSort } from '../utils/listSort.js';
+import { DEFAULT_LIST_ORDER, LIST_SORTS, effectiveListOrder, isDefaultListOrder, listOrderFor, pickListSort } from '../utils/listSort.js';
 
 const SORT_LABEL_KEYS = { date: 'messageList.sortDate', from: 'messageList.sortSender', subject: 'messageList.sortSubject' };
 
 // What the button says when the folder is not in the default order, so a sorted list never reads
 // as an Inbox with its newest mail missing: "Sender, A to Z", "Starred on top".
 export function listOrderLabel(order, t) {
+  if (order.unreadFirst) {
+    const { dir } = effectiveListOrder(order);
+    const label = t('messageList.unreadFirst');
+    return dir === 'asc' ? t('messageList.sortSummary', { sort: label, dir: t(directionKey('date', dir)) }) : label;
+  }
   const parts = [];
   if (order.sort !== 'date' || order.dir !== 'desc') {
     parts.push(t('messageList.sortSummary', {
@@ -25,7 +30,7 @@ function directionKey(sort, dir) {
   return dir === 'asc' ? 'messageList.sortAToZ' : 'messageList.sortZToA';
 }
 
-// The list header's sort button and menu (#528, #196). Each folder keeps its own order.
+// The list header's sort button and menu (#528, #196, #887). Each folder keeps its own order.
 // iconOnly: the desktop list header's second row is too narrow for the label (useHeaderControlsFit).
 // The label then stays rendered but invisible and out of the flow, so the header can still measure it.
 export default function ListSortMenu({ accountId, folder, compact = false, iconOnly = false }) {
@@ -41,6 +46,11 @@ export default function ListSortMenu({ accountId, folder, compact = false, iconO
   const menuRef = useRef(null);
   const open = pos !== null;
   const custom = !isDefaultListOrder(order);
+  // Unread first lists by date, so the direction items stay and mean dates; the sort and starred
+  // choices wait, unchecked, for it to be turned off. It is offered in an account's Inbox only.
+  const unreadFirst = order.unreadFirst === true;
+  const shown = effectiveListOrder(order);
+  const offersUnreadFirst = Boolean(accountId) && folder === 'INBOX';
   const summary = custom ? listOrderLabel(order, t) : '';
 
   useEffect(() => {
@@ -158,15 +168,22 @@ export default function ListSortMenu({ accountId, folder, compact = false, iconO
             boxShadow: 'var(--shadow-popover)', minWidth: 200, zIndex: 1000, padding: '4px 0',
           }}
         >
+          {offersUnreadFirst && (
+            <>
+              {item('unread', unreadFirst, t('messageList.unreadFirst'),
+                () => choose({ ...order, unreadFirst: !unreadFirst }), 'menuitemcheckbox')}
+              <div role="separator" style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
+            </>
+          )}
           {heading(t('messageList.sortBy'))}
-          {LIST_SORTS.map(sort => item(`sort-${sort}`, order.sort === sort, t(SORT_LABEL_KEYS[sort]),
-            () => choose(pickListSort(order, sort))))}
+          {LIST_SORTS.map(sort => item(`sort-${sort}`, !unreadFirst && order.sort === sort, t(SORT_LABEL_KEYS[sort]),
+            () => choose({ ...pickListSort(order, sort), unreadFirst: false })))}
           <div role="separator" style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
-          {['desc', 'asc'].map(dir => item(`dir-${dir}`, order.dir === dir,
-            t(directionKey(order.sort, dir)), () => choose({ ...order, dir })))}
+          {['desc', 'asc'].map(dir => item(`dir-${dir}`, shown.dir === dir,
+            t(directionKey(shown.sort, dir)), () => choose({ ...order, sort: shown.sort, dir })))}
           <div role="separator" style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
-          {item('starred', order.starredFirst, t('messageList.starredOnTop'),
-            () => choose({ ...order, starredFirst: !order.starredFirst }), 'menuitemcheckbox')}
+          {item('starred', shown.starredFirst, t('messageList.starredOnTop'),
+            () => choose({ ...order, starredFirst: !shown.starredFirst, unreadFirst: false }), 'menuitemcheckbox')}
           {custom && (
             <>
               <div role="separator" style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />

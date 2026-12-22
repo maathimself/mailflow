@@ -605,6 +605,7 @@
     "sortAToZ": "От А до Я",
     "sortZToA": "От Я до А",
     "starredOnTop": "Отмеченные сверху",
+    "unreadFirst": "Сначала непрочитанные",
     "sortReset": "Вернуть: сначала новые",
     "sortedBy": "Сортировка: {{order}}",
     "sortSummary": "{{sort}}, {{dir}}",

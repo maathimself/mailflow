@@ -490,6 +490,7 @@
     "sortAToZ": "Od A po Z",
     "sortZToA": "Od Z po A",
     "starredOnTop": "S hvězdičkou nahoře",
+    "unreadFirst": "Nepřečtené nahoře",
     "sortReset": "Zpět na nejnovější nahoře",
     "sortedBy": "Řazeno: {{order}}",
     "sortSummary": "{{sort}}, {{dir}}",

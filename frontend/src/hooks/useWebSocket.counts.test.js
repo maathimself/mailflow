@@ -21,6 +21,37 @@ const { useStore } = await import('../store/index.js');
 const { api } = await import('../utils/api.js');
 const { useWebSocket } = await import('./useWebSocket.js');
 function App() { useWebSocket(); return null; }
+// #887: a remote read can move a row between the groups of an unread-first list.
+test('message_flags dispatches one read-committed per burst that carries is_read, and none for a star', async () => {
+  const root = createRoot(document.getElementById('root'));
+  let committed = 0;
+  const onCommitted = () => committed++;
+  const original = api.getUnreadCounts, originalFetch = globalThis.fetch;
+  api.getUnreadCounts = async () => ({ byAccount: {}, snapshots: {} });
+  window.addEventListener('mailflow:read-committed', onCommitted);
+  const flags = changes => React.act(async () => socket.onmessage({ data: JSON.stringify({ type: 'message_flags', changes }) }));
+  try {
+    await React.act(async () => { root.render(React.createElement(App)); });
+    await flags([{ id: 'm1', is_starred: true }]);
+    assert.equal(committed, 0);
+    await flags([{ id: 'm1', is_read: true }, { id: 'm2', is_read: false }]);
+    assert.equal(committed, 1);
+    // This client's own read: its response announces it, so the echo that lands first does not.
+    let answer;
+    globalThis.fetch = () => new Promise(resolve => { answer = () => resolve({ ok: true, status: 200, json: async () => ({ updated: ['m3'] }) }); });
+    const own = api.bulkRead(['m3'], true);
+    await flags([{ id: 'm3', is_read: true }]);
+    assert.equal(committed, 1);
+    answer();
+    await own;
+    assert.equal(committed, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    window.removeEventListener('mailflow:read-committed', onCommitted);
+    api.getUnreadCounts = original;
+    await React.act(async () => root.unmount());
+  }
+});
 test('already-seen arrivals do not inflate badges; count events update without refreshing the message list', async () => {
   const root = createRoot(document.getElementById('root'));
   const counts = { byAccount: { a: 3 }, snapshots: { a: { revision: '1', observedAt: new Date().toISOString(), known: true, stale: false } } };
