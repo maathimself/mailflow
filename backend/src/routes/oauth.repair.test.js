@@ -27,6 +27,9 @@ const ENV_KEYS = ['MS_CLIENT_ID', 'MS_CLIENT_SECRET', 'MS_TENANT_ID', 'MS_REDIRE
   'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI'];
 
 // The accounts the signed-in user owns, by id.
+const WORK_COMMON_ID = '9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a';
+const WORK_NO_TENANT_ID = '9b9b9b9b-9b9b-4b9b-8b9b-9b9b9b9b9b9b';
+const PERSONAL_OWN_LOGIN_ID = '9c9c9c9c-9c9c-4c9c-8c9c-9c9c9c9c9c9c';
 const ACCOUNTS = {
   '11111111-1111-4111-8111-111111111111': { id: '11111111-1111-4111-8111-111111111111', user_id: 'user-1', email_address: 'Maria.Lopez@outlook.com', imap_host: 'outlook.office365.com', oauth_provider: 'microsoft', oauth_client_id: 'builtin-app-id' },
   '22222222-2222-4222-8222-222222222222': { id: '22222222-2222-4222-8222-222222222222', user_id: 'user-1', email_address: 'maria@gmail.com', imap_host: 'imap.gmail.com', oauth_provider: 'google' },
@@ -34,6 +37,11 @@ const ACCOUNTS = {
   // Connected through the instance's own app on the common tenant.
   '55555555-5555-4555-8555-555555555555': { id: '55555555-5555-4555-8555-555555555555', user_id: 'user-1', email_address: 'maria@outlook.com', imap_host: 'outlook.office365.com', oauth_provider: 'microsoft', oauth_client_id: 'own-app-id', oauth_tenant_id: 'common' },
   '66666666-6666-4666-8666-666666666666': { id: '66666666-6666-4666-8666-666666666666', user_id: 'user-1', email_address: 'maria@contoso.example', imap_host: 'outlook.office365.com', oauth_provider: 'microsoft', oauth_client_id: 'own-app-id', oauth_tenant_id: 'contoso.example' },
+  // Work accounts through the own app on the common tenant, recorded as such or with no tenant.
+  [WORK_COMMON_ID]: { id: WORK_COMMON_ID, user_id: 'user-1', email_address: 'maria@contoso.example', auth_user: 'maria@contoso.example', imap_host: 'outlook.office365.com', oauth_provider: 'microsoft', oauth_client_id: 'own-app-id', oauth_tenant_id: 'common' },
+  [WORK_NO_TENANT_ID]: { id: WORK_NO_TENANT_ID, user_id: 'user-1', email_address: 'maria@contoso.example', auth_user: null, imap_host: 'outlook.office365.com', oauth_provider: 'microsoft', oauth_client_id: 'own-app-id', oauth_tenant_id: null },
+  // A personal mailbox on a domain of its own that logs in under another name, on the common tenant.
+  [PERSONAL_OWN_LOGIN_ID]: { id: PERSONAL_OWN_LOGIN_ID, user_id: 'user-1', email_address: 'me@example.test', auth_user: 'login.name@outlook.com', imap_host: 'outlook.office365.com', oauth_provider: 'microsoft', oauth_client_id: 'own-app-id', oauth_tenant_id: 'common' },
   // Another user's accounts, which a repair must never reach.
   '77777777-7777-4777-8777-777777777777': { id: '77777777-7777-4777-8777-777777777777', user_id: 'user-2', email_address: 'maria.lopez@outlook.com', imap_host: 'outlook.office365.com', oauth_provider: 'microsoft', oauth_client_id: 'builtin-app-id' },
   '88888888-8888-4888-8888-888888888888': { id: '88888888-8888-4888-8888-888888888888', user_id: 'user-2', email_address: 'maria@gmail.com', imap_host: 'imap.gmail.com', oauth_provider: 'google' },
@@ -435,5 +443,49 @@ describe('repairing an account by signing in again', () => {
     expect(cb.headers.get('location')).toBe('/?oauth_error=wrong_account&oauth_result=1');
     expect(mocks.checkImapLogin).not.toHaveBeenCalled();
     expect(writes()).toEqual([]);
+  });
+
+  // An own app on the common tenant records 'common' (or, for older accounts, nothing) for work and
+  // personal accounts alike. A work account there is not a personal alias to log in to.
+  const MSA_TID = '9188040d-6c67-4c5b-b112-36a304b66dad';
+  const personalSignIn = (email) => mocks.jwtVerify.mockResolvedValue({ payload: { email, tid: MSA_TID } });
+  const useOwnCommonApp = () => {
+    process.env.MS_CLIENT_ID = 'own-app-id';
+    process.env.MS_CLIENT_SECRET = 'secret';
+    process.env.MS_TENANT_ID = 'common';
+    process.env.MS_REDIRECT_URI = 'https://mail.example/oauth/microsoft/callback';
+  };
+
+  it.each([
+    ['device code, tenant common', 'device', WORK_COMMON_ID],
+    ['device code, no tenant recorded', 'device', WORK_NO_TENANT_ID],
+    ['redirect, tenant common', 'redirect', WORK_COMMON_ID],
+  ])('a personal sign-in for a work account on %s is the wrong account, with no login tried', async (_l, method, id) => {
+    useOwnCommonApp();
+    personalSignIn('other@outlook.com');
+    mocks.checkImapLogin.mockRejectedValue(new Error('User is authenticated but not connected.'));
+    if (method === 'device') {
+      expect((await startDevice({ accountId: id })).status).toBe(200);
+      expect(await poll()).toEqual({ status: 'wrong_account', signedInAs: 'other@outlook.com', expected: 'maria@contoso.example' });
+    } else {
+      await realFetch(`${base}/oauth/microsoft?accountId=${id}`, { redirect: 'manual' });
+      const cb = await realFetch(`${base}/oauth/microsoft/callback?code=c&state=${session.oauthNonce}`, { redirect: 'manual' });
+      expect(cb.headers.get('location')).toBe('/?oauth_error=wrong_account&oauth_result=1');
+    }
+    expect(mocks.checkImapLogin).not.toHaveBeenCalled();
+    expect(writes()).toEqual([]);
+  });
+
+  it.each([
+    ['an Outlook alias', '55555555-5555-4555-8555-555555555555', 'maria@outlook.com'],
+    ['an address of its own domain with a login of its own', PERSONAL_OWN_LOGIN_ID, 'login.name@outlook.com'],
+  ])('a personal account on the common tenant, %s, is still repaired through its stored login', async (_l, id, login) => {
+    useOwnCommonApp();
+    personalSignIn('primary@outlook.com');
+    mocks.checkImapLogin.mockResolvedValue(undefined);
+    expect((await startDevice({ accountId: id })).status).toBe(200);
+    expect(await poll()).toEqual({ status: 'checking', accountId: id, email: ACCOUNTS[id].email_address });
+    expect(mocks.checkImapLogin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ email_address: ACCOUNTS[id].email_address, auth_user: login }));
+    expect(writes()).toHaveLength(1);
   });
 });

@@ -308,8 +308,13 @@ async function processMicrosoftTokens(userId, tokens, { tenantId, clientId, publ
   if (personal && repairAccountId) {
     const repairing = await findOwnedAccount(userId, repairAccountId, { columns: 'email_address, auth_user, oauth_tenant_id' });
     // A common redirect can return a personal token even for a repair started for a work account.
-    const storedTenant = repairing?.oauth_tenant_id?.toLowerCase();
-    const allowsPersonal = !storedTenant || ['common', 'consumers', MSA_TENANT_ID].includes(storedTenant);
+    // The common tenant (or none recorded) is no sign of a personal account, so there it is taken
+    // as one only on Microsoft's personal domains or with a login name other than its address.
+    const storedTenant = (repairing?.oauth_tenant_id || '').toLowerCase();
+    const ownLogin = !!repairing?.auth_user
+      && repairing.auth_user.trim().toLowerCase() !== repairing.email_address.trim().toLowerCase();
+    const allowsPersonal = ['consumers', MSA_TENANT_ID].includes(storedTenant)
+      || (['', 'common'].includes(storedTenant) && (isPersonalMicrosoftAccount(repairing) || ownLogin));
     named = repairing && allowsPersonal && repairing.email_address.trim().toLowerCase() !== email.trim().toLowerCase()
       ? repairing.email_address : null;
     if (named) loginName = repairing.auth_user || named;

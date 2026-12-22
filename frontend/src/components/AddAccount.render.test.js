@@ -592,6 +592,46 @@ describe('the Outlook address to connect', () => {
     assert.deepEqual(deviceArgs.at(-1), [null, 'personal', undefined]);
   });
 
+  // An own app on the common tenant signs a personal account in through the work tile too, and
+  // the server then asks for the mailbox. Once one is named there, it can be changed or cleared.
+  test('a mailbox named after the work tile asked for one can be corrected or cleared after it fails', async () => {
+    await openAdd('ownCommonNoSecret');
+    polls.push({ status: 'mailbox_needed', signedInAs: '10000001@qq.com', error: 'main address' });
+    await click(tile('microsoftWork'));
+    await until(() => state() === 'mailbox_needed');
+    await setValue(field(), 'typo@outlook.com');
+    await click(byText('button', 'msSignIn.newCode'));
+    await until(() => state() === 'pending');
+    assert.deepEqual(deviceArgs.at(-1), [null, 'work', 'typo@outlook.com']);
+    assert.equal(field()?.value, 'typo@outlook.com', 'still editable while waiting');
+    polls.push({ status: 'error', error: 'refused' });
+    await until(() => state() === 'error');
+    assert.equal(field()?.value, 'typo@outlook.com');
+    await setValue(field(), 'mailboxone@outlook.com');
+    await click(byText('button', 'msSignIn.startOver'));
+    await until(() => state() === 'pending');
+    assert.deepEqual(deviceArgs.at(-1), [null, 'work', 'mailboxone@outlook.com']);
+    polls.push({ status: 'error', error: 'refused' });
+    await until(() => state() === 'error');
+    await setValue(field(), '');
+    await click(byText('button', 'msSignIn.startOver'));
+    await until(() => state() === 'pending');
+    assert.deepEqual(deviceArgs.at(-1), [null, 'work', undefined]);
+  });
+
+  test('a work sign-in that never named a mailbox shows no mailbox field, waiting or failed', async () => {
+    await openAdd('ownCommonNoSecret');
+    await click(tile('microsoftWork'));
+    await until(() => state() === 'pending');
+    assert.equal(field(), null);
+    polls.push({ status: 'error', error: 'AADSTS50020' });
+    await until(() => state() === 'error');
+    assert.equal(field(), null);
+    await click(byText('button', 'msSignIn.startOver'));
+    await until(() => state() === 'pending');
+    assert.deepEqual(deviceArgs.at(-1), [null, 'work', undefined]);
+  });
+
   test('an account whose main address is not Outlook is asked for the mailbox, and signs in again with it', async () => {
     await openAdd('builtin');
     polls.push({ status: 'mailbox_needed', signedInAs: '10000001@qq.com', error: 'main address' });

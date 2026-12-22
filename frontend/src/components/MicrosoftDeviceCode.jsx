@@ -140,6 +140,10 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
     </div>
   );
 
+  // The field for a new sign-in: always for a personal one, and for a work one once a mailbox was
+  // named there (the server asked for one: an own app on the common tenant signs personal
+  // accounts in through the work tile too). A repair signs in for its stored mailbox.
+  const canNameMailbox = !accountId && (kind === 'personal' || !!mailbox);
   // A new sign-in can name the mailbox to connect; a changed address needs a new code. Not while
   // a poll is in flight: it may be the one that stores the account under the current address.
   // The input stays editable, since a poll runs every few seconds.
@@ -197,7 +201,7 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
   } else if (status === 'expired') {
     content = ended(t('msSignIn.expired'), 'msSignIn.newCode');
   } else if (status === 'error') {
-    content = ended(t('msSignIn.error'), undefined, { editMailbox: !accountId && kind === 'personal' });
+    content = ended(t('msSignIn.error'), undefined, { editMailbox: canNameMailbox });
   } else if (status === 'starting') {
     content = <div style={{ ...small, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-tertiary)' }}>{spinner}{t('msSignIn.starting')}</div>;
   } else {
@@ -226,7 +230,7 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
         <div style={{ ...small, color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: 6, marginTop: 14 }}>
           {spinner}{t('msSignIn.waiting')}
         </div>
-        {!accountId && kind === 'personal' && mailboxField(false)}
+        {canNameMailbox && mailboxField(false)}
         <div style={{ marginTop: 12 }}>
           <button type="button" onClick={onCancel} style={quiet}>{t('common.cancel')}</button>
         </div>
