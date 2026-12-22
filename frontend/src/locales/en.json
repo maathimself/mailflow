@@ -528,6 +528,8 @@
     "noSearchResults": "No results found",
     "searching": "Searching…",
     "noSearchResultsDesc": "No results for {{query}}",
+    "includeTrashSpam": "Include Trash/Spam",
+    "searchScopeExpanded": "Searching “{{folder}}”, Trash and Spam",
     "searchScopeNote": "Searching only \"{{folder}}\"",
     "searchFailed": "Search failed",
     "clearSearch": "Clear search",

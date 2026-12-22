@@ -528,6 +528,8 @@
     "noSearchResults": "Nenhum resultado encontrado",
     "searching": "Pesquisando…",
     "noSearchResultsDesc": "Nenhum resultado para {{query}}",
+    "includeTrashSpam": "Incluir lixeira e spam",
+    "searchScopeExpanded": "Pesquisando em “{{folder}}”, lixeira e spam",
     "searchScopeNote": "Pesquisando apenas em \"{{folder}}\"",
     "searchFailed": "Falha na pesquisa",
     "clearSearch": "Limpar pesquisa",

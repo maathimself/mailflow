@@ -529,6 +529,8 @@
     "searching": "검색 중…",
     "clearSearch": "검색 지우기",
     "noSearchResultsDesc": "{{query}}에 대한 결과가 없습니다.",
+    "includeTrashSpam": "휴지통 및 스팸 포함",
+    "searchScopeExpanded": "‘{{folder}}’, 휴지통 및 스팸에서 검색 중",
     "searchScopeNote": "\"{{folder}}\" 폴더에서만 검색 중",
     "searchHelp": {
       "isUnread": "읽지 않은 것만",

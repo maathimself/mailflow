@@ -22,7 +22,8 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('stop-word body search 
     await database.connect();
     await database.query(`
       CREATE TEMP TABLE email_accounts (id text, user_id text, enabled boolean,
-        include_in_unified_inbox boolean, name text, email_address text, color text, imap_host text);
+        include_in_unified_inbox boolean, name text, email_address text, color text, imap_host text,
+        folder_mappings jsonb NOT NULL DEFAULT '{}'::jsonb);
       CREATE TEMP TABLE folders (account_id text, path text, special_use text, name text);
       CREATE TEMP TABLE messages (id text, account_id text DEFAULT 'main', folder text DEFAULT 'INBOX',
         uid bigint, message_id text, subject text DEFAULT 'Status', from_name text DEFAULT 'Sender',

@@ -528,6 +528,8 @@
     "noSearchResults": "未找到结果",
     "searching": "正在搜索…",
     "noSearchResultsDesc": "未找到与 {{query}} 相关的结果",
+    "includeTrashSpam": "包含已删除邮件和垃圾邮件",
+    "searchScopeExpanded": "在“{{folder}}”、已删除邮件和垃圾邮件中搜索",
     "searchScopeNote": "仅在“{{folder}}”中搜索",
     "searchFailed": "搜索失败",
     "clearSearch": "清除搜索",

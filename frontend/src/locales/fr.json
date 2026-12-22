@@ -528,6 +528,8 @@
     "noSearchResults": "Aucun résultat trouvé",
     "searching": "Recherche en cours…",
     "noSearchResultsDesc": "Aucun résultat pour {{query}}",
+    "includeTrashSpam": "Inclure la corbeille et les indésirables",
+    "searchScopeExpanded": "Recherche dans « {{folder}} », la corbeille et les indésirables",
     "searchScopeNote": "Recherche limitée à « {{folder}} »",
     "searchFailed": "Échec de la recherche",
     "clearSearch": "Effacer la recherche",

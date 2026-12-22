@@ -542,6 +542,8 @@
     "noSearchResults": "Nie znaleziono wyników",
     "searching": "Wyszukiwanie…",
     "noSearchResultsDesc": "Brak wyników dla {{query}}",
+    "includeTrashSpam": "Uwzględnij kosz i spam",
+    "searchScopeExpanded": "Wyszukiwanie w „{{folder}}”, koszu i spamie",
     "searchScopeNote": "Wyszukiwanie tylko w „{{folder}}”",
     "searchFailed": "Wyszukiwanie nie powiodło się",
     "clearSearch": "Wyczyść wyszukiwanie",
