@@ -1038,6 +1038,7 @@
     "browserMailboxFallback": "브라우저 환경: g 입력 후 1–9를 누르면 해당 편지함으로 이동하고, g 입력 후 l을 누르면 라벨 선택기가 열립니다."
   },
   "notifications": {
+    "openFailed": "이 메일을 열 수 없습니다.",
     "newMessage": "새 메시지"
   },
   "signatureEditor": {

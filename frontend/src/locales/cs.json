@@ -843,6 +843,7 @@
     "smtpAuthDisabled": "Microsoft pro tento účet vypnul odesílání z poštovních aplikací (SMTP). Z Outlooku na webu můžete odesílat dál. U pracovního nebo školního účtu ho může znovu zapnout váš správce."
   },
   "notifications": {
+    "openFailed": "Tuto zprávu se nepodařilo otevřít.",
     "newMessage": "Nová zpráva"
   },
   "contacts": {

@@ -1038,6 +1038,7 @@
     }
   },
   "notifications": {
+    "openFailed": "This message could not be opened.",
     "newMessage": "New message"
   },
   "signatureEditor": {
