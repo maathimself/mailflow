@@ -18,7 +18,7 @@ import { dispatchHoveredGtdShortcut } from '../utils/gtdHoveredRow.js';
 import { runMailboxShortcut, canRunMailboxShortcut, browserShortcutFallback } from '../utils/visibleMailboxes.js';
 import { canRunSelectedAction, canRunGlobalAction } from '../utils/shortcutApplicability.js';
 import { selectedPickerMessage } from '../utils/labelPicker.js';
-import { applyMarkRead } from '../utils/markRead.js';
+import { openMessageById } from '../utils/openMessageById.js';
 import { buildKeyMap, resolveShortcutAction, shortcutActionText, getEffectiveShortcuts, getGroupedActions, parseModKey, modLabel, SPECIAL_KEYS, SPECIAL_KEY_LABELS } from '../utils/defaultShortcuts.js';
 import Sidebar from './Sidebar.jsx';
 import MessageList from './MessageList.jsx';
@@ -338,32 +338,6 @@ export default function MailApp() {
     },
   }), [t]);
 
-  // Open a specific message by id (fetch → cache → select). Shared by the on-load
-  // deep-link path and the service-worker notification-tap path so both behave
-  // identically.
-  const openDeepLinkMessage = useCallback((id) => {
-    // resolveMessage matches the stable Message-ID header first, then the UUID — so a link
-    // still opens after the email was moved to another folder (#270). Legacy/notification
-    // links carry the UUID and resolve via the fallback.
-    return api.resolveMessage(id)
-      .then(msg => {
-        // threadMessages is not cleared by setMessages(), so storing the message
-        // here keeps it available to MessagePane even after the message list loads
-        // a different folder's page (which would evict it from the main array).
-        useStore.getState().setThreadMessages(`__dl_${msg.id}`, [msg]);
-        setSelectedMessage(msg.id);
-        // The deep-link opens the message directly, bypassing the list/pane
-        // selectAndMarkRead — so mark it read here too. Mirrors that logic exactly,
-        // including the pending-read guard that stops a concurrent sync from
-        // reverting the optimistic flag. Respects the user's manual-mark preference.
-        // A deep-link is an explicit open, so it marks read immediately rather than
-        // honoring markReadDelay, but it still respects the manual preference.
-        if (useStore.getState().markReadBehavior === 'manual') return;
-        applyMarkRead(msg);
-      })
-      .catch(err => console.warn('Deep link message not found:', err.message));
-  }, [setSelectedMessage]);
-
   // Consume the deep-link the SW persisted on a notification tap: read+clear it,
   // then open the message. IndexedDB is the reliable channel on iOS (postMessage can
   // be missed on a focus-with-reload, openWindow's URL is ignored on cold launch).
@@ -373,9 +347,9 @@ export default function MailApp() {
     if (scheduledId) { openScheduledMessage(scheduledId); return; }
     try {
       const id = new URL(url, window.location.origin).searchParams.get('m');
-      if (id) openDeepLinkMessage(id);
+      if (id) openMessageById(id);
     } catch { /* ignore a malformed persisted deep-link */ }
-  }, [openDeepLinkMessage]);
+  }, []);
   const consumePendingDeepLink = useCallback(() => {
     takePendingDeepLink().then((url) => { if (url) openPendingDeepLink(url); });
   }, [openPendingDeepLink]);
@@ -393,10 +367,10 @@ export default function MailApp() {
     if (deepLinkId) {
       sessionStorage.removeItem('mailflow_deep_link_id');
       history.replaceState(null, '', window.location.pathname);
-      openDeepLinkMessage(deepLinkId);
+      openMessageById(deepLinkId);
     }
     consumePendingDeepLink();
-  }, [openDeepLinkMessage, consumePendingDeepLink]);
+  }, [consumePendingDeepLink]);
 
   // A notification tap that returns to a backgrounded app (the achievable iOS case)
   // fires visibilitychange; the SW also nudges via postMessage. Both consume the

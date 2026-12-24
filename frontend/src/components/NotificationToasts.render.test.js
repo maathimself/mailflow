@@ -121,6 +121,18 @@ test('on a phone the action bars and toasts are said the same way', async () => 
   assert.deepEqual([...document.querySelectorAll('[role="status"], [role="alert"]')].map(el => el.dataset.announce), ['status', 'alert']);
 });
 
+test('clicking a toast that opens something runs it; the dismiss button does not', async () => {
+  await mount();
+  let opened = 0;
+  const click = el => React.act(async () => { el.click(); });
+  await add({ title: 'Alice', body: 'Hello', onClick: () => { opened += 1; } });
+  await click(document.querySelector('button[aria-label="common.dismiss"]'));
+  assert.equal(opened, 0);
+  await add({ title: 'Bob', body: 'Again', onClick: () => { opened += 1; } });
+  await click([...document.querySelectorAll('[role="button"]')].find(el => el.textContent.includes('Bob')));
+  assert.equal(opened, 1);
+});
+
 // #813: on a desktop the list draws the Undo bars, so a hidden list hid them. With the list off
 // screen they float here instead, and only then.
 const undoButtons = () => [...document.querySelectorAll('button')].filter(b => /undo/i.test(b.textContent));

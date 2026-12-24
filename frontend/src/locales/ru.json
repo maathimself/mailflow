@@ -1038,6 +1038,7 @@
     }
   },
   "notifications": {
+    "openFailed": "Не удалось открыть это письмо.",
     "newMessage": "Новое сообщение"
   },
   "signatureEditor": {
