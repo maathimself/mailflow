@@ -1581,6 +1581,8 @@
       "eventApiTokenRevoked": "API 토큰 폐기됨",
       "eventApiTokenAuthFail": "잘못된 API 토큰",
       "eventAdminSignInCode": "로그인 코드 발급됨",
+      "eventSsoMatchRefused": "SSO 로그인 거부됨: 사용자 이름이 확인되지 않음",
+      "eventAdminUsernameConfirm": "SSO용 사용자 이름 확인됨",
       "byActor": "({{actor}})",
       "allowInsecureTls": "안전하지 않은 TLS 허용",
       "mailPolicyDesc": "사용자가 구성할 수 있는 연결 유형을 제어합니다. 인터넷 연결 배포의 경우 이를 비활성화합니다.",

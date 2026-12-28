@@ -56,7 +56,7 @@ describe('PATCH /admin/users/:id', () => {
     const res = reply();
     await updateUser(request({ id: USER }, { username: '  Maria.Silva ', recoveryEmail: 'Maria@Example.com ' }), res);
     const update = query.mock.calls.find(([sql]) => sql.startsWith('UPDATE users'));
-    expect(update[0]).toBe('UPDATE users SET username = $1, recovery_email = $2 WHERE id = $3');
+    expect(update[0]).toBe('UPDATE users SET username = $1, username_confirmed = true, recovery_email = $2 WHERE id = $3');
     expect(update[1]).toEqual(['maria.silva', 'maria@example.com', USER]);
     expect(res.json).toHaveBeenCalledWith({ ok: true });
   });
@@ -331,7 +331,7 @@ describe('POST /admin/users', () => {
     const res = reply();
     await createUser(request({}, { username: '  Maria ', password: 'senha-forte-1' }), res);
     const [sql, params] = inserted();
-    expect(sql).toMatch(/VALUES \(\$1, \$2, false, \$3\)/);
+    expect(sql).toMatch(/VALUES \(\$1, \$2, false, \$3, true\)/);
     expect(params[0]).toBe('maria');
     expect(await bcrypt.compare('senha-forte-1', params[1])).toBe(true);
     expect(res.status).toHaveBeenCalledWith(201);

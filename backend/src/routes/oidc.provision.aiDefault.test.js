@@ -88,7 +88,7 @@ async function provision() {
   const done = await get(`/auth/oidc/idp/callback?code=c1&state=${oidcPending.state}`, cookie);
   expect(done.headers.get('location')).toBe('/?oidc_success=login');
   const insert = clientQueries.find(q => q.sql.startsWith('INSERT INTO users'));
-  expect(insert.sql).toMatch(/\(username, password_hash, is_admin, ai_enabled\)/);
+  expect(insert.sql).toMatch(/\(username, password_hash, is_admin, ai_enabled, username_confirmed\)/);
   return insert.params[2];
 }
 

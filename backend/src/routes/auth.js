@@ -128,8 +128,10 @@ router.post('/register', authLimiter, async (req, res) => {
       }
     }
 
+    // The setup account's username is confirmed: whoever runs the server chose it. Anyone else's is
+    // confirmed only by the invite below (GHSA-wp63-87pv-m7v5).
     const result = await client.query(
-      'INSERT INTO users (username, password_hash, is_admin, ai_enabled) VALUES ($1, $2, $3, $4) RETURNING id, username, is_admin',
+      'INSERT INTO users (username, password_hash, is_admin, ai_enabled, username_confirmed) VALUES ($1, $2, $3, $4, $3) RETURNING id, username, is_admin',
       [username.toLowerCase().trim(), hash, isSetupAccount, await aiEnabledForNewUser(client)]
     );
     const newUser = result.rows[0];
@@ -148,9 +150,12 @@ router.post('/register', authLimiter, async (req, res) => {
       );
       const inviteEmail = inviteUpdateResult.rows[0]?.email;
       if (inviteEmail) {
+        // A username chosen here proves nothing about who owns it, so single sign-on joins this
+        // account only when it is the address the invite was sent to (GHSA-wp63-87pv-m7v5).
+        const invited = inviteEmail.toLowerCase().trim();
         await client.query(
-          'UPDATE users SET recovery_email = $1 WHERE id = $2',
-          [inviteEmail.toLowerCase().trim(), newUser.id]
+          'UPDATE users SET recovery_email = $1, username_confirmed = (username = $3) WHERE id = $2',
+          [invited, newUser.id, invited]
         );
       }
     }

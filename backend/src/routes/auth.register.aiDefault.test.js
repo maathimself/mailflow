@@ -65,7 +65,7 @@ async function register() {
   });
   expect(response.status).toBe(200);
   const insert = clientQueries.find(q => q.sql.startsWith('INSERT INTO users'));
-  expect(insert.sql).toMatch(/\(username, password_hash, is_admin, ai_enabled\)/);
+  expect(insert.sql).toMatch(/\(username, password_hash, is_admin, ai_enabled, username_confirmed\)/);
   return insert.params[3];
 }
 

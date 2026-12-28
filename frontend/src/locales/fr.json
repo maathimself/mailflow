@@ -1578,6 +1578,8 @@
       "eventApiTokenRevoked": "Jeton d'API révoqué",
       "eventApiTokenAuthFail": "Jeton d'API invalide",
       "eventAdminSignInCode": "Code de connexion émis",
+      "eventSsoMatchRefused": "Connexion SSO refusée : nom d'utilisateur non confirmé",
+      "eventAdminUsernameConfirm": "Nom d'utilisateur confirmé pour le SSO",
       "byActor": "par {{actor}}",
       "activityTitle": "Activité de connexion",
       "loginProtectionTitle": "Protection de connexion",

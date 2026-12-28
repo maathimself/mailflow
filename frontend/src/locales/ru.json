@@ -1578,6 +1578,8 @@
       "eventApiTokenRevoked": "Токен API отозван",
       "eventApiTokenAuthFail": "Недействительный токен API",
       "eventAdminSignInCode": "Выдан код для входа",
+      "eventSsoMatchRefused": "Вход через SSO отклонён: имя пользователя не подтверждено",
+      "eventAdminUsernameConfirm": "Имя пользователя подтверждено для SSO",
       "byActor": "пользователем {{actor}}",
       "activityTitle": "Активность входа",
       "loginProtectionTitle": "Защита входа",

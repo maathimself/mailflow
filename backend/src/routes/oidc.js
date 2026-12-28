@@ -178,6 +178,17 @@ export function resolveLoginMatchValue(provider, payload, email) {
   return typeof raw === 'string' && raw.trim() ? raw.trim().toLowerCase() : null;
 }
 
+// A first SSO sign-in names an account whose username nobody has confirmed as its owner's: it was
+// typed at registration, where anyone with an invite (or open registration) may type a colleague's
+// address. Joining it would hand that colleague's sign-in, and any admin rights from the group
+// claim, to whoever registered it, whose password and session keep working
+// (GHSA-wp63-87pv-m7v5, GHSA-g4q2-76h7-mph6). The owner links SSO from Settings while signed in,
+// or an admin confirms the username; until then the sign-in is refused and logged for the admin.
+function refuseUnconfirmedMatch(req, res, user) {
+  logAuthEvent('sso_match_refused', { userId: user.id, username: user.username, ip: req.ip, success: false });
+  return oidcError(res, 'login', 'This account cannot be joined to single sign-on automatically. Sign in with your password and link single sign-on in Settings, or ask your administrator.');
+}
+
 // Seed users.display_name from the OIDC 'name' (profile) claim on first association, but only
 // when it is currently empty — never overwrite a value the user or admin set. Bounded to the
 // column width (VARCHAR(100)). Best-effort nicety; requested in #289.
@@ -660,12 +671,13 @@ oidcBrowserRouter.get('/:slug/callback', async (req, res) => {
         return oidcError(res, 'login', 'No account found matching this identity. Contact your administrator.');
       }
       const { rows: [user] } = await client.query(
-        'SELECT id, username, is_admin FROM users WHERE username = $1',
+        'SELECT id, username, is_admin, username_confirmed FROM users WHERE username = $1',
         [matchValue]
       );
       if (!user) {
         return oidcError(res, 'login', 'No account found matching this identity. Contact your administrator.');
       }
+      if (!user.username_confirmed) return refuseUnconfirmedMatch(req, res, user);
 
       // Evaluate admin status from group claim on first SSO link (if configured)
       const adminFromClaim = resolveAdminFromClaim(payload, provider);
@@ -700,13 +712,17 @@ oidcBrowserRouter.get('/:slug/callback', async (req, res) => {
         await client.query('SELECT pg_advisory_xact_lock(7936352)');
         // Reuse existing account if username (email) already taken
         const existingUser = await client.query(
-          'SELECT id, username, is_admin FROM users WHERE username = $1',
+          'SELECT id, username, is_admin, username_confirmed FROM users WHERE username = $1',
           [email.toLowerCase()]
         );
         const adminFromClaim = resolveAdminFromClaim(payload, provider);
         let user;
         if (existingUser.rows.length) {
           user = existingUser.rows[0];
+          if (!user.username_confirmed) {
+            await client.query('ROLLBACK');
+            return refuseUnconfirmedMatch(req, res, user);
+          }
           // Evaluate admin status from group claim on first SSO link (if configured)
           if (adminFromClaim !== null && adminFromClaim !== user.is_admin) {
             await client.query('UPDATE users SET is_admin = $1 WHERE id = $2', [adminFromClaim, user.id]);
@@ -722,7 +738,7 @@ oidcBrowserRouter.get('/:slug/callback', async (req, res) => {
           // be created through local registration.
           const isAdmin = adminFromClaim === true;
           const newUser = await client.query(
-            'INSERT INTO users (username, password_hash, is_admin, ai_enabled) VALUES ($1, NULL, $2, $3) RETURNING id, username, is_admin',
+            'INSERT INTO users (username, password_hash, is_admin, ai_enabled, username_confirmed) VALUES ($1, NULL, $2, $3, true) RETURNING id, username, is_admin',
             [email.toLowerCase(), isAdmin, await aiEnabledForNewUser(client)]
           );
           user = newUser.rows[0];

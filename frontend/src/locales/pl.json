@@ -1599,6 +1599,8 @@
       "eventApiTokenRevoked": "Unieważniono token API",
       "eventApiTokenAuthFail": "Nieprawidłowy token API",
       "eventAdminSignInCode": "Wydano kod logowania",
+      "eventSsoMatchRefused": "Odmowa logowania SSO: nazwa użytkownika niepotwierdzona",
+      "eventAdminUsernameConfirm": "Nazwa użytkownika potwierdzona dla SSO",
       "byActor": "przez {{actor}}",
       "qrCodeAlt": "Kod QR",
       "mailPolicyTitle": "Zasady połączeń z serwerem pocztowym",

@@ -1578,6 +1578,8 @@
       "eventApiTokenRevoked": "已撤销 API 令牌",
       "eventApiTokenAuthFail": "无效的 API 令牌",
       "eventAdminSignInCode": "已签发登录验证码",
+      "eventSsoMatchRefused": "SSO 登录被拒绝：用户名未确认",
+      "eventAdminUsernameConfirm": "已为 SSO 确认用户名",
       "byActor": "（由 {{actor}} 操作）",
       "activityTitle": "登录活动",
       "loginProtectionTitle": "登录保护",

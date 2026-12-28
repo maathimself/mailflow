@@ -1580,6 +1580,8 @@
       "eventApiTokenRevoked": "API token revoked",
       "eventApiTokenAuthFail": "Invalid API token",
       "eventAdminSignInCode": "Sign-in code issued",
+      "eventSsoMatchRefused": "SSO sign-in refused: username not confirmed",
+      "eventAdminUsernameConfirm": "Username confirmed for SSO",
       "byActor": "by {{actor}}",
       "qrCodeAlt": "QR code",
       "mailPolicyTitle": "Mail Server Connection Policy",

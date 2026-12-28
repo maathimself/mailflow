@@ -1953,6 +1953,8 @@
       "eventApiTokenRevoked": "Token API odvolán",
       "eventApiTokenAuthFail": "Neplatný token API",
       "eventAdminSignInCode": "Vydán přihlašovací kód",
+      "eventSsoMatchRefused": "Přihlášení SSO odmítnuto: uživatelské jméno není potvrzeno",
+      "eventAdminUsernameConfirm": "Uživatelské jméno potvrzeno pro SSO",
       "byActor": "uživatelem {{actor}}",
       "qrCodeAlt": "QR kód",
       "mailPolicyTitle": "Zásady připojení k poštovním serverům",

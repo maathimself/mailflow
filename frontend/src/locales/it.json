@@ -1578,6 +1578,8 @@
       "eventApiTokenRevoked": "Token API revocato",
       "eventApiTokenAuthFail": "Token API non valido",
       "eventAdminSignInCode": "Codice di accesso emesso",
+      "eventSsoMatchRefused": "Accesso SSO rifiutato: nome utente non confermato",
+      "eventAdminUsernameConfirm": "Nome utente confermato per l'SSO",
       "byActor": "da {{actor}}",
       "activityTitle": "Attività di accesso",
       "loginProtectionTitle": "Protezione accesso",

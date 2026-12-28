@@ -8170,6 +8170,8 @@ function SecurityTab() {
       api_token_revoked:   t('admin.security.eventApiTokenRevoked'),
       api_token_auth_fail: t('admin.security.eventApiTokenAuthFail'),
       admin_sign_in_code:  t('admin.security.eventAdminSignInCode'),
+      sso_match_refused:   t('admin.security.eventSsoMatchRefused'),
+      admin_username_confirm: t('admin.security.eventAdminUsernameConfirm'),
     };
     return map[type] || type;
   };

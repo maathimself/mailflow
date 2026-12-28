@@ -146,6 +146,8 @@ export async function updateUser(req, res) {
     newUsername = normalized.username;
     values.push(normalized.username);
     sets.push(`username = $${values.length}`);
+    // A name an admin gives is one they vouch for, so single sign-on may join it.
+    sets.push('username_confirmed = true');
     changes.push(`username=${normalized.username}`);
   }
   let email;
@@ -248,7 +250,8 @@ export async function createUser(req, res) {
         "SELECT value FROM system_settings WHERE key = 'internal_auth_disabled' FOR SHARE");
       if (setting?.value === 'true') return null;
       const { rows: [created] } = await client.query(
-        'INSERT INTO users (username, password_hash, is_admin, ai_enabled) VALUES ($1, $2, false, $3) RETURNING id, username',
+        // An admin chose the username, so single sign-on may join it (GHSA-wp63-87pv-m7v5).
+        'INSERT INTO users (username, password_hash, is_admin, ai_enabled, username_confirmed) VALUES ($1, $2, false, $3, true) RETURNING id, username',
         [username, hash, await aiEnabledForNewUser(client)]);
       return created;
     });

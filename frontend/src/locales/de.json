@@ -1497,6 +1497,8 @@
       "eventApiTokenRevoked": "API-Token widerrufen",
       "eventApiTokenAuthFail": "Ungültiges API-Token",
       "eventAdminSignInCode": "Anmeldecode ausgestellt",
+      "eventSsoMatchRefused": "SSO-Anmeldung abgelehnt: Benutzername nicht bestätigt",
+      "eventAdminUsernameConfirm": "Benutzername für SSO bestätigt",
       "byActor": "von {{actor}}",
       "qrCodeAlt": "QR-Code",
       "mailPolicyTitle": "Verbindungsrichtlinie für Mailserver",

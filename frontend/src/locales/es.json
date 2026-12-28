@@ -1578,6 +1578,8 @@
       "eventApiTokenRevoked": "Token de API revocado",
       "eventApiTokenAuthFail": "Token de API no válido",
       "eventAdminSignInCode": "Código de inicio de sesión emitido",
+      "eventSsoMatchRefused": "Inicio de sesión SSO rechazado: nombre de usuario no confirmado",
+      "eventAdminUsernameConfirm": "Nombre de usuario confirmado para SSO",
       "byActor": "por {{actor}}",
       "activityTitle": "Actividad de inicio de sesión",
       "loginProtectionTitle": "Protección de inicio de sesión",

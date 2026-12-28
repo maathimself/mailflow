@@ -2,6 +2,7 @@
 //
 //   docker compose exec backend node src/cli/authRecovery.js sign-in-code <username>
 //   docker compose exec backend node src/cli/authRecovery.js disable-2fa <username>
+//   docker compose exec backend node src/cli/authRecovery.js confirm-username <username>
 //   (a native install: run `node src/cli/authRecovery.js ...` in the backend directory, with
 //   the same environment as the service)
 //
@@ -10,14 +11,19 @@
 // fails closed there). The user enters it on that screen within 10 minutes.
 // disable-2fa turns off a user's authenticator, as Settings → Users does, for someone who has
 // lost it when no other admin can sign in. Their API tokens go too, as they do there.
-// Both are written to the security log, by "server console".
+// confirm-username lets single sign-on join an account by its username, for a user who registered
+// before that was checked and cannot sign in with a password to link SSO themselves, as when
+// password sign-in is off (GHSA-wp63-87pv-m7v5). Run it only once you know the username is that
+// person's own address: whoever set the account's password keeps it.
+// All are written to the security log, by "server console".
 import { query, pool, withTransaction } from '../services/db.js';
 import { issueSignInCode } from '../services/signInCodes.js';
 
 const ACTOR = 'server console';
 const USAGE = `Usage:
   node src/cli/authRecovery.js sign-in-code <username>   one-time code for the emailed-code sign-in step
-  node src/cli/authRecovery.js disable-2fa <username>    turn off the user's authenticator app`;
+  node src/cli/authRecovery.js disable-2fa <username>    turn off the user's authenticator app
+  node src/cli/authRecovery.js confirm-username <username>  let single sign-on join this account by its username`;
 
 const log = (eventType, user) => query(
   `INSERT INTO auth_events (event_type, username, user_id, actor_username, ip, success)
@@ -29,7 +35,7 @@ async function findUser(raw) {
   const username = String(raw || '').toLowerCase().trim();
   if (!username) throw new Error(USAGE);
   const { rows: [user] } = await query(
-    'SELECT id, username, totp_enabled, recovery_email FROM users WHERE username = $1',
+    'SELECT id, username, totp_enabled, recovery_email, username_confirmed, password_hash IS NOT NULL AS has_password FROM users WHERE username = $1',
     [username]
   );
   if (!user) throw new Error(`No user named "${username}".`);
@@ -64,7 +70,18 @@ async function disableTwoFactor(user) {
   console.log('If two-factor is required, they set up a new one, or get an emailed code, at their next sign-in.');
 }
 
-const COMMANDS = { 'sign-in-code': signInCode, 'disable-2fa': disableTwoFactor };
+async function confirmUsername(user) {
+  if (user.username_confirmed) {
+    console.log(`${user.username} is already confirmed. Nothing changed.`);
+    return;
+  }
+  await query('UPDATE users SET username_confirmed = true WHERE id = $1', [user.id]);
+  await log('admin_username_confirm', user);
+  console.log(`Single sign-on can now join ${user.username} at their next sign-in.`);
+  if (user.has_password) console.log('The account keeps its password. If you are not sure who set it, set a new one in Settings → Users before they sign in.');
+}
+
+const COMMANDS = { 'sign-in-code': signInCode, 'disable-2fa': disableTwoFactor, 'confirm-username': confirmUsername };
 
 const [command, username] = process.argv.slice(2);
 let exitCode = 0;
