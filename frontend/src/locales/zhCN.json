@@ -821,6 +821,7 @@
     "findAllBy": "按条件查找所有邮件",
     "open": "打开",
     "openInNewWindow": "在新窗口中打开",
+    "showConversation": "显示会话",
     "markRead": "标为已读",
     "markUnread": "标为未读",
     "star": "加星标",

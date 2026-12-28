@@ -64,14 +64,14 @@ const ContextMenu = (await import('./ContextMenu.jsx')).default;
 
 const ACCOUNT = { id: 'acct-1', email_address: 'a@example.com', name: 'A', enabled: true };
 let root;
-async function openMenu(message) {
+async function openMenu(message, props = {}) {
   if (root) await React.act(async () => root.unmount());
   useStore.setState({ accounts: [ACCOUNT], categorizationEnabled: true, folders: {} });
   const calls = [];
   await React.act(async () => {
     root = createRoot(dom.window.document.getElementById('root'));
     root.render(React.createElement(ContextMenu, {
-      x: 10, y: 10, message, onClose: () => {}, onAction: (...args) => calls.push(args),
+      x: 10, y: 10, message, onClose: () => {}, onAction: (...args) => calls.push(args), ...props,
     }));
   });
   return calls;
@@ -108,6 +108,23 @@ describe('ContextMenu — Always for this sender / domain (#490)', () => {
     await openMenu({ ...MESSAGE, from_email: '' });
     await click('contextMenu.categorize');
     assert.equal(byText('contextMenu.categoryAlwaysSender'), undefined);
+  });
+});
+
+describe('ContextMenu — Show conversation', () => {
+  const MESSAGE = { id: 'm1', account_id: 'acct-1', folder: 'INBOX', from_email: 'a@b.example', is_read: true, thread_key: 'thr-1' };
+
+  test('is offered when the list is flat and asks to open the conversation', async () => {
+    const calls = await openMenu(MESSAGE, { allowShowConversation: true });
+    await click('contextMenu.showConversation');
+    assert.deepEqual(calls, [['showConversation']]);
+  });
+
+  test('is absent on conversation rows and in the message pane', async () => {
+    await openMenu(MESSAGE);
+    assert.equal(byText('contextMenu.showConversation'), undefined);
+    await openMenu(MESSAGE, { variant: 'messagePane' });
+    assert.equal(byText('contextMenu.showConversation'), undefined);
   });
 });
 

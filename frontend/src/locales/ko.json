@@ -819,6 +819,7 @@
   "contextMenu": {
     "findAllBy": "기준별로 모든 메일 찾기",
     "openInNewWindow": "새 창에서 열기",
+    "showConversation": "대화 보기",
     "open": "열기",
     "markRead": "읽음으로 표시",
     "markUnread": "읽지 않은 상태로 표시",

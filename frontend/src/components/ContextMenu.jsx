@@ -28,7 +28,7 @@ import { pickerKeyDown } from '../utils/pickerKeys.js';
 const CATEGORIES = ['primary', 'newsletter', 'promotion', 'automated', 'social'];
 const quoteSearchValue = value => `"${String(value).replace(/[\\"]/g, '\\$&')}"`;
 
-export default function ContextMenu({ x, y, message, onClose, onAction, defaultMoveView = false, defaultSnoozeView = false, variant = 'inbox', selectedText = '' }) {
+export default function ContextMenu({ x, y, message, onClose, onAction, defaultMoveView = false, defaultSnoozeView = false, variant = 'inbox', selectedText = '', allowShowConversation = false }) {
   const { t } = useTranslation();
   const uiScale = useUiScale();
   const isMobile = useMobile();
@@ -208,6 +208,11 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
           label: t('contextMenu.open'),
           icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>,
           action: () => onAction('open'),
+        }]),
+        ...(!allowShowConversation ? [] : [{
+          label: t('contextMenu.showConversation'),
+          icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/><line x1="7" y1="8" x2="17" y2="8"/><line x1="7" y1="12" x2="14" y2="12"/></svg>,
+          action: () => onAction('showConversation'),
         }]),
         // Detached windows don't exist on mobile — handleOpenInWindow no-ops
         // there — so hide this rather than show a dead item.

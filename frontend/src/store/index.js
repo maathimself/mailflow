@@ -202,6 +202,7 @@ export const useStore = create((set, get) => ({
       // preferences seeded from localStorage until loadPreferences ran.
       ...(state.user && state.user.id !== user?.id ? {
         messages: [], searchResults: [], searchQuery: '', selectedMessageId: null,
+        conversationPreview: null,
         threadMessages: {}, expandedThreadId: null,
         accounts: [], accountsReady: false, folders: {},
         notifications: [], backfillProgress: {},
@@ -295,7 +296,7 @@ export const useStore = create((set, get) => ({
         isLocked: true,
         messages: [], searchResults: [], searchQuery: '',
         accounts: [], accountsReady: false,
-        folders: {}, selectedMessageId: null,
+        folders: {}, selectedMessageId: null, conversationPreview: null,
         unreadCounts: { total: 0, byAccount: {} },
         snoozedCount: 0,
         ...SCHEDULED_RESET,
@@ -310,7 +311,7 @@ export const useStore = create((set, get) => ({
       const restoredMessageId = (get().user && localStorage.getItem('mailflow_locked_message')) || null;
       localStorage.removeItem('mailflow_locked_message');
       localStorage.removeItem('mailflow_locked');
-      set({ isLocked: false, selectedMessageId: restoredMessageId });
+      set({ isLocked: false, selectedMessageId: restoredMessageId, conversationPreview: null });
     }
   },
   // The composer that was open when the screen locked (GHSA-9gm3-4jrr-28mw): { token, session,
@@ -444,6 +445,7 @@ export const useStore = create((set, get) => ({
         selectedAccountId: accountId,
         selectedFolder: folder,
         selectedMessageId: null,
+        conversationPreview: null,
         messages: [],
         messagesOffset: 0,
         hasMoreMessages: true,
@@ -582,7 +584,19 @@ export const useStore = create((set, get) => ({
   // Selected message
   selectedMessageId: null,
   lastViewedMessageId: null,
-  setSelectedMessage: (id) => set(id ? { selectedMessageId: id, lastViewedMessageId: id } : { selectedMessageId: null }),
+  conversationPreview: null, // { messageId, threadId }: a flat-list row opened as its conversation
+  setSelectedMessage: (id) => set(id
+    ? { selectedMessageId: id, lastViewedMessageId: id, conversationPreview: null }
+    : { selectedMessageId: null, conversationPreview: null }),
+  showConversation: (message) => {
+    const threadId = message?.thread_key || message?.thread_id;
+    if (!message?.id || !threadId) return;
+    set({
+      selectedMessageId: message.id,
+      lastViewedMessageId: message.id,
+      conversationPreview: { messageId: message.id, threadId },
+    });
+  },
 
   // Server snapshots are retained separately from a bounded optimistic window.
   serverUnreadCounts: { total: 0, byAccount: {}, snapshots: {} },
@@ -872,6 +886,7 @@ export const useStore = create((set, get) => ({
   closeAllMessageWindows: () => set({ messageWindows: [] }),
   searchQuery: '',
   setSearchQuery: (q) => set(state => q === state.searchQuery ? {} : { searchQuery: q,
+    conversationPreview: null,
     replyDrafts: {}, replyDraftRevision: state.replyDraftRevision + 1 }),
   isSearching: false,
   setIsSearching: (v) => set({ isSearching: v }),

@@ -821,6 +821,7 @@
     "findAllBy": "Find all mails by",
     "open": "Open",
     "openInNewWindow": "Open in new window",
+    "showConversation": "Show conversation",
     "markRead": "Mark as read",
     "markUnread": "Mark as unread",
     "star": "Star message",
