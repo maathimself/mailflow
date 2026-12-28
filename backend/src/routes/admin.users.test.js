@@ -56,8 +56,8 @@ describe('PATCH /admin/users/:id', () => {
     const res = reply();
     await updateUser(request({ id: USER }, { username: '  Maria.Silva ', recoveryEmail: 'Maria@Example.com ' }), res);
     const update = query.mock.calls.find(([sql]) => sql.startsWith('UPDATE users'));
-    expect(update[0]).toBe('UPDATE users SET username = $1, username_confirmed = true, recovery_email = $2 WHERE id = $3');
-    expect(update[1]).toEqual(['maria.silva', 'maria@example.com', USER]);
+    expect(update[0]).toBe('UPDATE users SET username = $1, username_confirmed = (username_confirmed OR username IS DISTINCT FROM $2), recovery_email = $3 WHERE id = $4');
+    expect(update[1]).toEqual(['maria.silva', 'maria.silva', 'maria@example.com', USER]);
     expect(res.json).toHaveBeenCalledWith({ ok: true });
   });
 

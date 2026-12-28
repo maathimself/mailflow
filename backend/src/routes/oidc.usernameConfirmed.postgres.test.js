@@ -196,6 +196,11 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('SSO joins only an acco
     expect((await register('frank-typo@corp.test', await invite('frank@corp.test'))).status).toBe(200);
     const typo = await user('frank-typo@corp.test');
     expect(typo.username_confirmed).toBe(false);
+    // Saving the record with the name unchanged confirms nothing.
+    const same = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    await updateUser({ params: { id: typo.id }, session: { userId: owner.id, username: 'owner' }, body: { username: 'frank-typo@corp.test', aiEnabled: false }, ip: '127.0.0.1' }, same);
+    expect(same.json).toHaveBeenCalledWith({ ok: true });
+    expect(await user('frank-typo@corp.test')).toMatchObject({ username_confirmed: false });
     const res2 = { status: vi.fn().mockReturnThis(), json: vi.fn() };
     await updateUser({ params: { id: typo.id }, session: { userId: owner.id, username: 'owner' }, body: { username: 'frank@corp.test' }, ip: '127.0.0.1' }, res2);
     expect(res2.json).toHaveBeenCalledWith({ ok: true });
@@ -230,7 +235,8 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('SSO joins only an acco
       'old-added@corp.test': true,
       'old-admin@corp.test': true,
       'old-invited@corp.test': true,
-      'old-linked@corp.test': true,
+      // An SSO link on a password account may be the takeover itself, so it confirms nothing.
+      'old-linked@corp.test': false,
       'old-open@corp.test': false,
       'old-squat@corp.test': false,
       'old-sso@corp.test': true,

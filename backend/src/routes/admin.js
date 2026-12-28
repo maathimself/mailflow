@@ -146,8 +146,11 @@ export async function updateUser(req, res) {
     newUsername = normalized.username;
     values.push(normalized.username);
     sets.push(`username = $${values.length}`);
-    // A name an admin gives is one they vouch for, so single sign-on may join it.
-    sets.push('username_confirmed = true');
+    // A name an admin gives is one they vouch for, so single sign-on may join it. Only a real
+    // change counts: a client that sends the whole record back must not confirm every user it saves.
+    // (Its own parameter: PostgreSQL refuses one deduced as two types, the column's and text.)
+    values.push(normalized.username);
+    sets.push(`username_confirmed = (username_confirmed OR username IS DISTINCT FROM $${values.length})`);
     changes.push(`username=${normalized.username}`);
   }
   let email;

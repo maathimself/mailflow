@@ -186,7 +186,7 @@ export function resolveLoginMatchValue(provider, payload, email) {
 // or an admin confirms the username; until then the sign-in is refused and logged for the admin.
 function refuseUnconfirmedMatch(req, res, user) {
   logAuthEvent('sso_match_refused', { userId: user.id, username: user.username, ip: req.ip, success: false });
-  return oidcError(res, 'login', 'This account cannot be joined to single sign-on automatically. Sign in with your password and link single sign-on in Settings, or ask your administrator.');
+  return oidcError(res, 'login', 'This account cannot be joined to single sign-on automatically. Ask your administrator to confirm it, or sign in with your password and link single sign-on in Settings.');
 }
 
 // Seed users.display_name from the OIDC 'name' (profile) claim on first association, but only
