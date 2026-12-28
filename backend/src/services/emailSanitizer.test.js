@@ -93,8 +93,12 @@ describe('sanitizeEmail — malformed markup', () => {
   });
 
   it('still sanitizes markup nested deeper than the HTML5 rebuild allows', () => {
-    const out = sanitizeEmail(`<html><body>${'<div>'.repeat(5000)}deep text</body></html>`);
-    expect(out).toContain('deep text');
+    expect(sanitizeEmail(`<html><body>${'<div>'.repeat(900)}deep text</body></html>`)).toContain('deep text');
+    // sanitize-html 2.19 stops at 1000 open elements and drops the rest, which deeper nesting
+    // would otherwise make quadratic (GHSA-c66r-83j7-mw2j). Nothing past it gets through unsanitized.
+    const out = sanitizeEmail(`<html><body>${'<div>'.repeat(5000)}too deep<script>alert(1)</script><img src=x onerror=alert(1)></body></html>`);
+    expect(out).not.toContain('too deep');
+    expect(out).not.toMatch(/<script|onerror/i);
   });
 
   it('does not re-create unclosed formatting elements in every later paragraph', () => {
