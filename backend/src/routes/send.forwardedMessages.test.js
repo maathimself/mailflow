@@ -85,6 +85,17 @@ describe('POST /api/mail/send — forwardedMessages', () => {
     expect(raw).toContain('Message-ID: <spam-1@bad.example>');
   });
 
+  it('drops the Bcc line of a forwarded Sent copy and keeps every other header (#943)', async () => {
+    const SENT = 'Received: from me by mx.example\r\nFrom: me@example.com\r\nTo: a@example.com\r\nBcc: hidden@example.com,\r\n other-hidden@example.com\r\nSubject: Plans\r\nMessage-ID: <sent-1@example.com>\r\nDKIM-Signature: v=1; d=example.com; b=abc\r\n\r\nSee you.\r\n';
+    imapManager.fetchRawMessage.mockResolvedValue(Buffer.from(SENT));
+    owned = [{ id: SPAM_ID, uid: 3, folder: 'Sent', subject: 'Plans', account_id: 'a1' }];
+    const res = await send({ forwardedMessages: [SPAM_ID] });
+    expect(res.status).toBe(200);
+    const [att] = sendMail.mock.calls[0][0].attachments;
+    expect(att.content.toString()).toBe(SENT.replace('Bcc: hidden@example.com,\r\n other-hidden@example.com\r\n', ''));
+    expect(att.content.toString()).not.toMatch(/hidden@example\.com/);
+  });
+
   it('refuses a message the user does not own, before fetching anything', async () => {
     owned = [];
     const res = await send({ forwardedMessages: [SPAM_ID] });

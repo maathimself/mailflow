@@ -16,6 +16,7 @@ import { deleteSentDraft } from './draftCopies.js';
 import { truncateFilename, safeFilename } from '../utils/contentDisposition.js';
 import { SMTP_AUTH_DISABLED, isSmtpAuthDisabled } from './smtpRefusals.js';
 import { splitNameAngleAddr } from './messageParser.js';
+import { stripBlindCopyHeaders } from './forwardedSource.js';
 
 // The outgoing message pipeline: validate what the composer sent, resolve the From identity and
 // any forwarded content, build the message, deliver it over SMTP and record it (Sent copy, Sent
@@ -339,7 +340,7 @@ export async function resolveForwarded(userId, input) {
     }
   }
 
-  // Each forwarded message is attached as its raw RFC 822 source, every original header intact,
+  // Each forwarded message is attached as its raw RFC 822 source, every original header but Bcc intact,
   // which is what an inline forward loses and abuse desks such as SpamCop need (#466). message/*
   // goes out 7bit or 8bit (RFC 2046 rules out base64 for it) and nodemailer would mark it inline, so the
   // disposition is set explicitly. Its size is known only once fetched, so the 25 MB total is
@@ -362,8 +363,10 @@ export async function resolveForwarded(userId, input) {
         const msg = byId.get(id);
         const acct = acctById.get(msg.account_id);
         if (!acct) throw new SendError(404, 'Account not found');
-        const source = await imapManager.fetchRawMessage(acct, msg.uid, msg.folder);
-        if (!source) throw new SendError(502, 'Could not fetch the forwarded message');
+        const fetched = await imapManager.fetchRawMessage(acct, msg.uid, msg.folder);
+        if (!fetched) throw new SendError(502, 'Could not fetch the forwarded message');
+        // A Sent copy keeps its Bcc line; the new recipient must not learn who was blind-copied (#943).
+        const source = stripBlindCopyHeaders(fetched);
         totalBytes += source.length;
         if (totalBytes > MAX_ATTACHMENT_BYTES) throw new SendError(400, 'Total attachment size exceeds 25 MB');
         resolvedFwdMessages.push({
