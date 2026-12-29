@@ -5,11 +5,15 @@ import { holdSend, cancelSend, getSendStatus } from '../services/sendHold.js';
 import {
   UUID_RE, SendError, sanitizeSmtpError, publicSendCode, missingSendFields, validateSendInput,
   resolveIdentity, resolveForwarded, prepareDelivery, deliverAndRecord,
+  SEND_UNCONFIRMED, SEND_UNCONFIRMED_MESSAGE,
 } from '../services/outgoingMail.js';
 
 const router = Router();
 router.use(requireAuth);
 
+
+// What a send that may have gone out leaves under its idempotency key (#939).
+const UNCONFIRMED_RESULT = { unconfirmed: true };
 
 // What is left of a held send's undo window. The client counts down from this, not from its own
 // clock against sendAt, and not from when it sent the request (an upload would eat into it).
@@ -48,6 +52,7 @@ router.post('/send', async (req, res) => {
     if (cached === '__inflight__') return res.status(409).json({ error: 'This message is already being sent.' });
     if (cached) {
       const previous = JSON.parse(cached);
+      if (previous.unconfirmed) return res.status(500).json({ error: SEND_UNCONFIRMED_MESSAGE, code: SEND_UNCONFIRMED });
       if (!previous.pending) return res.json(previous);
       // A held send: the answer the first request got, with the time left now. One the server lost
       // in a crash before it started was never delivered, so its key is freed and this request
@@ -73,7 +78,9 @@ router.post('/send', async (req, res) => {
 
   let reservationAcquired = false;
   try {
-    const delivery = await prepareDelivery(input, identity, forwarded);
+    // The stage the SMTP exchange reached rides on a failure, so one that may have delivered the
+    // message is told apart from one that certainly did not (#939).
+    const delivery = await prepareDelivery(input, identity, forwarded, { smtp: { trackStage: true } });
 
     // Reserve the idempotency key atomically right before delivery so a concurrent
     // same-key submit cannot also send (the post-send cache alone can't stop concurrent
@@ -96,9 +103,16 @@ router.post('/send', async (req, res) => {
       onResult: sendResult => {
         if (idemStoreKey) kv.set(idemStoreKey, JSON.stringify(sendResult), { EX: 86400 }).catch(() => {});
       },
-      // A failure before reservation must not delete a concurrent request's lock.
-      onFailure: () => {
-        if (idemStoreKey && reservationAcquired) kv.del(idemStoreKey).catch(() => {});
+      // A failure before reservation must not delete a concurrent request's lock. A send that may
+      // have gone out keeps its key, answered the same way again, so a retry of this request can
+      // never deliver a second copy; sending it again on purpose takes a new key (#939).
+      onFailure: ({ unconfirmed } = {}) => {
+        if (!idemStoreKey || !reservationAcquired) return;
+        if (unconfirmed) {
+          kv.set(idemStoreKey, JSON.stringify(UNCONFIRMED_RESULT), { EX: 86400 }).catch(() => {});
+        } else {
+          kv.del(idemStoreKey).catch(() => {});
+        }
       },
     };
 

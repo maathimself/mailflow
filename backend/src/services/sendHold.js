@@ -63,6 +63,12 @@ function start(id) {
       const result = await job.run(early => writeStatus(job.userId, id, { status: 'sent', result: early || { ok: true } }));
       await writeStatus(job.userId, id, { status: 'sent', result });
     } catch (err) {
+      // It may have gone out (outgoingMail.js deliverAndRecord, #939): the composer then asks the
+      // user to check Sent rather than reopening the message to be sent again.
+      if (err?.unconfirmed) {
+        await writeStatus(job.userId, id, { status: 'unknown', code: err.publicCode });
+        return;
+      }
       await writeStatus(job.userId, id, {
         status: 'failed',
         error: err?.publicMessage || 'Failed to send message. Please try again.',

@@ -4,7 +4,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   UNDO_SEND_SECONDS, POLL_INTERVAL_MS, GIVE_UP_AFTER_MS,
-  undoWindowMs, reopenCompose, trackHeldSend, sendErrorText,
+  undoWindowMs, reopenCompose, trackHeldSend, sendErrorText, SEND_UNCONFIRMED,
 } from './heldSend.js';
 
 describe('undoWindowMs', () => {
@@ -264,6 +264,17 @@ describe('trackHeldSend', () => {
   });
 });
 
+describe('trackHeldSend: a send that may have gone out (#939)', () => {
+  test('is the unknown outcome: not reopened, not reported sent, the user checks Sent', async () => {
+    const h = harness({ statuses: [{ status: 'unknown', code: 'send_unconfirmed' }] });
+    await h.advance(10_000);
+    assert.deepEqual(h.calls.restored, []);
+    assert.deepEqual(h.calls.sent, []);
+    assert.equal(h.calls.notes[0].title, 'compose.undoSend.unknown');
+    assert.equal(h.calls.notes[0].body, 'compose.undoSend.unknownBody');
+  });
+});
+
 describe('sendErrorText', () => {
   const t = key => key;
   test('says a refusal the server names by code in the user\'s language, anything else in its words', () => {
@@ -272,5 +283,9 @@ describe('sendErrorText', () => {
     assert.equal(sendErrorText(Object.assign(new Error('Authentication failed. Check your email account credentials.'), { status: 500 }), t),
       'Authentication failed. Check your email account credentials.');
     assert.equal(sendErrorText({ status: 'failed', error: 'Message was rejected by the mail server.' }, t), 'Message was rejected by the mail server.');
+  });
+  test('says a send that may have gone out in the user\'s language, not as a failure (#939)', () => {
+    assert.equal(sendErrorText(Object.assign(new Error('Could not confirm that your message was sent.'), { status: 500, code: SEND_UNCONFIRMED }), t), 'compose.sendUnconfirmed');
+    assert.equal(SEND_UNCONFIRMED, 'send_unconfirmed');
   });
 });

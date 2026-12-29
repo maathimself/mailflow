@@ -17,6 +17,7 @@ import { truncateFilename, safeFilename } from '../utils/contentDisposition.js';
 import { SMTP_AUTH_DISABLED, isSmtpAuthDisabled } from './smtpRefusals.js';
 import { splitNameAngleAddr } from './messageParser.js';
 import { stripBlindCopyHeaders } from './forwardedSource.js';
+import { classifySendError } from './scheduledSendRules.js';
 
 // The outgoing message pipeline: validate what the composer sent, resolve the From identity and
 // any forwarded content, build the message, deliver it over SMTP and record it (Sent copy, Sent
@@ -540,6 +541,11 @@ export async function prepareDelivery(input, identity, forwarded, options = {}) 
 // The fields of a nodemailer SMTP error that say what failed: responseCode (e.g. 421, 550),
 // code (e.g. EENVELOPE, ECONNECTION) and command (e.g. RCPT TO, DATA, CONN).
 // The code of a send failure the browser has its own words for, or null.
+// A send that may have gone out (see deliverAndRecord). The composer shows its own translation of
+// this; the English text is for API callers.
+export const SEND_UNCONFIRMED = 'send_unconfirmed';
+export const SEND_UNCONFIRMED_MESSAGE = 'Could not confirm that your message was sent. Check your Sent folder before sending it again.';
+
 export function publicSendCode(err) {
   return isSmtpAuthDisabled(err) ? SMTP_AUTH_DISABLED : null;
 }
@@ -787,13 +793,19 @@ export async function deliverAndRecord(
       return sendResult;
     }
     console.error('Send failed:', err.message);
-    onFailure?.();
+    // The connection was lost after the server had taken the message, before its answer: it may
+    // have gone out, and saying it was not sent invited a second copy (#939). Known only when the
+    // transport tracked the stage (trackStage); without it the answer stays as it was.
+    const unconfirmed = err?.smtpStage != null && classifySendError(err, { phase: 'send' }).outcome === 'uncertain';
+    onFailure?.({ unconfirmed });
     // The SMTP error stays on it, as cause and its nodemailer fields, so a caller can tell a
     // temporary refusal (4xx) from a permanent one (5xx), and at which command it failed.
+    const publicCode = unconfirmed ? SEND_UNCONFIRMED : publicSendCode(err);
     throw Object.assign(new Error('Send failed', { cause: err }), {
-      publicMessage: sanitizeSmtpError(err),
-      // A refusal the composer says in the user's language (send.js and sendHold.js pass it on).
-      ...(publicSendCode(err) ? { publicCode: publicSendCode(err) } : {}),
+      publicMessage: unconfirmed ? SEND_UNCONFIRMED_MESSAGE : sanitizeSmtpError(err),
+      // A failure the composer says in the user's language (send.js and sendHold.js pass it on).
+      ...(publicCode ? { publicCode } : {}),
+      ...(unconfirmed ? { unconfirmed: true } : {}),
       ...smtpErrorFields(err),
     });
   }

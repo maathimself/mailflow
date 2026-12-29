@@ -25,8 +25,12 @@ export function undoWindowMs(remainingMs, undoSeconds = UNDO_SEND_SECONDS) {
 // What a failed send says: a refusal the server names by code in the user's language (the
 // mailbox may not send over SMTP, outgoingMail.js publicSendCode), anything else in the server's
 // words. `err` is the API error or a held send's status ({ code, error }).
+export const SEND_UNCONFIRMED = 'send_unconfirmed';
+
 export function sendErrorText(err, t) {
   if (err?.code === 'smtp_auth_disabled') return t('compose.smtpAuthDisabled');
+  // The connection was lost after the server took the message: it may have gone out (#939).
+  if (err?.code === SEND_UNCONFIRMED) return t('compose.sendUnconfirmed');
   return err?.message ?? err?.error;
 }
 

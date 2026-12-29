@@ -40,7 +40,7 @@ import {
   readPastedRecipientText,
 } from '../utils/recipientInput.js';
 import { resolveSignatureEnabled } from '../utils/composeSignature.js';
-import { undoWindowMs, trackHeldSend, reopenCompose, sendErrorText } from '../utils/heldSend.js';
+import { undoWindowMs, trackHeldSend, reopenCompose, sendErrorText, SEND_UNCONFIRMED } from '../utils/heldSend.js';
 import { openSentMessage } from '../utils/openSentMessage.js';
 import { aiReplyAvailable, loadReplyConversation, buildReplyPrompt, MAX_INSTRUCTION_CHARS } from '../utils/aiReply.js';
 import { frameGeometry } from '../utils/frameGeometry.js';
@@ -1415,6 +1415,9 @@ export default function ComposeModal() {
       }
       reportSent(sendResult);
     } catch (err) {
+      // It may have gone out (#939). The server answers this key the same way from now on, so a
+      // retry can't send a second copy; pressing Send again after checking Sent is a new send.
+      if (err?.code === SEND_UNCONFIRMED) idempotencyKeyRef.current = null;
       setError(sendErrorText(err, t));
       sendingRef.current = false;
       setSending(false);

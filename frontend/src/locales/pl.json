@@ -287,7 +287,8 @@
       "undoFailedOpen": "Nie udało się cofnąć. Otwórz ją w Zaplanowanych."
     },
     "selectAccount": "Wybierz konto do wysyłki",
-    "smtpAuthDisabled": "Microsoft wyłączył wysyłanie z aplikacji pocztowych (SMTP) dla tego konta. Nadal możesz wysyłać z Outlooka w przeglądarce. W przypadku konta służbowego lub szkolnego administrator może je ponownie włączyć."
+    "smtpAuthDisabled": "Microsoft wyłączył wysyłanie z aplikacji pocztowych (SMTP) dla tego konta. Nadal możesz wysyłać z Outlooka w przeglądarce. W przypadku konta służbowego lub szkolnego administrator może je ponownie włączyć.",
+    "sendUnconfirmed": "Nie udało się potwierdzić wysłania wiadomości. Sprawdź folder Wysłane, zanim wyślesz ją ponownie."
   },
   "message": {
     "find": {

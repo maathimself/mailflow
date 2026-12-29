@@ -287,7 +287,8 @@
       "undoFailedOpen": "Rückgängig fehlgeschlagen. Öffne sie unter Geplant."
     },
     "selectAccount": "Wähle ein Konto zum Senden",
-    "smtpAuthDisabled": "Microsoft hat das Senden aus Mail-Apps (SMTP) für dieses Konto abgeschaltet. Aus Outlook im Web kannst du weiterhin senden. Bei einem Geschäfts- oder Schulkonto kann dein Admin es wieder einschalten."
+    "smtpAuthDisabled": "Microsoft hat das Senden aus Mail-Apps (SMTP) für dieses Konto abgeschaltet. Aus Outlook im Web kannst du weiterhin senden. Bei einem Geschäfts- oder Schulkonto kann dein Admin es wieder einschalten.",
+    "sendUnconfirmed": "Es konnte nicht bestätigt werden, ob Ihre Nachricht gesendet wurde. Prüfen Sie den Ordner Gesendet, bevor Sie sie erneut senden."
   },
   "message": {
     "find": {
