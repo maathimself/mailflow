@@ -7665,7 +7665,9 @@ describe('the commands a body fetch sends', () => {
   // played too.
   // fails(command, client): true makes that command throw on that client (0 is the first one
   // made); drops: a throw drops that client's connection, so every command after it throws too.
-  function serve(host, structure, parts, { answersAlone = Object.keys(parts), batched = {}, fails = () => false, drops = false } = {}) {
+  // silent(command): true answers that command OK with no message at all, as a gateway that drops a
+  // message it can't serve whole does (#935).
+  function serve(host, structure, parts, { answersAlone = Object.keys(parts), batched = {}, fails = () => false, drops = false, silent = () => false } = {}) {
     const account = { id: `acct-cmds-${++seq}`, user_id: 'u1', imap_host: host, email_address: 'p@example.test', auth_user: 'p', auth_pass: 'enc' };
     const commands = [];
     let made = 0;
@@ -7686,6 +7688,7 @@ describe('the commands a body fetch sends', () => {
           if (drops) dropped = true;
           throw new Error('ECONNRESET');
         }
+        if (silent(command, index)) return;
         const alone = wanted.length === 1;
         yield {
           uid: 42,
@@ -7789,6 +7792,24 @@ describe('the commands a body fetch sends', () => {
     const body = await mgr.fetchMessageBody(account, 42, 'INBOX');
     expect(body).toMatchObject({ text: 'hello', html: '<p>hello</p>' });
     expect(commands.slice(1)).toEqual(['BODYSTRUCTURE', '1', '2']);
+  });
+
+  it('falls back to two steps when a speculative fetch is answered OK with no message (#935)', async () => {
+    const { mgr, account, commands, clientsMade } = serve('imap.example.test', alternative, { '1': 'hello', '2': '<p>hello</p>' },
+      { silent: command => command.startsWith('BODYSTRUCTURE ') });
+    const body = await mgr.fetchMessageBody(account, 42, 'INBOX');
+    expect(body).toMatchObject({ text: 'hello', html: '<p>hello</p>' });
+    expect(commands.slice(1)).toEqual(['BODYSTRUCTURE', '1', '2']);
+    expect(clientsMade()).toBe(1); // the guess was the problem, not the connection
+  });
+
+  it('still reports a message the server has nowhere as missing, after one fresh login', async () => {
+    const { mgr, account, commands, clientsMade } = serve('imap.example.test', alternative, { '1': 'hello', '2': '<p>hello</p>' },
+      { silent: () => true });
+    const body = await mgr.fetchMessageBody(account, 42, 'INBOX');
+    expect(body).toEqual({ html: null, text: null, attachments: [] });
+    expect(clientsMade()).toBe(2);
+    expect(commands.filter(c => c === 'BODYSTRUCTURE')).toHaveLength(2);
   });
 
   it('fetches nested text parts on their own', async () => {

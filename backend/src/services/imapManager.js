@@ -7403,6 +7403,12 @@ export class ImapManager {
             }
           } catch {
             structure = null;
+          }
+          // Refused (NO/BAD, thrown above), or answered OK with no message or no structure at all:
+          // a gateway such as DavMail drops the whole message when one guessed part does not exist
+          // (#935). The guess is then the problem, not the connection, and a fresh login would make
+          // it again, so ask for the structure alone and fetch only the parts it names.
+          if (!structure) {
             prefetched.clear();
             for await (const msg of client.fetch(uidStr, { uid: true, bodyStructure: true }, { uid: true })) {
               structure = msg.bodyStructure;
