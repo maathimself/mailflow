@@ -284,14 +284,17 @@ async function loadForwardContent({ row, account, imapManager }) {
 }
 
 // The id of this rule's forward of the same message stored under another row: same account,
-// Message-ID and date (within a second). Used inside a query that defines src (rfc, date) and
-// binds $1 rule id, $2 message row id and $3 account id.
+// Message-ID and sender, and the same date (within a second) or subject. Some senders reuse a
+// Message-ID, so the sender and one more field must agree. The date is the server's arrival date,
+// which a mailbox migration often resets, so the subject also counts. Used inside a query that
+// defines src (rfc, date, sender, subject) and binds $1 rule id, $2 message row id, $3 account id.
 const SAME_MESSAGE_FORWARD = `
   SELECT p.id FROM inbox_rule_forwards p, src
    WHERE src.rfc IS NOT NULL
      AND p.rule_id = $1 AND p.account_id = $3 AND p.rfc_message_id = src.rfc AND p.message_id <> $2
-     AND ((p.message_date IS NULL AND src.date IS NULL)
-          OR abs(extract(epoch FROM (p.message_date - src.date))) <= 1)`;
+     AND p.message_from IS NOT DISTINCT FROM src.sender
+     AND (abs(extract(epoch FROM (p.message_date - src.date))) <= 1
+          OR p.message_subject IS NOT DISTINCT FROM src.subject)`;
 
 export async function forwardRuleMessage({
   ruleId,
@@ -310,16 +313,14 @@ export async function forwardRuleMessage({
 
   // A message stored again under a new row id (the server renumbered the folder, or a setup backup
   // was restored) is still the message this rule already forwarded (#940). The reservation keeps
-  // the message's own identity, its account, Message-ID and date, and none is made while this rule
-  // holds one for the same identity under another row. The date is compared because some senders
-  // reuse a Message-ID, and a different message must still be forwarded; a second of slack covers
-  // rounding, as for re-filed rows (movedRowCarry.js). Without a Message-ID only the row id counts.
+  // the message's own identity (SAME_MESSAGE_FORWARD), and none is made while this rule holds one
+  // for the same message under another row. Without a Message-ID only the row id counts.
   const reserved = await query(
     `WITH src AS (
-       SELECT message_id AS rfc, date FROM messages WHERE id = $2 AND account_id = $3
+       SELECT message_id AS rfc, date, lower(from_email) AS sender, subject FROM messages WHERE id = $2 AND account_id = $3
      )
-     INSERT INTO inbox_rule_forwards (rule_id, message_id, account_id, rfc_message_id, message_date)
-     SELECT $1, $2, $3, (SELECT rfc FROM src), (SELECT date FROM src)
+     INSERT INTO inbox_rule_forwards (rule_id, message_id, account_id, rfc_message_id, message_date, message_from, message_subject)
+     SELECT $1, $2, $3, src.rfc, src.date, src.sender, src.subject FROM (SELECT 1) one LEFT JOIN src ON true
      WHERE NOT EXISTS (${SAME_MESSAGE_FORWARD})
      ON CONFLICT (rule_id, message_id) DO NOTHING
      RETURNING id`,
@@ -328,7 +329,7 @@ export async function forwardRuleMessage({
   if (!reserved.rows.length) {
     const existing = await query(
       `WITH src AS (
-         SELECT message_id AS rfc, date FROM messages WHERE id = $2 AND account_id = $3
+         SELECT message_id AS rfc, date, lower(from_email) AS sender, subject FROM messages WHERE id = $2 AND account_id = $3
        )
        SELECT status
        FROM inbox_rule_forwards f

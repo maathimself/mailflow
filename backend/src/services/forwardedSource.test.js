@@ -61,6 +61,11 @@ describe('stripBlindCopyHeaders (#943)', () => {
     expect(strip('From someone\r\nBcc: a@x\r\nnot a field\r\n\r\nb')).toBe('From someone\r\nnot a field\r\n\r\nb');
   });
 
+  it('leaves a source with no line feed at all as it is', () => {
+    const src = Buffer.from('Bcc: a@x\rTo: b@x\r\rbody');
+    expect(stripBlindCopyHeaders(src)).toBe(src);
+  });
+
   it('passes non-Buffers and empty input through', () => {
     expect(stripBlindCopyHeaders(null)).toBe(null);
     const empty = Buffer.alloc(0);

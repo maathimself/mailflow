@@ -31,6 +31,9 @@ function fieldName(buf, start, end) {
 
 export function stripBlindCopyHeaders(source) {
   if (!Buffer.isBuffer(source) || source.length === 0) return source;
+  // No line feed at all (CR-only line ends, which IMAP never sends): the lines can't be told apart,
+  // and reading the whole source as one header line could drop all of it. Leave it as it is.
+  if (source.indexOf(LF) === -1) return source;
   const keep = []; // [start, end) byte ranges to keep, in order
   let keptFrom = 0;
   let dropping = false;
