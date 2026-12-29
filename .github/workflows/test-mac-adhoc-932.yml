@@ -1,0 +1,60 @@
+name: Test build for #932 (macOS ad-hoc signing)
+
+# Test only, on branch mac-adhoc-932: builds the macOS app signed ad hoc, the way Publish Apps
+# now builds it without a certificate, and keeps the .dmg as a workflow artifact for a tester.
+# Attaches nothing to any release. Delete this file with the branch.
+on:
+  push:
+    branches: [mac-adhoc-932]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Set app version
+        working-directory: frontend
+        env:
+          APP_VERSION: v4.8.1
+          APP_VERSION_CODE: ${{ github.run_number }}
+        run: npm run app:version
+
+      - name: Build macOS package, signed ad hoc
+        working-directory: frontend
+        run: npm run electron:dist -- -c.mac.identity=- -c.mac.hardenedRuntime=false
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Check the signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP=$(find frontend/packages/release -maxdepth 3 -name 'MailFlow.app' -type d | head -1)
+          echo "App: $APP"
+          codesign -dv --verbose=4 "$APP" 2>&1 | tee sig.txt
+          grep -q '^Identifier=sh.mailflow.app$' sig.txt
+          grep -q '^Signature=adhoc$' sig.txt
+          if grep -q 'Info.plist=not bound' sig.txt; then echo "::error::Info.plist is not bound"; exit 1; fi
+          if grep -q 'Sealed Resources=none' sig.txt; then echo "::error::no sealed resources"; exit 1; fi
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :NSLocalNetworkUsageDescription' "$APP/Contents/Info.plist"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MailFlow-932-test-dmg
+          path: frontend/packages/release/*.dmg
+          retention-days: 14

@@ -259,13 +259,18 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
 
-      # `identity=null` skips signing outright; it is the configuration installed on Apple
-      # Silicon (see the header). Ad-hoc signing (`identity=-`) waits for a tested install.
-      # Scoped to this step rather than package.json so the signed step keeps its identity.
+      # Without a certificate the app is signed ad hoc (`identity=-`): the whole bundle is sealed
+      # under its own identifier (sh.mailflow.app). `identity=null` skipped signing outright, which
+      # left only Electron's own linker signature ("Identifier=Electron", Info.plist not bound),
+      # and macOS could not attach the Local Network permission to MailFlow, so a server on the
+      # local network was unreachable when the app was opened from Finder (#932). Hardened runtime
+      # is for notarization, which needs a certificate; with an ad-hoc signature it would refuse
+      # Electron's own frameworks at launch (library validation). Scoped to this step rather than
+      # package.json so the signed step keeps its identity and hardened runtime.
       - name: Build unsigned macOS Electron package
         if: matrix.os == 'macos-latest' && steps.mac-signing.outputs.mac == 'unsigned'
         working-directory: frontend
-        run: npm run electron:dist -- -c.mac.identity=null
+        run: npm run electron:dist -- -c.mac.identity=- -c.mac.hardenedRuntime=false
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 

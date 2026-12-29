@@ -76,6 +76,9 @@
     },
     "mac": {
       "artifactName": "${productName}-${version}-Universal.${ext}",
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "MailFlow connects to your MailFlow server, which can be on your local network."
+      },
       "target": [
         {
           "target": "dmg",
