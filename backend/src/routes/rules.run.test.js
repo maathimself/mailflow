@@ -62,6 +62,15 @@ describe('POST /api/rules/run — background sweep', () => {
     expect(completion()?.[1]).toBe('user-1');   // scoped to the requesting user
   });
 
+  it('passes no headers, so header conditions are not checked against an empty set (#938)', async () => {
+    applyInboxRules.mockImplementation(async (messages) => ({ remaining: messages, mutedIds: new Set() }));
+    await run();
+    await tick();
+    const [messages] = applyInboxRules.mock.calls[0];
+    expect(messages).toHaveLength(2);
+    for (const m of messages) expect(m.parsedHeaders).toBeNull();
+  });
+
   it('rejects a second run while one is in flight with 409, then accepts again', async () => {
     let release;
     applyInboxRules.mockImplementation(() => new Promise(r => { release = r; }));

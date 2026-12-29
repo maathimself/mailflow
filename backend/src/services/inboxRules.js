@@ -148,6 +148,17 @@ function matchOperator(operator, fieldVal, ruleVal) {
   }
 }
 
+// The text body rules compare against, or null when it can't be checked: the body hasn't been
+// downloaded (both columns NULL), or the message has only an HTML part, whose text body_text
+// leaves empty. An empty body_text with no HTML is a downloaded empty body.
+export function ruleBodyText(row) {
+  if (!row) return null;
+  const text = row.body_text;
+  if (typeof text !== 'string') return null;
+  if (text === '' && row.has_html) return null;
+  return text;
+}
+
 function evaluateCondition(cond, msg) {
   if (!cond || typeof cond.field !== 'string') return false;
   const { field, operator, value } = cond;
@@ -193,13 +204,20 @@ function evaluateCondition(cond, msg) {
       const isRead = !!(msg.isRead ?? msg.is_read);
       return value === 'read' ? isRead : !isRead;
     }
+    // A body or header MailFlow hasn't loaded can't be checked, and a condition that can't be
+    // checked never matches (#938). Read as an empty string, "does not contain" matched every such
+    // message, and a delete or forward rule then ran on all of them. In an AND rule the rule fails;
+    // an OR rule can still match on another condition.
     case 'body': {
-      return matchOperator(operator, msg._bodyText || '', value);
+      if (typeof msg._bodyText !== 'string') return false;
+      return matchOperator(operator, msg._bodyText, value);
     }
     case 'header': {
       const headerName = (cond.headerName || '').toLowerCase().trim();
       if (!headerName) return false;
-      const headers = msg.parsedHeaders || {};
+      const headers = msg.parsedHeaders;
+      if (!headers || typeof headers !== 'object') return false;
+      // Headers loaded but this one absent is known: "does not contain" is rightly true there.
       const headerVal = headers[headerName] || '';
       return matchOperator(operator, headerVal, value);
     }
@@ -248,16 +266,18 @@ export async function applyInboxRules(messages, account, imapManager) {
     const ids = messages.map(m => m.id);
     try {
       const res = await query(
-        'SELECT id, body_text FROM messages WHERE id = ANY($1::uuid[])',
+        'SELECT id, body_text, (body_html IS NOT NULL) AS has_html FROM messages WHERE id = ANY($1::uuid[])',
         [ids]
       );
       const byId = {};
       for (const row of res.rows) byId[row.id] = row;
+      let unknown = 0;
       for (const msg of messages) {
-        msg._bodyText = byId[msg.id]?.body_text || '';
-        if (!msg._bodyText) {
-          console.warn(`inboxRules: body_text not yet available for message ${msg.id} — body rules will not match (account uses lazy body fetch)`);
-        }
+        msg._bodyText = ruleBodyText(byId[msg.id]);
+        if (msg._bodyText === null) unknown++;
+      }
+      if (unknown) {
+        console.warn(`inboxRules: no text body for ${unknown} of ${messages.length} message(s) yet; body conditions will not match them`);
       }
     } catch (err) {
       console.error('inboxRules: failed to fetch body_text for rules:', err.message);

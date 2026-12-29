@@ -314,7 +314,8 @@ async function runRulesSweep(userId, accountIds, imapMgr) {
             hasAttachments: !!row.has_attachments,
             isRead: !!row.is_read,
             is_read: !!row.is_read,
-            parsedHeaders: {},
+            // Headers aren't stored, so header conditions can't be checked here and never match (#938).
+            parsedHeaders: null,
           };
         });
 
