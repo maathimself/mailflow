@@ -1,3 +1,4 @@
+import { senderContacts } from './spamContacts.js';
 import { notifyMessageRowsDeleted } from './messageRowsDeleted.js';
 // Anti-spam auto-classification pipeline (v0.2) — V2-6.
 //
@@ -105,7 +106,7 @@ export async function classifyAndTagMessage(messageId, opts = {}) {
 
   // Layer 1: rules — always evaluated, sole scorer below 50 records.
   const rules = scoreRules(msg, {
-    userContacts: new Set(),
+    userContacts: await senderContacts(row.owner_id, row.from_email),
     trustedAuthservIds: trustedAuthservId,
   });
 

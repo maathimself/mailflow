@@ -103,6 +103,35 @@ describe('classifyAndTagMessage — gate rules', () => {
   });
 });
 
+describe('classifyAndTagMessage — the sender is a contact (#941)', () => {
+  const details = () => {
+    const update = query.mock.calls.find(([sql]) => sql.includes('UPDATE messages SET'));
+    return JSON.parse(update[1][2]);
+  };
+  const run = async (contactRows) => {
+    getModelForUser.mockResolvedValue(null);
+    query.mockImplementation(async (sql) => {
+      if (sql.includes('JOIN users u')) return { rows: [messageRow({ from_email: 'Friend@Example.com' })] };
+      if (sql.includes('FROM contacts')) return { rows: contactRows };
+      return { rows: [] };
+    });
+    await classifyAndTagMessage(MESSAGE_ID, {});
+    return details().rulesFired.map(r => r.name);
+  };
+
+  it('looks up the sender for the message owner and credits a contact', async () => {
+    const fired = await run([{ '?column?': 1 }]);
+    expect(fired).toContain('FROM_IN_USER_CONTACTS');
+    const [sql, params] = query.mock.calls.find(([q]) => q.includes('FROM contacts'));
+    expect(sql).toMatch(/is_auto = false OR c\.send_count > 0/);
+    expect(params).toEqual([USER_ID, 'friend@example.com', 'friend@example.com']);
+  });
+
+  it('gives no credit when the sender is not a contact', async () => {
+    expect(await run([])).not.toContain('FROM_IN_USER_CONTACTS');
+  });
+});
+
 describe('classifyAndTagMessage — scenario: fresh install (0 records)', () => {
   it('tags with the rules verdict but NEVER auto-moves before 50 records', async () => {
     getModelForUser.mockResolvedValue(null); // no model → rules-only

@@ -244,6 +244,19 @@ describe('scoreRules — individual rules', () => {
     expect(fired.some(r => r.name === 'FROM_IN_USER_CONTACTS')).toBe(true);
   });
 
+  it('FROM_IN_USER_CONTACTS gives no credit to a From that a trusted DMARC check failed (#941)', () => {
+    const contacts = new Set(['friend@example.com']);
+    const fires = (header, trusted = 'mx.com') => scoreRules(
+      { ...baseEmail, headers: [header] },
+      { userContacts: contacts, trustedAuthservIds: trusted },
+    ).fired.some(r => r.name === 'FROM_IN_USER_CONTACTS');
+    expect(fires('Authentication-Results: mx.com; dmarc=fail header.from=example.com')).toBe(false);
+    expect(fires('Authentication-Results: mx.com; dmarc=pass header.from=example.com')).toBe(true);
+    expect(fires('Authentication-Results: mx.com; dmarc=none header.from=example.com')).toBe(true);
+    // An untrusted header can't take the credit away, as it can't add any.
+    expect(fires('Authentication-Results: evil.example; dmarc=fail header.from=example.com')).toBe(true);
+  });
+
   it('FROM_IN_USER_CONTACTS normalizes Gmail local parts', () => {
     const contacts = new Set(['johndoe@gmail.com']);
     const { fired } = scoreRules(

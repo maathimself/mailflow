@@ -370,6 +370,8 @@ const RULES = [
     weight: -0.5,
     test: (email, ctx) => {
       if (!ctx.userContacts || ctx.userContacts.size === 0) return false;
+      // A From that a trusted DMARC check failed may be forged: no credit for a known name (#941).
+      if (ctx.authHeaderPresent && ctx.authResults?.dmarc === 'fail') return false;
       const from = extractDomain(email.from);
       if (!from) return false;
       const normalized = normalizeContactAddress(email.from);

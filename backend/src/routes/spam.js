@@ -8,6 +8,7 @@
 //
 // Design: .hermes/design/spam-classifier-v0.2.md §11.7, §6.3, §16.
 
+import { senderContacts } from '../services/spamContacts.js';
 import { Router } from 'express';
 import { query } from '../services/db.js';
 import { findOwnedAccount, findOwnedMessage } from '../services/ownership.js';
@@ -295,7 +296,7 @@ router.get('/explain', async (req, res, next) => {
     const tokens = tokenize(msg);
     const flagFeatures = extractFlagFeatures(msg);
 
-    const rules = scoreRules(msg, { userContacts: new Set() });
+    const rules = scoreRules(msg, { userContacts: await senderContacts(row.owner_id, row.from_email) });
     const model = await getModelForUser(row.owner_id);
     const trainingRecords = model?.trainingRecords ?? 0;
     const mlActive = trainingRecords >= 50;
