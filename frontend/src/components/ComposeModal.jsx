@@ -3529,9 +3529,20 @@ export default function ComposeModal() {
         ) : null}
       </div>
 
+      {/* Send errors get their own row: the unconfirmed-send text is two sentences and
+          would be squeezed into a narrow column between Send and the priority picker. */}
+      {error && (
+        <div style={{
+          padding: '8px 14px 0', borderTop: '1px solid var(--border-subtle)', flexShrink: 0,
+          fontSize: 12, lineHeight: 1.45, color: 'var(--red)',
+        }}>
+          {error}
+        </div>
+      )}
+
       {/* Footer */}
       <div style={{
-        padding: '10px 14px', borderTop: '1px solid var(--border-subtle)',
+        padding: '10px 14px', borderTop: error ? 'none' : '1px solid var(--border-subtle)',
         display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0,
       }}>
         {/* Split Send button: the chevron opens Send later (design 5.1, 5.4). */}
@@ -3607,8 +3618,6 @@ export default function ComposeModal() {
         )}
         {plaintextEmail && renderSignatureToggle()}
         {plaintextEmail && <PluginSlot name="compose-actions" ctx={composerPluginContext} />}
-
-        {error && <span style={{ fontSize: 12, color: 'var(--red)', flex: 1 }}>{error}</span>}
 
         <select
           value={priority}
