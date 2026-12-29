@@ -31,6 +31,9 @@ export function sendErrorText(err, t) {
   if (err?.code === 'smtp_auth_disabled') return t('compose.smtpAuthDisabled');
   // The connection was lost after the server took the message: it may have gone out (#939).
   if (err?.code === SEND_UNCONFIRMED) return t('compose.sendUnconfirmed');
+  // Permanent refusals, which trying again won't change (#939).
+  if (err?.code === 'smtp_too_large') return t('compose.sendRefusedTooLarge');
+  if (err?.code === 'smtp_rejected') return t('compose.sendRefused');
   return err?.message ?? err?.error;
 }
 

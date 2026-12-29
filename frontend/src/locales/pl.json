@@ -288,7 +288,9 @@
     },
     "selectAccount": "Wybierz konto do wysyłki",
     "smtpAuthDisabled": "Microsoft wyłączył wysyłanie z aplikacji pocztowych (SMTP) dla tego konta. Nadal możesz wysyłać z Outlooka w przeglądarce. W przypadku konta służbowego lub szkolnego administrator może je ponownie włączyć.",
-    "sendUnconfirmed": "Nie udało się potwierdzić wysłania wiadomości. Sprawdź folder Wysłane, zanim wyślesz ją ponownie."
+    "sendUnconfirmed": "Nie udało się potwierdzić wysłania wiadomości. Sprawdź folder Wysłane, zanim wyślesz ją ponownie.",
+    "sendRefusedTooLarge": "Nie wysłano: wiadomość jest za duża dla serwera poczty.",
+    "sendRefused": "Nie wysłano: serwer poczty odrzucił tę wiadomość."
   },
   "message": {
     "find": {

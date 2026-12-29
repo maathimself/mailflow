@@ -165,7 +165,7 @@ describe('failures that certainly did not deliver keep their behavior', () => {
     mode = 'reject552';
     const res = await send('k5');
     expect(res.status).toBe(500);
-    expect((await res.json()).code).toBeUndefined();
+    expect((await res.json()).code).toBe('smtp_too_large');
     expect(store.has('send_idem:u1:k5')).toBe(false);
   });
 

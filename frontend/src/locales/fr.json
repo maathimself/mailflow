@@ -288,7 +288,9 @@
     },
     "selectAccount": "Choisissez un compte d'envoi",
     "smtpAuthDisabled": "Microsoft a désactivé l'envoi depuis les applications de messagerie (SMTP) pour ce compte. Vous pouvez toujours envoyer depuis Outlook sur le web. Pour un compte professionnel ou scolaire, votre administrateur peut le réactiver.",
-    "sendUnconfirmed": "Impossible de confirmer l'envoi de votre message. Vérifiez le dossier Envoyés avant de le renvoyer."
+    "sendUnconfirmed": "Impossible de confirmer l'envoi de votre message. Vérifiez le dossier Envoyés avant de le renvoyer.",
+    "sendRefusedTooLarge": "Non envoyé : le message est trop volumineux pour le serveur de messagerie.",
+    "sendRefused": "Non envoyé : le serveur de messagerie a refusé ce message."
   },
   "message": {
     "find": {

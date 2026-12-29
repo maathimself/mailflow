@@ -288,4 +288,8 @@ describe('sendErrorText', () => {
     assert.equal(sendErrorText(Object.assign(new Error('Could not confirm that your message was sent.'), { status: 500, code: SEND_UNCONFIRMED }), t), 'compose.sendUnconfirmed');
     assert.equal(SEND_UNCONFIRMED, 'send_unconfirmed');
   });
+  test('says a permanent refusal in the user\'s language (#939)', () => {
+    assert.equal(sendErrorText(Object.assign(new Error('Not sent: the message is too large for the mail server.'), { status: 500, code: 'smtp_too_large' }), t), 'compose.sendRefusedTooLarge');
+    assert.equal(sendErrorText({ status: 'failed', code: 'smtp_rejected', error: 'x' }, t), 'compose.sendRefused');
+  });
 });

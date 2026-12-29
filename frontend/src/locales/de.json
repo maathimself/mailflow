@@ -288,7 +288,9 @@
     },
     "selectAccount": "Wähle ein Konto zum Senden",
     "smtpAuthDisabled": "Microsoft hat das Senden aus Mail-Apps (SMTP) für dieses Konto abgeschaltet. Aus Outlook im Web kannst du weiterhin senden. Bei einem Geschäfts- oder Schulkonto kann dein Admin es wieder einschalten.",
-    "sendUnconfirmed": "Es konnte nicht bestätigt werden, ob Ihre Nachricht gesendet wurde. Prüfen Sie den Ordner Gesendet, bevor Sie sie erneut senden."
+    "sendUnconfirmed": "Es konnte nicht bestätigt werden, ob Ihre Nachricht gesendet wurde. Prüfen Sie den Ordner Gesendet, bevor Sie sie erneut senden.",
+    "sendRefusedTooLarge": "Nicht gesendet: Die Nachricht ist zu groß für den Mailserver.",
+    "sendRefused": "Nicht gesendet: Der Mailserver hat diese Nachricht abgelehnt."
   },
   "message": {
     "find": {

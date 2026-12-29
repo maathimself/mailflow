@@ -546,6 +546,13 @@ export async function prepareDelivery(input, identity, forwarded, options = {}) 
 export const SEND_UNCONFIRMED = 'send_unconfirmed';
 export const SEND_UNCONFIRMED_MESSAGE = 'Could not confirm that your message was sent. Check your Sent folder before sending it again.';
 
+// Permanent refusals, by the code classifySendError gives them, with the English text for API
+// callers. The composer shows its own translation of the code.
+const SEND_REFUSALS = {
+  too_large: { code: 'smtp_too_large', message: 'Not sent: the message is too large for the mail server.' },
+  smtp_rejected: { code: 'smtp_rejected', message: 'Not sent: the mail server refused this message.' },
+};
+
 export function publicSendCode(err) {
   return isSmtpAuthDisabled(err) ? SMTP_AUTH_DISABLED : null;
 }
@@ -796,13 +803,18 @@ export async function deliverAndRecord(
     // The connection was lost after the server had taken the message, before its answer: it may
     // have gone out, and saying it was not sent invited a second copy (#939). Known only when the
     // transport tracked the stage (trackStage); without it the answer stays as it was.
-    const unconfirmed = err?.smtpStage != null && classifySendError(err, { phase: 'send' }).outcome === 'uncertain';
+    const classification = classifySendError(err, { phase: 'send' });
+    const unconfirmed = err?.smtpStage != null && classification.outcome === 'uncertain';
     onFailure?.({ unconfirmed });
+    // A permanent refusal says why, by code, so the composer can tell the user in their language
+    // that trying again won't help (#939). It uses the classification scheduled sends use; the
+    // server's own reply is never passed on.
+    const refusal = classification.outcome === 'failed' ? SEND_REFUSALS[classification.code] : null;
     // The SMTP error stays on it, as cause and its nodemailer fields, so a caller can tell a
     // temporary refusal (4xx) from a permanent one (5xx), and at which command it failed.
-    const publicCode = unconfirmed ? SEND_UNCONFIRMED : publicSendCode(err);
+    const publicCode = unconfirmed ? SEND_UNCONFIRMED : (publicSendCode(err) || refusal?.code || null);
     throw Object.assign(new Error('Send failed', { cause: err }), {
-      publicMessage: unconfirmed ? SEND_UNCONFIRMED_MESSAGE : sanitizeSmtpError(err),
+      publicMessage: unconfirmed ? SEND_UNCONFIRMED_MESSAGE : (refusal?.message || sanitizeSmtpError(err)),
       // A failure the composer says in the user's language (send.js and sendHold.js pass it on).
       ...(publicCode ? { publicCode } : {}),
       ...(unconfirmed ? { unconfirmed: true } : {}),

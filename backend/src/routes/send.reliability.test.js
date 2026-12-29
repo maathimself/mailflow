@@ -106,7 +106,20 @@ describe('send failure semantics', () => {
     sendMail.mockRejectedValueOnce(Object.assign(new Error('550 5.1.1 <x@y.invalid> unknown'), { responseCode: 550, code: 'EENVELOPE', command: 'RCPT TO' }));
     const res = await post();
     expect(res.status).toBe(500);
-    expect(await res.text()).toBe(JSON.stringify({ error: 'Message was rejected by the mail server.' }));
+    // The reason by code and a fixed sentence: nothing of the server's reply, which echoes the address.
+    expect(await res.text()).toBe(JSON.stringify({ error: 'Not sent: the mail server refused this message.', code: 'smtp_rejected' }));
+  });
+  it('says a message too large for the server is too large, not "try again" (#939)', async () => {
+    sendMail.mockRejectedValueOnce(Object.assign(new Error('552 5.2.3 Your message exceeded Google\'s message size limits'), { responseCode: 552, command: 'DATA' }));
+    const res = await post();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Not sent: the message is too large for the mail server.', code: 'smtp_too_large' });
+  });
+  it('leaves temporary refusals and sign-in failures as they were (#939)', async () => {
+    sendMail.mockRejectedValueOnce(Object.assign(new Error('451 4.3.0 Try again later'), { responseCode: 451, command: 'DATA' }));
+    expect(await (await post()).json()).toEqual({ error: 'Failed to send message. Please try again.' });
+    sendMail.mockRejectedValueOnce(Object.assign(new Error('Invalid login: 535 5.7.8 Bad credentials'), { responseCode: 535, code: 'EAUTH', command: 'AUTH PLAIN' }));
+    expect(await (await post()).json()).toEqual({ error: 'Authentication failed. Check your email account credentials.' });
   });
   it('names an account whose SMTP sending Microsoft turned off, by code, and no other error', async () => {
     const reply = '535 5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled for the Mailbox. Visit https://aka.ms/smtp_auth_disabled for more information.';

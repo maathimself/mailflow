@@ -288,7 +288,9 @@
     },
     "selectAccount": "Scegli un account da cui inviare",
     "smtpAuthDisabled": "Microsoft ha disattivato l'invio dalle app di posta (SMTP) per questo account. Puoi comunque inviare da Outlook sul web. Per un account aziendale o scolastico, l'amministratore può riattivarlo.",
-    "sendUnconfirmed": "Impossibile confermare l'invio del messaggio. Controlla la cartella Inviati prima di inviarlo di nuovo."
+    "sendUnconfirmed": "Impossibile confermare l'invio del messaggio. Controlla la cartella Inviati prima di inviarlo di nuovo.",
+    "sendRefusedTooLarge": "Non inviato: il messaggio è troppo grande per il server di posta.",
+    "sendRefused": "Non inviato: il server di posta ha rifiutato questo messaggio."
   },
   "message": {
     "find": {

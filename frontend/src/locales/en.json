@@ -288,7 +288,9 @@
     },
     "selectAccount": "Choose an account to send from",
     "smtpAuthDisabled": "Microsoft has turned off sending from mail apps (SMTP) for this account. You can still send from Outlook on the web. For a work or school account, your admin can turn it back on.",
-    "sendUnconfirmed": "Could not confirm that your message was sent. Check your Sent folder before sending it again."
+    "sendUnconfirmed": "Could not confirm that your message was sent. Check your Sent folder before sending it again.",
+    "sendRefusedTooLarge": "Not sent: the message is too large for the mail server.",
+    "sendRefused": "Not sent: the mail server refused this message."
   },
   "message": {
     "find": {

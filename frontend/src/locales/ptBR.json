@@ -288,7 +288,9 @@
     },
     "selectAccount": "Escolha uma conta para enviar",
     "smtpAuthDisabled": "A Microsoft desativou o envio por apps de e-mail (SMTP) nesta conta. Você ainda pode enviar pelo Outlook na web. Em uma conta corporativa ou de estudante, o administrador pode reativá-lo.",
-    "sendUnconfirmed": "Não foi possível confirmar se sua mensagem foi enviada. Confira a pasta Enviados antes de enviá-la de novo."
+    "sendUnconfirmed": "Não foi possível confirmar se sua mensagem foi enviada. Confira a pasta Enviados antes de enviá-la de novo.",
+    "sendRefusedTooLarge": "Não enviado: a mensagem é grande demais para o servidor de e-mail.",
+    "sendRefused": "Não enviado: o servidor de e-mail recusou esta mensagem."
   },
   "message": {
     "find": {

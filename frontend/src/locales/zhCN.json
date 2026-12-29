@@ -288,7 +288,9 @@
     },
     "selectAccount": "请选择用于发送的账户",
     "smtpAuthDisabled": "Microsoft 已为此账户关闭从邮件应用（SMTP）发送。你仍可以在网页版 Outlook 中发送。如果是工作或学校账户，管理员可以重新开启。",
-    "sendUnconfirmed": "无法确认邮件是否已发送。再次发送前，请先检查“已发送”文件夹。"
+    "sendUnconfirmed": "无法确认邮件是否已发送。再次发送前，请先检查“已发送”文件夹。",
+    "sendRefusedTooLarge": "未发送：邮件对邮件服务器来说太大。",
+    "sendRefused": "未发送：邮件服务器拒绝了这封邮件。"
   },
   "message": {
     "find": {
