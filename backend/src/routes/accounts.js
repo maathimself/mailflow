@@ -457,6 +457,10 @@ router.delete('/:id', async (req, res) => {
     imapManager.disconnectAccount(id).catch(err =>
       console.error(`Disconnect error after delete for ${id}:`, err.message)
     );
+    // plugin_data rows belong to the user, so the account delete cascades nothing there. The
+    // account is already gone, so a plugin failure is logged rather than answered as a 500.
+    const errors = await pluginRegistry.runHook('onAccountDelete', { accountId: id, userId: req.session.userId });
+    for (const { pluginId, error } of errors) console.warn(`Account delete hook failed (${pluginId}):`, error?.message ?? error);
     res.json({ ok: true });
   } catch (err) {
     console.error('Account delete error:', err);

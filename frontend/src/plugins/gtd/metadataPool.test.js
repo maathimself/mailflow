@@ -93,3 +93,28 @@ test('search resolution ignores inactive rows and real mixed-account threads ret
   assert.deepEqual(ids({ ...base, searchQuery: '   ', searchResults: [row('inactive')], selectedMessageId: 'listed',
     threadMessages: { thread: [{ id: 'member', account_id: 'a' }] } }), ['listed', 'member']);
 });
+
+test('the delegated Waiting rows the rail draws join the pool, whichever copy their id belongs to', () => {
+  const rail = (id, message_id, date) => ({ id, account_id: 'a', message_id, date, thread_key: `key-${message_id}` });
+  const gtdSections = {
+    delegated: { threads: [
+      rail('delegated-only', '<one@example.invalid>', '2026-10-01T00:00:00Z'),
+      rail('both-delegated-copy', '<both@example.invalid>', '2026-10-01T00:00:00Z'),
+    ], total: 2 },
+    watch: { threads: [
+      rail('watch-only', '<two@example.invalid>', '2026-10-02T00:00:00Z'),
+      rail('both-watch-copy', '<both@example.invalid>', '2026-10-05T00:00:00Z'),
+    ], total: 2 },
+  };
+  const state = { ...base, messages: [], gtdSections };
+  // A thread in both Watch and Delegated is one Waiting row (mergeWaiting picks the copy), and the
+  // pool reads that merged row, not the Delegated section on its own.
+  assert.deepEqual(ids(state), ['both-watch-copy', 'delegated-only']);
+});
+
+test('a list row keeps its own object when a delegated rail row has the same id', () => {
+  const listed = { id: 'same', account_id: 'a', thread_id: 'list-thread', message_id: '<list@example.invalid>' };
+  const gtdSections = { delegated: { threads: [{ id: 'same', account_id: 'a', thread_key: 'rail-thread', message_id: '<rail@example.invalid>' }], total: 1 } };
+  const [row] = collectGtdMetadataMessages({ ...base, messages: [listed], gtdSections });
+  assert.deepEqual(row, { id: 'same', account_id: 'a', thread_key: 'list-thread', message_id: '<list@example.invalid>' });
+});

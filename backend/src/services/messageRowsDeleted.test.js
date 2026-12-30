@@ -31,6 +31,17 @@ describe('messageRowsDeleted dispatch', () => {
     expect(pluginRegistry.runHook).toHaveBeenCalledWith('messageRowsDeleted', { account, folder: 'Todo', threadKeys: ['one'] });
   });
 
+  it('marks a UIDVALIDITY purge only when told to', () => {
+    pluginRegistry.runHook.mockReset().mockResolvedValue([]);
+    const account = { id: 'a', user_id: 'u' };
+    notifyMessageRowsDeleted(account, [{ thread_key: 'one' }], 'Todo', undefined, { purged: true });
+    notifyMessageRowsDeleted(account, [{ thread_key: 'two' }], 'Todo');
+    expect(pluginRegistry.runHook.mock.calls).toEqual([
+      ['messageRowsDeleted', { account, folder: 'Todo', threadKeys: ['one'], purged: true }],
+      ['messageRowsDeleted', { account, folder: 'Todo', threadKeys: ['two'] }],
+    ]);
+  });
+
   it.each([[new Error('handler failed'), 'handler failed'], [undefined, 'Unknown error'], [null, 'Unknown error'], ['handler failed', 'handler failed']])('logs a handler rejection %j without creating an unhandled rejection', async (error, reason) => {
     pluginRegistry.runHook.mockReset().mockResolvedValue([{ pluginId: 'broken', error }]);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

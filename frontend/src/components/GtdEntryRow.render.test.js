@@ -283,3 +283,34 @@ test('hovered row classification uses real triage Undo and preserves unrelated U
     api.gtdUndoClassify = savedUndo;
   }
 });
+
+test('a plugin fills the line between the header and the subject through gtd-entry-meta', async () => {
+  const { registerSlot } = await import('../plugins/registry.js');
+  const { useStore } = await import('../store/index.js');
+  const seen = [];
+  registerSlot('gtd-entry-meta', {
+    pluginId: 'probe-entry-meta',
+    render: ctx => { seen.push(ctx.message.id); return React.createElement('span', { 'data-probe': 'entry-meta' }, 'probe'); },
+  });
+  useStore.setState({ enabledPlugins: ['probe-entry-meta'] });
+  const container = document.getElementById('root');
+  const root = createRoot(container);
+  try {
+    await React.act(async () => {
+      root.render(React.createElement(GtdEntryRow, {
+        thread: ROW, sectionKey: 'waiting', variant: 'sidebar', selected: false,
+        t: key => key, onClick: () => {}, onContextMenu: () => {},
+      }));
+    });
+    const row = container.firstElementChild;
+    const probe = row.querySelector('[data-probe="entry-meta"]');
+    assert.ok(probe, 'the slot renders in the row');
+    assert.deepEqual(seen, [ROW.id]);
+    const children = [...row.children];
+    const subject = children.findIndex(child => child.textContent === 'A GTD message');
+    assert.equal(children.indexOf(probe), 1, 'right after the header line');
+    assert.equal(subject, 2, 'and before the subject');
+  } finally {
+    await React.act(async () => { useStore.setState({ enabledPlugins: [] }); root.unmount(); });
+  }
+});

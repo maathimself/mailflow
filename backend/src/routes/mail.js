@@ -1751,7 +1751,7 @@ router.post('/messages/bulk-delete', async (req, res) => {
     // `deleted`.
     if (expungeRefused.length) {
       const deletedRows = await query('DELETE FROM messages WHERE id = ANY($1::uuid[]) RETURNING account_id, folder, thread_key', [expungeRefused.map(m => m.id)]);
-      removedRows.push(...deletedRows.rows);
+      notifyMessageRowsDeleted(null, deletedRows.rows, undefined, req.session.userId, { purged: true });
       const refusedBy = {};
       for (const msg of expungeRefused) {
         const key = `${msg.account_id}:${msg.folder}`;
@@ -2660,7 +2660,7 @@ async function refuseStaleExpunge(req, res, account, message, wasUnread) {
   console.warn(`Not permanently deleting uid=${message.uid} in ${message.folder}: the server copy there is not this row's message`);
   const deletedRows = await query('DELETE FROM messages WHERE id = $1 RETURNING account_id, folder, thread_key', [message.id]);
   await adjustFolderCounts(message.account_id, message.folder, -1, -wasUnread);
-  notifyMessageRowsDeleted(account, deletedRows.rows);
+  notifyMessageRowsDeleted(account, deletedRows.rows, undefined, undefined, { purged: true });
   imapManager.syncFolderOnDemand(account, message.folder)
     .catch(err => console.warn('post-delete folder sync failed:', err.message));
   imapManager.broadcast({ type: 'folder_updated', folder: message.folder, accountId: message.account_id }, req.session.userId);

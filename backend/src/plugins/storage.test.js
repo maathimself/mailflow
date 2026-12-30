@@ -52,4 +52,40 @@ describe('plugin storage', () => {
     query.mockResolvedValueOnce({ rows: [] });
     expect(await storage.getBlob('gtd', 'x')).toBeNull();
   });
+
+  it('getValues reads many keys in one ANY query and none for an empty list', async () => {
+    query.mockResolvedValue({ rows: [{ key: 'k1', owner_id: 'u1', value: { a: 1 }, visibility: 'private' }] });
+    expect(await storage.getValues('gtd', [])).toEqual([]);
+    expect(query).not.toHaveBeenCalled();
+    expect(await storage.getValues('gtd', ['k1', 'k2'])).toHaveLength(1);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0][0]).toMatch(/key = ANY\(\$2::text\[\]\)/);
+    expect(query.mock.calls[0][1]).toEqual(['gtd', ['k1', 'k2']]);
+  });
+
+  describe('prefix functions', () => {
+    const ACCOUNT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const prefix = `delegation:${ACCOUNT}:`;
+
+    it.each(['', 'delegation:', 'delegation:%', 'delegation:not-a-uuid:', `delegation:${ACCOUNT}`, undefined])(
+      'refuse the prefix %j without querying', async bad => {
+        await expect(storage.listKeys('gtd', bad, 'u1')).rejects.toThrow('account');
+        await expect(storage.deleteByPrefix('gtd', bad)).rejects.toThrow('account');
+        expect(query).not.toHaveBeenCalled();
+      });
+
+    it('listKeys requires an owner and queries once for a valid prefix', async () => {
+      await expect(storage.listKeys('gtd', prefix)).rejects.toThrow('owner');
+      expect(query).not.toHaveBeenCalled();
+      query.mockResolvedValue({ rows: [{ key: `${prefix}t1` }, { key: `${prefix}t2` }] });
+      await storage.listKeys('gtd', prefix, 'u1');
+      expect(query).toHaveBeenCalledTimes(1);
+    });
+
+    it('deleteByPrefix queries once for a valid prefix', async () => {
+      query.mockResolvedValue({ rowCount: 3 });
+      await storage.deleteByPrefix('gtd', prefix);
+      expect(query).toHaveBeenCalledTimes(1);
+    });
+  });
 });

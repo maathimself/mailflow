@@ -37,9 +37,9 @@ beforeEach(() => {
   query.mockImplementation(async sql => {
     if (sql.startsWith('SELECT * FROM email_accounts')) return { rows: [{ id: ACCOUNT, user_id: 'u1' }] };
     if (sql.includes('FROM messages target')) return { rows: [
-      { message_id: M1, folder: 'Watch', date: new Date('2026-07-01T00:00:00.000Z') },
-      { message_id: M1, folder: 'Todo', date: new Date('2026-08-01T00:00:00.000Z') },
-      { message_id: M2, folder: 'Reference', date: null },
+      { message_id: M1, thread_key: 'thread-1', folder: 'Watch', date: new Date('2026-07-01T00:00:00.000Z') },
+      { message_id: M1, thread_key: 'thread-1', folder: 'Todo', date: new Date('2026-08-01T00:00:00.000Z') },
+      { message_id: M2, thread_key: 'thread-2', folder: 'Reference', date: null },
     ] };
     return { rows: [] };
   });
@@ -85,8 +85,9 @@ describe('POST /api/gtd/metadata', () => {
         states: ['todo', 'watch'],
         dates: { todo: '2026-08-01T00:00:00.000Z', watch: '2026-07-01T00:00:00.000Z' },
         date: '2026-07-01T00:00:00.000Z',
+        delegation: null,
       },
-      [M2]: { states: ['reference'], dates: { reference: null }, date: null },
+      [M2]: { states: ['reference'], dates: { reference: null }, date: null, delegation: null },
     } });
     const labelCall = query.mock.calls.find(([sql]) => sql.includes('FROM messages target'));
     expect(labelCall[1][1]).toEqual([M1, M2]);
@@ -100,7 +101,7 @@ describe('POST /api/gtd/metadata', () => {
     query.mockImplementation(async sql => {
       if (sql.startsWith('SELECT * FROM email_accounts')) return { rows: [{ id: ACCOUNT, user_id: 'u1' }] };
       if (sql.includes('FROM messages target')) return { rows: [
-        { message_id: M1, folder: 'Next Actions', date: new Date('2026-08-02T00:00:00.000Z') },
+        { message_id: M1, thread_key: 'thread-1', folder: 'Next Actions', date: new Date('2026-08-02T00:00:00.000Z') },
       ] };
       return { rows: [] };
     });
@@ -115,4 +116,44 @@ describe('POST /api/gtd/metadata', () => {
     expect(entry.dates).toEqual({ todo: '2026-08-01T00:00:00.000Z', watch: '2026-08-01T00:00:00.000Z' });
   });
 
+  it('returns each delegated row\'s person from one storage read, and null for the rest', async () => {
+    const contact = { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', name: 'Ada', email: null };
+    const M3 = '33333333-3333-4333-8333-333333333333';
+    query.mockImplementation(async sql => {
+      if (sql.startsWith('SELECT * FROM email_accounts')) return { rows: [{ id: ACCOUNT, user_id: 'u1' }] };
+      if (sql.includes('FROM messages target')) return { rows: [
+        { message_id: M1, thread_key: 'thread-1', folder: 'Delegated', date: null },
+        { message_id: M2, thread_key: 'thread-2', folder: 'Todo', date: null },
+        { message_id: M3, thread_key: 'thread-3', folder: 'Delegated', date: null },
+      ] };
+      if (sql.includes('FROM plugin_data')) return { rows: [
+        { key: `delegation:${ACCOUNT}:thread-1`, owner_id: 'u1', value: { version: 1, contact, delegatedAt: '2026-11-01T00:00:00.000Z' } },
+        { key: `delegation:${ACCOUNT}:thread-3`, owner_id: 'someone-else', value: { version: 1, contact, delegatedAt: '2026-11-01T00:00:00.000Z' } },
+      ] };
+      return { rows: [] };
+    });
+    const { messages } = await (await metadata({ accountId: ACCOUNT, messageIds: [M1, M2, M3] })).json();
+    expect(messages[M1].delegation).toEqual({ contact, delegatedAt: '2026-11-01T00:00:00.000Z' });
+    expect(messages[M2].delegation).toBeNull();
+    expect(messages[M3].delegation).toBeNull();
+    const reads = query.mock.calls.filter(([sql]) => sql.includes('FROM plugin_data'));
+    expect(reads).toHaveLength(1);
+    expect(reads[0][1]).toEqual(['gtd', [`delegation:${ACCOUNT}:thread-1`, `delegation:${ACCOUNT}:thread-3`]]);
+  });
+
+  it.each([['newer', 2], ['missing', undefined]])('does not interpret a delegation with a %s version', async (_, version) => {
+    query.mockImplementation(async sql => {
+      if (sql.startsWith('SELECT * FROM email_accounts')) return { rows: [{ id: ACCOUNT, user_id: 'u1' }] };
+      if (sql.includes('FROM messages target')) return { rows: [{ message_id: M1, thread_key: 'thread-1', folder: 'Delegated', date: null }] };
+      if (sql.includes('FROM plugin_data')) return { rows: [{ key: `delegation:${ACCOUNT}:thread-1`, owner_id: 'u1', value: { ...(version === undefined ? {} : { version }), contact: { name: 'Ada' } } }] };
+      return { rows: [] };
+    });
+    const { messages } = await (await metadata({ accountId: ACCOUNT, messageIds: [M1] })).json();
+    expect(messages[M1].delegation).toBeNull();
+  });
+
+  it('reads no delegation when no row is delegated', async () => {
+    await metadata({ accountId: ACCOUNT, messageIds: [M1, M2] });
+    expect(query.mock.calls.some(([sql]) => sql.includes('FROM plugin_data'))).toBe(false);
+  });
 });

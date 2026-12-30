@@ -6,7 +6,7 @@
 // of its own. GTD's code still lives under routes/ and services/; later phases move its
 // storage and UI behind the plugin boundary. Behavior is unchanged.
 import gtdRoutes from './routes.js';
-import { relocateExemptFolders, sectionsChanged, inboxIngest, afterLabelCopy, afterLabelRemove, onMailMutation, onSentMessage, onUserDelete, enrichAccount, validateAccountSettings, persistAccountSettings, onAccountIdentityChanged, onPluginActivationChanged, gtdEnabledForAccount, gtdSyncTick } from './hooks.js';
+import { relocateExemptFolders, sectionsChanged, inboxIngest, afterLabelCopy, afterLabelRemove, messageRowsDeleted, onMailMutation, onSentMessage, onUserDelete, onAccountDelete, enrichAccount, validateAccountSettings, persistAccountSettings, onAccountIdentityChanged, onPluginActivationChanged, gtdEnabledForAccount, gtdSyncTick } from './hooks.js';
 
 export const gtdPlugin = {
   id: 'gtd',
@@ -30,12 +30,15 @@ export const gtdPlugin = {
     // broadcast (and, for copy, run a gtd_enabled-gated deferred reconcile inside the handler).
     afterLabelCopy,
     afterLabelRemove,
+    // Cached rows left a folder; ends the delegation of a thread whose last Delegated copy went.
+    messageRowsDeleted,
     // Fired by the mail/send/admin routes for ordinary mail mutations, sent-message sync, and
     // user deletion. Each self-gates internally (gtd_enabled / pet-slug presence), so they stay
     // unconditional here and match the pre-plugin direct calls.
     onMailMutation,
     onSentMessage,
     onUserDelete,
+    onAccountDelete,
     // Fired by the account-settings routes: enrich the GET response with GTD's per-account config
     // (it's no longer a column), validate GTD's own fields before the write, persist them into the
     // plugin config store, and invalidate GTD's identity cache. This is the account-scoped settings

@@ -29,6 +29,8 @@ vi.mock('./hostValidation.js', () => ({ resolveForConnection: vi.fn(), createPin
 vi.mock('./connectionPolicy.js', () => ({ getConnectionPolicy: vi.fn() }));
 vi.mock('./spamPipeline.js', () => ({ classifyAndTagMessage: vi.fn() }));
 vi.mock('./mailAccess.js', () => ({ getAccountAddresses: vi.fn(async () => []) }));
+vi.mock('../plugins/gtd/delegations.js', () => ({ clearUndelegated: vi.fn() }));
+vi.mock('../plugins/gtd/gtdConfig.js', () => ({ getGtdConfig: vi.fn(async () => ({ folders: { delegated: 'Trash' } })) }));
 
 import { ImapManager, evictPool, uidSetMembers } from './imapManager.js';
 import { ImapFlow } from 'imapflow';
@@ -36,6 +38,8 @@ import { pluginRegistry } from '../plugins/registry.js';
 import { query } from './db.js';
 import { resolveForConnection } from './hostValidation.js';
 import { getConnectionPolicy } from './connectionPolicy.js';
+import { messageRowsDeleted } from '../plugins/gtd/hooks.js';
+import { clearUndelegated } from '../plugins/gtd/delegations.js';
 
 const acct = {
   id: 'no-move', user_id: 'u1', imap_host: 'imap.example.com', imap_port: 993,
@@ -633,6 +637,17 @@ describe('removeMessageCopy', () => {
     expect(server.commands.filter(([c]) => c === 'EXPUNGE')).toEqual([]);
     expect(rowAt['Trash:7']).toBeUndefined();
     expect(mgr.syncFolderOnDemand).toHaveBeenCalledWith(acct, 'Trash');
+  });
+
+  it('marks a refused stale copy eviction as purged and keeps its delegation', async () => {
+    rowAt['Trash:7'] = { message_id: '<moved-away@example.com>', thread_key: 'delegated-thread' };
+    const hook = vi.spyOn(pluginRegistry, 'runHook').mockImplementation(async (name, payload) => {
+      if (name === 'messageRowsDeleted') await messageRowsDeleted(payload);
+      return [];
+    });
+    await expect(mgr.removeMessageCopy(acct.id, 7, 'Trash')).rejects.toMatchObject({ copyChanged: true });
+    expect(hook).toHaveBeenCalledWith('messageRowsDeleted', { account: acct, folder: 'Trash', threadKeys: ['delegated-thread'], purged: true });
+    expect(clearUndelegated).not.toHaveBeenCalled();
   });
 
   // The row's message is still in the folder under another uid: that copy is the one removed, and

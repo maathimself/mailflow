@@ -28,7 +28,7 @@ import { pickerKeyDown } from '../utils/pickerKeys.js';
 const CATEGORIES = ['primary', 'newsletter', 'promotion', 'automated', 'social'];
 const quoteSearchValue = value => `"${String(value).replace(/[\\"]/g, '\\$&')}"`;
 
-export default function ContextMenu({ x, y, message, onClose, onAction, defaultMoveView = false, defaultSnoozeView = false, variant = 'inbox', selectedText = '' }) {
+export default function ContextMenu({ x, y, message, onClose, onAction, defaultMoveView = false, defaultSnoozeView = false, variant = 'inbox', selectedText = '', targetMessageIds = null }) {
   const { t } = useTranslation();
   const uiScale = useUiScale();
   const isMobile = useMobile();
@@ -159,6 +159,7 @@ export default function ContextMenu({ x, y, message, onClose, onAction, defaultM
   // the content area with its own submenu render.
   const pluginActionItems = usePluginCollected('context-menu-actions', {
     message, account, variant, onAction, onClose,
+    targetMessageIds: targetMessageIds?.length ? targetMessageIds : [message.id],
     openSubmenu: (render) => setPluginSubmenu(() => render),
     t,
   });

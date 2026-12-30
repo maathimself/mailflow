@@ -1,4 +1,5 @@
 import { shouldShowInboxGtdMetadata } from './indicators.js';
+import { buildGtdDisplaySections } from '../../utils/gtd.js';
 
 // One pool for list indicators and every open reading surface. Folder visibility only gates rows.
 export function collectGtdMetadataMessages(state = {}) {
@@ -11,6 +12,12 @@ export function collectGtdMetadataMessages(state = {}) {
   for (const message of [...list, ...loaded]) {
     if (message?.id && !canonical.has(message.id)) canonical.set(message.id, message);
   }
+  // The Waiting rows the rail and GTD tab draw, for their delegate pill. The row of a thread in both
+  // Watch and Delegated can carry the newer Watch copy's id; the metadata endpoint answers by thread,
+  // so any copy's id finds the person. A list or thread row of the same id keeps its own object.
+  const railRows = (buildGtdDisplaySections(state.gtdSections).find(section => section.key === 'waiting')?.threads || [])
+    .filter(row => row?.id && row.gtdKinds?.includes('delegated'));
+  for (const row of railRows) if (!canonical.has(row.id)) canonical.set(row.id, row);
   const resolve = id => canonical.get(id);
   const selected = resolve(state.selectedMessageId);
   const rows = shouldShowInboxGtdMetadata(state) ? [...list] : [];
@@ -28,6 +35,7 @@ export function collectGtdMetadataMessages(state = {}) {
     const message = resolve(window.messageId);
     if (message) rows.push(message);
   }
+  rows.push(...railRows);
   return [...new Map(rows.map(message => resolve(message.id)).filter(message => message?.id && enabled.has(message.account_id))
     .map(message => [message.id, {
       id: message.id, account_id: message.account_id,

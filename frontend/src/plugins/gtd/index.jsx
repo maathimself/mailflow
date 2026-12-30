@@ -12,6 +12,7 @@ import GtdSettings from './GtdSettings.jsx';
 import GtdRowDone from './GtdRowDone.jsx';
 import GtdInboxIndicators from './GtdInboxIndicators.jsx';
 import GtdMessageHeader from './GtdMessageHeader.jsx';
+import DelegatePill from './DelegatePill.jsx';
 import { shouldShowInboxGtdMetadata } from './indicators.js';
 import { invalidateGtdMetadata } from './metadataStore.js';
 import { buildGtdContextItems } from './GtdContextMenu.jsx';
@@ -83,6 +84,25 @@ registerSlot('message-row-meta', {
       && shouldShowInboxGtdMetadata(store);
   },
   render: ctx => <GtdInboxIndicators message={ctx.message} />,
+});
+
+// The delegate pill beside the chips of inbox and search rows (same gate as the chips), and on the
+// rail and GTD tab rows, which are always GTD.
+registerSlot('message-row-meta', {
+  pluginId: 'gtd',
+  order: 20,
+  isActive: ctx => {
+    const store = useStore.getState();
+    return gtdActiveForContext(store.accounts, ctx.message.account_id, true)
+      && shouldShowInboxGtdMetadata(store);
+  },
+  render: ctx => <DelegatePill message={ctx.message} />,
+});
+
+registerSlot('gtd-entry-meta', {
+  pluginId: 'gtd',
+  isActive: ctx => gtdActiveForContext(useStore.getState().accounts, ctx.message.account_id, true),
+  render: ctx => <DelegatePill message={ctx.message} />,
 });
 
 registerSlot('message-header-meta', {

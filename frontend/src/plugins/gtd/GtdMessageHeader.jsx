@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getGtdMetadata, subscribeGtdMetadata, getGtdMetadataClock, subscribeGtdMetadataClock } from './metadataStore.js';
 import { buildInboxGtdIndicators } from './indicators.js';
+import DelegatePill from './DelegatePill.jsx';
 
 export default function GtdMessageHeader({ message }) {
   const { t } = useTranslation();
@@ -19,6 +20,7 @@ export default function GtdMessageHeader({ message }) {
           {t(`gtd.state.${indicator.state}`)}
         </span>
       ))}
+      <DelegatePill message={message} size="header" />
     </span>
   );
 }

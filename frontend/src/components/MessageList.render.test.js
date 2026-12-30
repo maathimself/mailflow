@@ -2246,3 +2246,54 @@ describe('MessageList — stars in a conversation (#903)', () => {
   });
 });
 
+
+describe('MessageList — the context menu names the rows it acts on', () => {
+  const R1 = { ...MESSAGE, id: 'tg-1', uid: 91, message_id: '<tg1@example.com>' };
+  const R2 = { ...MESSAGE, id: 'tg-2', uid: 92, message_id: '<tg2@example.com>' };
+  const R3 = { ...MESSAGE, id: 'tg-3', uid: 93, message_id: '<tg3@example.com>' };
+  const seen = [];
+  let registered = false;
+  const rightClick = async id => {
+    const row = container.querySelector(`[data-msgid="${id}"]`);
+    await React.act(async () => {
+      (row.querySelector('[draggable]') || row).dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    });
+    return seen.at(-1);
+  };
+  beforeEach(async () => {
+    const { registerCollector } = await import('../plugins/registry.js');
+    seen.length = 0;
+    if (!registered) {
+      registered = true;
+      registerCollector('context-menu-actions', {
+        pluginId: 'probe-targets', build: ctx => { seen.push({ id: ctx.message.id, targets: ctx.targetMessageIds }); return []; },
+      });
+    }
+    await mount({ rows: [R1, R2, R3], threadedView: false });
+    await React.act(async () => {
+      useStore.setState({ enabledPlugins: ['probe-targets'] });
+      useStore.getState().setSelectedMessage(R1.id);
+    });
+    const row = container.querySelector(`[data-msgid="${R2.id}"]`);
+    await React.act(async () => {
+      (row.querySelector('[draggable]') || row).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+    });
+  });
+  afterEach(async () => {
+    await React.act(async () => { useStore.setState({ enabledPlugins: [] }); });
+    if (root) { await React.act(async () => root.unmount()); root = null; }
+  });
+
+  test('a row inside a selection hands over the whole selection', async () => {
+    assert.deepEqual((await rightClick(R2.id)).targets, [R1.id, R2.id]);
+  });
+
+  test('a row outside the selection hands over itself', async () => {
+    assert.deepEqual((await rightClick(R3.id)).targets, [R3.id]);
+  });
+
+  test('a selected row a page change took off screen is not handed over', async () => {
+    await React.act(async () => { useStore.setState({ messages: [R2, R3] }); });
+    assert.deepEqual((await rightClick(R2.id)).targets, [R2.id]);
+  });
+});

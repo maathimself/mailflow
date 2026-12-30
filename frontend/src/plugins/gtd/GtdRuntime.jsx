@@ -5,12 +5,14 @@ import { gtdActiveForContext } from '../../utils/gtd.js';
 import { api } from '../../utils/api.js';
 import { shortcutBus } from '../../utils/shortcutBus.js';
 import { classifyWithUndo } from '../../utils/gtdClassification.js';
-import { runGtdHotkey } from '../../utils/gtdHotkeys.js';
+import { runGtdHotkey, resolveGtdHotkeyTarget } from '../../utils/gtdHotkeys.js';
 import { doneInboxGtdMessage } from './inboxDone.js';
 import { doneGtdRow } from '../../utils/gtdDone.js';
 import { advanceSelectionAfterRemoval } from '../../utils/listSelection.js';
 import { cancelAutoMarkReadFor } from '../../hooks/useGtdTriage.js';
 import { collectGtdMetadataMessages } from './metadataPool.js';
+import DelegateContactPicker from './DelegateContactPicker.jsx';
+import { closeDelegation, getDelegationSnapshot, startDelegation, subscribeDelegation, submitDelegation } from './delegation.js';
 import { clearGtdMetadata, getGtdMetadataRefreshGeneration, subscribeGtdMetadataRefresh, startGtdMetadataFetch, tickGtdMetadataClock } from './metadataStore.js';
 
 // GTD's headless runtime: the single owner of the GTD sections fetch. Reloads whenever the context
@@ -31,6 +33,8 @@ export default function GtdRuntime() {
   const selectedMessageId = useStore(s => s.selectedMessageId);
   const threadMessages = useStore(s => s.threadMessages);
   const messageWindows = useStore(s => s.messageWindows);
+  const gtdSections = useStore(s => s.gtdSections);
+  const delegation = useSyncExternalStore(subscribeDelegation, getDelegationSnapshot);
   const metadataRefreshGeneration = useSyncExternalStore(
     subscribeGtdMetadataRefresh, getGtdMetadataRefreshGeneration,
   );
@@ -40,7 +44,7 @@ export default function GtdRuntime() {
     .map(account => [account.id, account.gtd_folders]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
   const metadataRowsKey = JSON.stringify(collectGtdMetadataMessages({
     user: { id: userId }, accounts, selectedFolder, searchQuery, activeGtdTab,
-    messages, searchResults, selectedMessageId, threadMessages, messageWindows,
+    messages, searchResults, selectedMessageId, threadMessages, messageWindows, gtdSections,
   }));
   const metadataMessages = useMemo(() => JSON.parse(metadataRowsKey), [metadataRowsKey]);
   const previousMetadataContext = useRef(null);
@@ -121,6 +125,12 @@ export default function GtdRuntime() {
     shortcutBus.on('gtdReference', onReference);
     shortcutBus.on('gtdSomeday', onSomeday);
     shortcutBus.on('gtdDone', onDone);
+    // Shift+D: the same target as the other GTD keys, then the person picker.
+    const onDelegateContact = () => {
+      const target = resolveGtdHotkeyTarget(useStore.getState());
+      if (target) void startDelegation([target.message.id], { api, store: useStore, t });
+    };
+    shortcutBus.on('gtdDelegateContact', onDelegateContact);
     return () => {
       shortcutBus.off('gtdTodo', onTodo);
       shortcutBus.off('gtdWatch', onWatch);
@@ -128,8 +138,18 @@ export default function GtdRuntime() {
       shortcutBus.off('gtdReference', onReference);
       shortcutBus.off('gtdSomeday', onSomeday);
       shortcutBus.off('gtdDone', onDone);
+      shortcutBus.off('gtdDelegateContact', onDelegateContact);
     };
   }, [t]);
 
-  return null;
+  if (delegation.phase !== 'picker') return null;
+  return (
+    <DelegateContactPicker
+      total={delegation.ids.length}
+      busy={delegation.busy}
+      error={delegation.error}
+      onCancel={closeDelegation}
+      onSelect={contact => void submitDelegation(contact, { api, store: useStore, t })}
+    />
+  );
 }

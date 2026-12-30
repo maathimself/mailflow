@@ -46,9 +46,10 @@ async function bumpSyncToken(addressBookId) {
 }
 
 // GET /api/contacts
-// Query params: q (search), limit, offset, is_auto (true|false|'')
+// Query params: q (search), limit, offset, is_auto (true|false|''), source (carddav|local; any
+// other value is ignored, like is_auto)
 router.get('/', async (req, res) => {
-  const { q, limit = 50, offset = 0, is_auto } = req.query;
+  const { q, limit = 50, offset = 0, is_auto, source } = req.query;
   const userId = req.session.userId;
   const cap = Math.min(parseInt(limit) || 50, 500);
   const off = Math.max(0, parseInt(offset) || 0);
@@ -75,6 +76,12 @@ router.get('/', async (req, res) => {
     conditions.push('c.is_auto = false');
   }
 
+  if (source === 'carddav' || source === 'local') {
+    params.push(source);
+    conditions.push(`ab.source = $${p}`);
+    p++;
+  }
+
   try {
     const result = await query(`
       SELECT
@@ -95,7 +102,8 @@ router.get('/', async (req, res) => {
     `, [...params, cap, off]);
 
     const total = await query(
-      `SELECT COUNT(*) FROM contacts c WHERE ${conditions.join(' AND ')}`,
+      `SELECT COUNT(*) FROM contacts c JOIN address_books ab ON ab.id = c.address_book_id
+       WHERE ${conditions.join(' AND ')}`,
       params
     );
 

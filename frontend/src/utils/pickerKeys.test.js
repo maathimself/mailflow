@@ -34,7 +34,7 @@ test('the arrows move from the filter through the rows and back', () => {
   assert.equal(p.document.activeElement, p.field, 'and goes back to the filter above the first');
 });
 
-test('Enter picks the focused row, or from the filter the first folder it matched', () => {
+test('Enter picks the focused row, or from the filter the first folder or contact it matched', () => {
   const p = picker();
   assert.equal(p.press('Enter').prevented, false, 'an empty filter picks nothing');
   assert.deepEqual(p.clicked, []);
@@ -44,6 +44,15 @@ test('Enter picks the focused row, or from the filter the first folder it matche
   p.press('ArrowDown'); p.press('ArrowDown'); p.press('ArrowDown');
   assert.equal(p.press('Enter').prevented, true);
   assert.deepEqual(p.clicked, ['Projects', 'Receipts']);
+  // A contact picker's rows are marked "contact": Enter in the filter takes the first one, still not the action row.
+  const box = p.field.parentElement;
+  box.querySelectorAll('[data-picker-row="folder"]').forEach(row => row.remove());
+  box.insertAdjacentHTML('beforeend', '<button data-picker-row="contact" tabindex="-1">Casey Lee</button>');
+  box.querySelector('[data-picker-row="contact"]').addEventListener('click', () => p.clicked.push('Casey Lee'));
+  p.field.focus();
+  p.field.value = 'ca';
+  p.press('Enter');
+  assert.deepEqual(p.clicked, ['Projects', 'Receipts', 'Casey Lee']);
 });
 
 test('keys stay in the picker, a letter on a row goes to the filter, Escape is left to close it', () => {

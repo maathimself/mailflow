@@ -287,3 +287,34 @@ test('Mark as spam shows for an account whose folder list the sidebar has not lo
     root = null;
   }
 });
+
+describe('ContextMenu — the rows a plugin item acts on', () => {
+  const seen = [];
+  let registered = false;
+  const open = async props => {
+    const { registerCollector } = await import('../plugins/registry.js');
+    if (!registered) {
+      registered = true;
+      registerCollector('context-menu-actions', { pluginId: 'probe-targets', build: ctx => { seen.push(ctx.targetMessageIds); return []; } });
+    }
+    seen.length = 0;
+    if (root) await React.act(async () => root.unmount());
+    useStore.setState({ accounts: [ACCOUNT], folders: {}, enabledPlugins: ['probe-targets'] });
+    await React.act(async () => {
+      root = createRoot(dom.window.document.getElementById('root'));
+      root.render(React.createElement(ContextMenu, {
+        x: 10, y: 10, message: { id: 'm1', account_id: 'acct-1', folder: 'INBOX', is_read: true }, onClose: () => {}, onAction: () => {}, ...props,
+      }));
+    });
+  };
+
+  test('hands plugins the ids it was given, and its own message when given none', async () => {
+    await open({ targetMessageIds: ['m0', 'm1', 'm2'] });
+    assert.deepEqual(seen.at(-1), ['m0', 'm1', 'm2']);
+    await open({});
+    assert.deepEqual(seen.at(-1), ['m1']);
+    await open({ targetMessageIds: [] });
+    assert.deepEqual(seen.at(-1), ['m1']);
+    await React.act(async () => { useStore.setState({ enabledPlugins: [] }); });
+  });
+});
