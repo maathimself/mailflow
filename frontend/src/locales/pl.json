@@ -694,6 +694,7 @@
     "renameFailed": "Zmiana nazwy nie powiodła się",
     "deleteFailed": "Usuwanie nie powiodło się",
     "emptyFailed": "Opróżnianie nie powiodło się",
+    "emptyWaiting": "Ostatnie zmiany są jeszcze zapisywane. Spróbuj opróżnić folder ponownie za chwilę.",
     "emptying": "Opróżnianie „{{name}}”…",
     "emptied": "Folder opróżniony",
     "backToAccounts": "Powrót do kont",

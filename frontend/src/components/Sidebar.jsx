@@ -31,7 +31,7 @@ import { ArchiveIcon, MenuPopup } from './MessageActions.jsx';
 import { SCHEDULED_VIEW } from '../utils/scheduledCompose.js';
 import { SendLaterIcon } from './SendLater.jsx';
 import { describeAccountError, needsSignIn } from '../utils/accountErrors.js';
-import { holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
+import { holdUndoable, releaseUndoable, settleUndoables, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import { holdRemoval } from '../utils/pendingDeletes.js';
 
 const ICONS = {
@@ -676,7 +676,15 @@ export default function Sidebar() {
     });
   };
 
-  const handleEmptyFolder = (accountId, folderPath) => {
+  const handleEmptyFolder = async (accountId, folderPath) => {
+    // Actions still in their undo window go first, and are answered before the confirmation
+    // opens: an email just rescued from Spam or Trash is only moved out when its timer fires,
+    // and emptying the folder before then deletes it for good (#954). A rescue that fails is
+    // back in the folder, with its error shown, before anyone confirms emptying it.
+    if (!(await settleUndoables())) {
+      addNotification({ type: 'error', title: t('sidebar.emptyFailed'), body: t('sidebar.emptyWaiting') });
+      return;
+    }
     const account = accounts.find(a => a.id === accountId);
     // The name the folder has in the sidebar, so emptying the "Deleted Items" it labels Trash
     // asks about and reports Trash (#623).

@@ -678,6 +678,7 @@
     "renameFailed": "重命名失败",
     "deleteFailed": "删除失败",
     "emptyFailed": "清空失败",
+    "emptyWaiting": "最近的更改仍在保存中。请稍后再试一次清空文件夹。",
     "emptying": "正在清空「{{name}}」…",
     "emptied": "文件夹已清空",
     "backToAccounts": "返回账户列表",

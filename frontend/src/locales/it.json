@@ -678,6 +678,7 @@
     "renameFailed": "Rinomina fallita",
     "deleteFailed": "Eliminazione fallita",
     "emptyFailed": "Svuotamento fallito",
+    "emptyWaiting": "Le ultime modifiche sono ancora in fase di salvataggio. Riprova a svuotare la cartella tra poco.",
     "emptying": "Svuotamento di \"{{name}}\"…",
     "emptied": "Cartella svuotata",
     "backToAccounts": "Torna agli account",

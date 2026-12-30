@@ -678,6 +678,7 @@
     "renameFailed": "Falha ao renomear",
     "deleteFailed": "Falha ao excluir",
     "emptyFailed": "Falha ao esvaziar",
+    "emptyWaiting": "Suas últimas alterações ainda estão sendo salvas. Tente esvaziar a pasta novamente em instantes.",
     "emptying": "Esvaziando \"{{name}}\"…",
     "emptied": "Pasta esvaziada",
     "backToAccounts": "Voltar às contas",

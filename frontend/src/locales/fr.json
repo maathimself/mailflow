@@ -678,6 +678,7 @@
     "renameFailed": "Échec du renommage",
     "deleteFailed": "Échec de la suppression",
     "emptyFailed": "Échec du vidage",
+    "emptyWaiting": "Vos dernières modifications sont encore en cours d’enregistrement. Réessayez de vider le dossier dans un instant.",
     "emptying": "Vidage de « {{name}} »…",
     "emptied": "Dossier vidé",
     "backToAccounts": "Retour aux comptes",

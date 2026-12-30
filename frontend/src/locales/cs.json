@@ -169,6 +169,7 @@
     "renameFailed": "Přejmenování se nezdařilo",
     "deleteFailed": "Smazání se nezdařilo",
     "emptyFailed": "Vyprázdnění se nezdařilo",
+    "emptyWaiting": "Vaše poslední změny se stále ukládají. Zkuste složku vyprázdnit znovu za chvíli.",
     "emptying": "Vyprazdňování složky „{{name}}“…",
     "emptied": "Složka vyprázdněna",
     "backToAccounts": "Zpět k účtům",

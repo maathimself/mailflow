@@ -678,6 +678,7 @@
     "renameFailed": "Error al renombrar",
     "deleteFailed": "Error al eliminar",
     "emptyFailed": "Error al vaciar",
+    "emptyWaiting": "Tus últimos cambios aún se están guardando. Vuelve a intentar vaciar la carpeta en un momento.",
     "emptying": "Vaciando «{{name}}»…",
     "emptied": "Carpeta vaciada",
     "backToAccounts": "Volver a cuentas",

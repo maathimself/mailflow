@@ -678,6 +678,7 @@
     "renameFailed": "Umbenennen fehlgeschlagen",
     "deleteFailed": "Löschen fehlgeschlagen",
     "emptyFailed": "Leeren fehlgeschlagen",
+    "emptyWaiting": "Ihre letzten Änderungen werden noch gespeichert. Versuchen Sie gleich noch einmal, den Ordner zu leeren.",
     "emptying": "„{{name}}” wird geleert…",
     "emptied": "Ordner geleert",
     "backToAccounts": "Zurück zu Konten",

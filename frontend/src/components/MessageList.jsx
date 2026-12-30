@@ -72,7 +72,7 @@ import {
   invalidateThreadLoad,
   isCurrentThreadLoad,
 } from '../utils/threadedArchive.js';
-import { createUndoableCommit, holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
+import { createUndoableCommit, holdUndoable, registerUndoableSettler, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import { resolveConversationSelection, selectListedMessage } from '../utils/conversation.js';
 import { spamFolderPaths, selectionSpamAction } from '../utils/spamFolders.js';
 
@@ -1464,8 +1464,10 @@ function MailboxList() {
   // (Page refresh is handled by the beforeunload listener above which clears the map first.)
   // Locking fires them too, before the lock reaches the server: the unmount that follows the
   // lock would send them after it, and they would be refused.
+  // Emptying a folder sends them first as well (settleUndoables, #954), and waits for the answers.
   useEffect(() => {
     const flushDeletes = () => {
+      const sent = [];
       pendingDeleteTimers.current.forEach(({ timer, message, ids }) => {
         clearTimeout(timer);
         const deleteIds = ids?.length ? ids : [message.id];
@@ -1473,18 +1475,21 @@ function MailboxList() {
           deleteIds.length > 1
             ? api.bulkDelete(deleteIds)
             : api.deleteMessage(deleteIds[0]);
-        deletePromise
+        sent.push(deletePromise
           .then(result => {
             const actuallyDeleted = new Set(result?.deleted ?? deleteIds);
             deleteIds.forEach(id => (actuallyDeleted.has(id) ? setCompletedDelete(id) : clearDeleteGuard(id)));
           })
-          .catch(() => { deleteIds.forEach((id) => clearDeleteGuard(id)); });
+          .catch(() => { deleteIds.forEach((id) => clearDeleteGuard(id)); }));
       });
       pendingDeleteTimers.current.clear();
+      return sent;
     };
     window.addEventListener('mailflow:will-lock', flushDeletes);
+    const unregister = registerUndoableSettler(flushDeletes);
     return () => {
       window.removeEventListener('mailflow:will-lock', flushDeletes);
+      unregister();
       flushDeletes();
     };
   }, []);

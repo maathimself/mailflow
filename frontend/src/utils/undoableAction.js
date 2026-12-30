@@ -30,6 +30,39 @@ export function flushUndoables() {
   }
 }
 
+// Actions held outside this module (MessageList keeps its own delete timers) register a settler:
+// a function that sends them now and returns their requests' promises.
+const settlers = new Set();
+
+export function registerUndoableSettler(settle) {
+  settlers.add(settle);
+  return () => settlers.delete(settle);
+}
+
+// Sends every action still in its undo window now, and resolves once their requests have been
+// answered (each action handles its own failure, so this never rejects), or after timeoutMs with
+// false. For a step that must not overlap them: emptying a folder while an email rescued from it
+// is still waiting to be moved out would delete that email for good (#954). Unlike a flush, the
+// page stays, so the actions run as they would when their timer fires.
+export async function settleUndoables({ timeoutMs = 20000 } = {}) {
+  const runs = [];
+  for (const [id, run] of [...held]) {
+    releaseUndoable(id);
+    try { runs.push(run()); } catch { /* each action handles its own failure */ }
+  }
+  for (const settle of [...settlers]) {
+    try { runs.push(...(settle() || [])); } catch { /* as above */ }
+  }
+  if (!runs.length) return true;
+  let timer;
+  const done = await Promise.race([
+    Promise.allSettled(runs).then(() => true),
+    new Promise(resolve => { timer = setTimeout(() => resolve(false), timeoutMs); }),
+  ]);
+  clearTimeout(timer);
+  return done;
+}
+
 export function createUndoableCommit({
   delayMs = UNDO_WINDOW_MS,
   commit,
