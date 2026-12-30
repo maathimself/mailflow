@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { pollAfterApproval } from './oauth.testHelpers.js';
 import { randomBytes } from 'crypto';
 import pg from 'pg';
 
@@ -113,7 +114,7 @@ describe.skipIf(!ADMIN_URL)('Microsoft client identity on PostgreSQL', () => {
 
     const headers = { 'x-user': user.id };
     expect((await realFetch(`${base}/oauth/microsoft/device`, { method: 'POST', headers })).status).toBe(200);
-    const poll = await (await realFetch(`${base}/oauth/microsoft/device/poll`, { headers })).json();
+    const poll = await pollAfterApproval(async () => (await realFetch(`${base}/oauth/microsoft/device/poll`, { headers })).json());
 
     const { rows: [account] } = await h.pool.query('SELECT * FROM email_accounts WHERE user_id = $1', [user.id]);
     expect(poll).toEqual({ status: 'checking', accountId: account.id, email: 'me@outlook.com' });

@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pollAfterApproval } from './oauth.testHelpers.js';
 
 const { FAKE_BUILTIN_ID, mocks } = vi.hoisted(() => ({ FAKE_BUILTIN_ID: '11111111-2222-4333-8444-555555555555', mocks: {
   imapManager: { clearConnectCooldown: vi.fn(), connectAccount: vi.fn() },
@@ -83,7 +84,7 @@ describe('Microsoft device-code flow client', () => {
   async function connect() {
     const start = await realFetch(`${base}/oauth/microsoft/device`, { method: 'POST' });
     if (!start.ok) return { start };
-    const poll = await (await realFetch(`${base}/oauth/microsoft/device/poll`)).json();
+    const poll = await pollAfterApproval(async () => (await realFetch(`${base}/oauth/microsoft/device/poll`)).json());
     return { start, poll };
   }
 

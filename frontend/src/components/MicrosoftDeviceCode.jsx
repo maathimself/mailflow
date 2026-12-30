@@ -42,6 +42,8 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
     pollState.current = current;
     let timer = null;
     let stored = null;
+    let flowId;
+    let storing = false;
     setStatus('starting');
     setPolling(false);
     setFlow(null);
@@ -51,25 +53,31 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
     // One poll at a time: after Microsoft approves, the server holds the poll while it waits
     // for the mailbox, so a fixed interval would overlap requests.
     const poll = async (intervalMs) => {
-      if (current.cancelled) return;
+      if (current.cancelled && !storing) return;
       current.polling = true;
-      setPolling(true);
+      if (!current.cancelled) setPolling(true);
       let answer;
       try {
-        answer = await api.pollMsDeviceFlow();
+        answer = await api.pollMsDeviceFlow(flowId);
       } catch (err) {
         if (!current.cancelled) { setStatus('error'); setErrorText(err?.message || ''); }
         return;
       } finally {
-        current.polling = ['checking', 'success'].includes(answer?.status);
+        storing = !!answer?.storing;
+        current.polling = storing || ['checking', 'success'].includes(answer?.status);
         if (!current.cancelled) setPolling(current.polling);
       }
       if (current.cancelled) {
-        // Navigating away cannot undo a mailbox the server has already stored.
+        // Only follow this approved code to storage. A new code belongs to another sign-in.
+        if (storing && flowId) timer = setTimeout(() => poll(intervalMs), intervalMs);
         if (!stored && ['checking', 'success'].includes(answer.status)) signedInRef.current?.(answer);
         return;
       }
-      if (answer.status === 'pending') { timer = setTimeout(() => poll(intervalMs), intervalMs); return; }
+      if (answer.status === 'pending') {
+        if (answer.storing) setStatus('checking');
+        timer = setTimeout(() => poll(intervalMs), intervalMs);
+        return;
+      }
       if (answer.status === 'checking') {
         stored = answer;
         setStatus('checking');
@@ -90,6 +98,7 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
     };
     api.startMsDeviceFlow(accountId, kind, accountId ? undefined : mailbox || undefined).then((data) => {
       if (current.cancelled) return;
+      flowId = data.flowId;
       setFlow(data);
       setStatus('pending');
       const intervalMs = (data.interval || 5) * 1000;
@@ -101,7 +110,7 @@ export default function MicrosoftDeviceCode({ accountId = null, kind, mailbox: i
     });
     return () => {
       current.cancelled = true;
-      clearTimeout(timer);
+      if (!storing || !flowId) clearTimeout(timer);
       if (stored) signedInRef.current?.(stored);
     };
   }, [accountId, kind, attempt, mailbox]);

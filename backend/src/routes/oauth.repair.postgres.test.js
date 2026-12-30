@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { pollAfterApproval } from './oauth.testHelpers.js';
 import { randomBytes } from 'crypto';
 import pg from 'pg';
 
@@ -124,7 +125,7 @@ describe.skipIf(!ADMIN_URL)('account error codes and repair sign-in on PostgreSQ
     const headers = { 'x-user': user.id, 'Content-Type': 'application/json' };
     const start = await realFetch(`${base}/oauth/microsoft/device`, { method: 'POST', headers, body: JSON.stringify({ accountId: account.id }) });
     expect(start.status).toBe(200);
-    return (await realFetch(`${base}/oauth/microsoft/device/poll`, { headers })).json();
+    return pollAfterApproval(async () => (await realFetch(`${base}/oauth/microsoft/device/poll`, { headers })).json());
   };
 
   it('refuses a repair signed in as a different address, adding nothing', async () => {

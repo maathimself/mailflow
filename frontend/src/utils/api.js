@@ -488,8 +488,9 @@ export const api = {
     if (!res.ok) throw new Error(data.error || 'Failed to start device code flow');
     return data;
   },
-  pollMsDeviceFlow: async () => {
-    const res = await fetch('/oauth/microsoft/device/poll', { credentials: 'include' });
+  pollMsDeviceFlow: async (flowId) => {
+    const query = flowId ? `?flowId=${encodeURIComponent(flowId)}` : '';
+    const res = await fetch(`/oauth/microsoft/device/poll${query}`, { credentials: 'include' });
     return res.json();
   },
 

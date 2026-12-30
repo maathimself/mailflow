@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pollAfterApproval } from './oauth.testHelpers.js';
 
 const mocks = vi.hoisted(() => ({
   imapManager: { clearConnectCooldown: vi.fn(), connectAccount: vi.fn() },
@@ -120,7 +121,64 @@ describe('repairing an account by signing in again', () => {
   const startDevice = (body) => realFetch(`${base}/oauth/microsoft/device`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
-  const poll = async () => (await realFetch(`${base}/oauth/microsoft/device/poll`)).json();
+  const pollOnce = async (flowId) => {
+    const query = flowId ? `?flowId=${flowId}` : '';
+    return (await realFetch(`${base}/oauth/microsoft/device/poll${query}`)).json();
+  };
+  const poll = () => pollAfterApproval(pollOnce);
+
+  it('redeems the code once and leaves a replacement flow intact when the old exchange expires', async () => {
+    const { flowId } = await (await startDevice({})).json();
+    expect(flowId).toBeTruthy();
+    const exchange = Promise.withResolvers();
+    globalThis.fetch.mockReturnValueOnce(exchange.promise);
+    const first = pollOnce();
+    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
+    expect(await pollOnce()).toEqual({ status: 'pending' });
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    await startDevice({});
+    exchange.resolve({ ok: false, json: async () => ({ error: 'expired_token' }) });
+    expect(await first).toEqual({ status: 'lost' });
+    expect(await pollOnce(flowId)).toEqual({ status: 'lost' });
+    expect((await poll()).status).toBe('checking');
+  });
+
+  it('expires an unredeemed code after a pending exchange', async () => {
+    await startDevice({});
+    globalThis.fetch.mockResolvedValueOnce({ ok: false, json: async () => ({ error: 'authorization_pending' }) });
+    expect(await pollOnce()).toEqual({ status: 'pending' });
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 901000);
+    expect(await pollOnce()).toEqual({ status: 'expired' });
+    expect(await pollOnce()).toEqual({ status: 'lost' });
+    expect(writes()).toEqual([]);
+  });
+
+  it('returns pending while Outlook checks the mailbox, even after the redeemed code expires', async () => {
+    const login = Promise.withResolvers();
+    mocks.checkImapLogin.mockReturnValueOnce(login.promise);
+    signedInAs = 'other@outlook.com';
+    const start = await startDevice({ accountId: '11111111-1111-4111-8111-111111111111' });
+    const { flowId } = await start.json();
+    expect(await pollOnce(flowId)).toEqual({ status: 'pending', storing: true });
+    expect(mocks.checkImapLogin).toHaveBeenCalledTimes(1);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 901000);
+    expect(await pollOnce(flowId)).toEqual({ status: 'pending', storing: true });
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    expect(writes()).toEqual([]);
+    login.resolve();
+    expect((await pollOnce(flowId)).status).toBe('checking');
+    expect((await pollOnce(flowId)).status).toBe('success');
+    expect(writes()).toHaveLength(1);
+  });
+
+  it.each(['other@outlook.com', 'invalid'])('ignores mailbox %s when repairing a work account', async mailbox => {
+    process.env.MS_CLIENT_ID = 'own-app-id';
+    signedInAs = 'maria@contoso.example';
+    const accountId = '66666666-6666-4666-8666-666666666666';
+    expect((await startDevice({ accountId, mailbox })).status).toBe(200);
+    expect(await poll()).toEqual({ status: 'checking', accountId, email: signedInAs });
+    expect(mocks.checkImapLogin).not.toHaveBeenCalled();
+  });
 
   it('reports a different personal sign-in that cannot open the stored mailbox, and stores nothing', async () => {
     signedInAs = 'someone.else@hotmail.com';
@@ -130,7 +188,7 @@ describe('repairing an account by signing in again', () => {
     expect(writes()).toEqual([]);
     expect(mocks.imapManager.connectAccount).not.toHaveBeenCalled();
     // The flow is over: a second poll has nothing pending.
-    expect((await poll()).status).toBe('lost');
+    expect((await pollOnce()).status).toBe('lost');
   });
 
   it('still reports a different sign-in address for a work account', async () => {
@@ -148,7 +206,7 @@ describe('repairing an account by signing in again', () => {
     await startDevice({ accountId: '11111111-1111-4111-8111-111111111111' });
     // The address as stored on the account, not the casing the person signed in with.
     expect(await poll()).toEqual({ status: 'checking', accountId: '11111111-1111-4111-8111-111111111111', email: 'Maria.Lopez@outlook.com' });
-    expect(await poll()).toEqual({ status: 'success', accountId: '11111111-1111-4111-8111-111111111111', email: 'Maria.Lopez@outlook.com', connection: 'connected' });
+    expect(await pollOnce()).toEqual({ status: 'success', accountId: '11111111-1111-4111-8111-111111111111', email: 'Maria.Lopez@outlook.com', connection: 'connected' });
 
     const [sql, params] = writes()[0];
     expect(writes()).toHaveLength(1);
@@ -258,17 +316,17 @@ describe('repairing an account by signing in again', () => {
       : pick(sql, params) || { rows: [] }));
     await startDevice({});
     expect((await poll()).status).toBe('checking');
-    expect(await poll()).toEqual({
+    expect(await pollOnce()).toEqual({
       status: 'success', accountId: 'new-1', email: 'new.person@outlook.com',
       connection: 'failed', code: 'ms_imap_disabled_personal', error: 'User is authenticated but not connected.',
     });
     // The flow is finished.
-    expect((await poll()).status).toBe('lost');
+    expect((await pollOnce()).status).toBe('lost');
   });
 
   // Pending flows live in memory: after a restart the page must not claim the sign-in failed.
   it('answers "lost" when nothing is pending, not an error', async () => {
-    expect(await poll()).toEqual({ status: 'lost' });
+    expect(await pollOnce()).toEqual({ status: 'lost' });
   });
 
   it('a poll that comes after the wait ended reports the connection as it is now', async () => {
@@ -281,7 +339,7 @@ describe('repairing an account by signing in again', () => {
       expect((await poll()).status).toBe('checking');
       await new Promise(r => setTimeout(r, 30));
       live = true; // connected since, on a later attempt
-      expect(await poll()).toMatchObject({ status: 'success', connection: 'connected' });
+      expect(await pollOnce()).toMatchObject({ status: 'success', connection: 'connected' });
     } finally {
       delete mocks.imapManager.isConnected;
     }
@@ -295,13 +353,12 @@ describe('repairing an account by signing in again', () => {
       return mocks.withTransaction.getMockImplementation()(fn);
     });
     await startDevice({});
-    const first = poll();
-    await new Promise(r => setTimeout(r, 30));
+    expect(await pollOnce()).toEqual({ status: 'pending', storing: true });
     // While the first is storing, a concurrent poll waits instead of redeeming the code again.
-    expect(await poll()).toEqual({ status: 'pending' });
+    expect(await pollOnce()).toEqual({ status: 'pending', storing: true });
     await startDevice({}); // a fresh sign-in replaces the pending one
     release();
-    expect((await first).status).toBe('checking');
+    await vi.waitFor(() => expect(writes()).toHaveLength(1));
     // The fresh flow is still the one pending: its poll asks Microsoft, it is not 'checking'.
     const calls = globalThis.fetch.mock.calls.length;
     await poll();
@@ -315,7 +372,7 @@ describe('repairing an account by signing in again', () => {
     try {
       await startDevice({});
       await poll();
-      expect(await poll()).toMatchObject({ status: 'success', connection: 'connected' });
+      expect(await pollOnce()).toMatchObject({ status: 'success', connection: 'connected' });
     } finally {
       delete mocks.imapManager.isConnected;
     }
@@ -441,12 +498,12 @@ describe('repairing an account by signing in again', () => {
     await realFetch(`${base}/oauth/microsoft?accountId=66666666-6666-4666-8666-666666666666`, { redirect: 'manual' });
     const cb = await realFetch(`${base}/oauth/microsoft/callback?code=c&state=${session.oauthNonce}`, { redirect: 'manual' });
     expect(cb.headers.get('location')).toBe('/?oauth_error=wrong_account&oauth_result=1');
-    expect(mocks.checkImapLogin).not.toHaveBeenCalled();
+    expect(mocks.checkImapLogin).toHaveBeenCalledTimes(1);
     expect(writes()).toEqual([]);
   });
 
   // An own app on the common tenant records 'common' (or, for older accounts, nothing) for work and
-  // personal accounts alike. A work account there is not a personal alias to log in to.
+  // personal accounts alike. Only Outlook can tell the two apart.
   const MSA_TID = '9188040d-6c67-4c5b-b112-36a304b66dad';
   const personalSignIn = (email) => mocks.jwtVerify.mockResolvedValue({ payload: { email, tid: MSA_TID } });
   const useOwnCommonApp = () => {
@@ -460,7 +517,7 @@ describe('repairing an account by signing in again', () => {
     ['device code, tenant common', 'device', WORK_COMMON_ID],
     ['device code, no tenant recorded', 'device', WORK_NO_TENANT_ID],
     ['redirect, tenant common', 'redirect', WORK_COMMON_ID],
-  ])('a personal sign-in for a work account on %s is the wrong account, with no login tried', async (_l, method, id) => {
+  ])('a personal sign-in for a work account on %s reports the wrong account when Outlook refuses the login', async (_l, method, id) => {
     useOwnCommonApp();
     personalSignIn('other@outlook.com');
     mocks.checkImapLogin.mockRejectedValue(new Error('User is authenticated but not connected.'));
@@ -472,11 +529,22 @@ describe('repairing an account by signing in again', () => {
       const cb = await realFetch(`${base}/oauth/microsoft/callback?code=c&state=${session.oauthNonce}`, { redirect: 'manual' });
       expect(cb.headers.get('location')).toBe('/?oauth_error=wrong_account&oauth_result=1');
     }
-    expect(mocks.checkImapLogin).not.toHaveBeenCalled();
+    expect(mocks.checkImapLogin).toHaveBeenCalledTimes(1);
+    expect(writes()).toEqual([]);
+  });
+
+  it('keeps the IMAP advice when Outlook cannot open a likely personal mailbox', async () => {
+    useOwnCommonApp();
+    personalSignIn('other@outlook.com');
+    mocks.checkImapLogin.mockRejectedValue(new Error('User is authenticated but not connected.'));
+    await startDevice({ accountId: PERSONAL_OWN_LOGIN_ID });
+    expect(await poll()).toEqual({ status: 'error', error: expect.stringContaining('IMAP may be turned off') });
+    expect(await pollOnce()).toEqual({ status: 'lost' });
     expect(writes()).toEqual([]);
   });
 
   it.each([
+    ['a custom domain with the address as its login', WORK_COMMON_ID, 'maria@contoso.example'],
     ['an Outlook alias', '55555555-5555-4555-8555-555555555555', 'maria@outlook.com'],
     ['an address of its own domain with a login of its own', PERSONAL_OWN_LOGIN_ID, 'login.name@outlook.com'],
   ])('a personal account on the common tenant, %s, is still repaired through its stored login', async (_l, id, login) => {

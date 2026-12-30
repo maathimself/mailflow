@@ -542,6 +542,40 @@ describe('the Outlook address to connect', () => {
     assert.deepEqual(deviceArgs.at(-1), [null, 'personal', 'mailbox2@example.test']);
   });
 
+  test('a background mailbox check holds back a new code until the login fails', async () => {
+    await openAdd('builtin');
+    polls.push({ status: 'pending', storing: true });
+    await click(tile('microsoftPersonal'));
+    await until(() => state() === 'checking');
+    assert.ok(!field());
+    assert.equal(reloaded, 0);
+    polls.push({ status: 'error', error: 'Login failed' });
+    await until(() => state() === 'error');
+    await setValue(field(), 'corrected@outlook.com');
+    await click(byText('button', 'msSignIn.newCode'));
+    assert.deepEqual(deviceArgs.at(-1), [null, 'personal', 'corrected@outlook.com']);
+  });
+
+  test('leaving during the background check follows only the approved code until storage', async () => {
+    await openAdd('builtin');
+    api.startMsDeviceFlow = async () => ({ flowId: 'original', userCode: 'CODE', interval: 0.01 });
+    const ids = [];
+    let stored = false;
+    api.pollMsDeviceFlow = async (id) => {
+      ids.push(id);
+      return stored ? { status: 'checking', accountId: 'new-1' } : { status: 'pending', storing: true };
+    };
+    await click(tile('microsoftPersonal'));
+    await until(() => state() === 'checking');
+    await act(async () => root.unmount());
+    root = null;
+    const before = reloaded;
+    stored = true;
+    await until(() => reloaded === before + 1);
+    assert.equal(reloaded, before + 1);
+    assert.ok(ids.length >= 2 && ids.every(id => id === 'original'));
+  });
+
   test('leaving while a poll stores the mailbox refreshes the account list', async () => {
     await openAdd('builtin');
     let finishPoll;

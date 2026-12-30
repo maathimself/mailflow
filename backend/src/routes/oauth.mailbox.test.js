@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pollAfterApproval } from './oauth.testHelpers.js';
 
 const mocks = vi.hoisted(() => ({
   imapManager: { clearConnectCooldown: vi.fn(), connectAccount: vi.fn() },
@@ -121,7 +122,7 @@ describe('connecting a Microsoft mailbox whose address is not the account\'s sig
   const startDevice = (body) => realFetch(`${base}/oauth/microsoft/device`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
-  const poll = async () => (await realFetch(`${base}/oauth/microsoft/device/poll`)).json();
+  const poll = () => pollAfterApproval(async () => (await realFetch(`${base}/oauth/microsoft/device/poll`)).json());
 
   it('adds the named Outlook mailbox, not the QQ account that shares the sign-in name', async () => {
     expect((await startDevice({ kind: 'personal', mailbox: ' mailboxone@outlook.com ' })).status).toBe(200);
