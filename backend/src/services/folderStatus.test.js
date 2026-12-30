@@ -220,6 +220,72 @@ describe('bounded background monitor', () => {
     const selects = query.mock.calls.filter(([sql]) => sql.includes('SELECT f.*'));
     expect(selects.map(c => c[1][2])).toEqual([['Projects'], ['Projects']]);
   });
+  // #958: Dovecot lists a deleted folder that still has a subfolder, and refuses its STATUS.
+  const missingFolderMonitor = (statusError, missing = 'INBOX.Clients') => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    query.mockImplementation(async sql => sql.includes('SELECT f.*')
+      ? { rows: [{ path: 'INBOX' }, { path: 'INBOX.Clients' }, { path: 'Archive' }] }
+      : sql.includes('nextval') ? { rows: [{ revision: '1', started_at: new Date(0) }] } : { rows: [{ id: 'f' }] });
+    const client = {
+      usable: true,
+      status: vi.fn(async (path) => {
+        if (path !== missing) return good;
+        throw statusError();
+      }),
+    };
+    const withClient = vi.fn(async (_a, fn) => fn(client));
+    const monitor = new FolderStatusMonitor({ withClient, enqueueSync: () => false, broadcast: vi.fn() });
+    return { client, withClient, monitor };
+  };
+  const notFound = () => Object.assign(new Error("Mailbox doesn't exist: INBOX.Clients"), { code: 'NotFound' });
+
+  it('checks the other folders and keeps the account out of backoff when one listed folder does not exist (#958)', async () => {
+    vi.useFakeTimers();
+    const { client, withClient, monitor } = missingFolderMonitor(notFound);
+    const a = { id: 'a', user_id: 'u' };
+    await monitor.refresh(a);
+    expect(client.status.mock.calls.map(c => c[0])).toEqual(['INBOX', 'INBOX.Clients', 'Archive']);
+    expect(monitor.failures.get('a')).toBeUndefined();
+    // Checked again on the ordinary interval, every minute, not after a growing backoff.
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(60000);
+      await monitor.refresh(a);
+    }
+    expect(withClient).toHaveBeenCalledTimes(5);
+    // The folder's error is recorded on it, which moves its turn to the back of the rotation.
+    const recorded = query.mock.calls.filter(([sql, params]) => sql.includes('status_error=$4') && params[1] === 'INBOX.Clients');
+    expect(recorded).toHaveLength(5);
+    expect(recorded[0][1][3]).toBe("Mailbox doesn't exist: INBOX.Clients");
+  });
+
+  it('still backs off when a folder fails any other way', async () => {
+    vi.useFakeTimers();
+    const { withClient, monitor } = missingFolderMonitor(() => new Error('Command failed'));
+    const a = { id: 'a', user_id: 'u' };
+    await monitor.refresh(a);
+    expect(monitor.failures.get('a')).toBe(1);
+    await vi.advanceTimersByTimeAsync(60000);
+    await monitor.refresh(a);
+    expect(monitor.failures.get('a')).toBe(2);
+    await vi.advanceTimersByTimeAsync(60000);
+    await monitor.refresh(a); // 120 s after the second failure: not yet due
+    expect(withClient).toHaveBeenCalledTimes(2);
+  });
+
+  it('still backs off when the INBOX itself is reported missing', async () => {
+    const { client, monitor } = missingFolderMonitor(notFound, 'INBOX');
+    await monitor.refresh({ id: 'a', user_id: 'u' });
+    expect(client.status.mock.calls.map(c => c[0])).toEqual(['INBOX', 'INBOX.Clients', 'Archive']);
+    expect(monitor.failures.get('a')).toBe(1);
+  });
+
+  it('stops the walk and backs off when the connection is gone, even on a NotFound', async () => {
+    const { client, monitor } = missingFolderMonitor(() => { client.usable = false; return notFound(); });
+    await monitor.refresh({ id: 'a', user_id: 'u' });
+    expect(client.status.mock.calls.map(c => c[0])).toEqual(['INBOX', 'INBOX.Clients']);
+    expect(monitor.failures.get('a')).toBe(1);
+  });
+
   it('backs off login failures and does not enqueue work', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'warn').mockImplementation(() => {});

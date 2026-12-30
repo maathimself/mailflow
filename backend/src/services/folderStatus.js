@@ -170,8 +170,16 @@ export class FolderStatusMonitor {
             any = true;
             if (folderNeedsSync(row, status)) changed.push({ row, status });
           } catch (err) {
-            failed = true;
             console.warn(`Folder status check failed for account ${account.id}: ${err.message}`);
+            // A mailbox the server says does not exist (imapflow's NotFound: STATUS refused, and
+            // LIST has no selectable mailbox by that name) is that folder's answer, from a working
+            // connection. Dovecot keeps listing a deleted folder that still has a subfolder, without
+            // \NoSelect or \NonExistent, so it stays in the rotation (#958). Counted as a failed
+            // cycle, it put the whole account in backoff, up to 10 minutes between checks. Its
+            // error is recorded on the folder and its turn moves to the back of the rotation. A
+            // missing INBOX is the server in trouble, not a stale listing, so it still backs off.
+            if (err?.code === 'NotFound' && row.path !== 'INBOX' && client.usable !== false) continue;
+            failed = true;
             // A timed-out command destroys this connection; later folders wait for next cycle.
             if (!client.usable) break;
           }
