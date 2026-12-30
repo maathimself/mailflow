@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { measureContentHeight, createHeightController, forceEagerImages, pinFrameRoot, createScrollExpander } from './emailFrameHeight.js';
+import { measureContentHeight, createHeightController, forceEagerImages, keepImageProportions, pinFrameRoot, createScrollExpander } from './emailFrameHeight.js';
 
 describe('measureContentHeight', () => {
   test('uses the wrapper box, offset by where the wrapper starts', () => {
@@ -208,5 +208,50 @@ describe('createScrollExpander', () => {
     expand();
     assert.equal(box.style.height, '800px');
     assert.equal(reads, firstPass, 'no computed styles read after the first pass');
+  });
+});
+
+// ── keepImageProportions (#955) ─────────────────────────────────────────────────────────
+
+describe('keepImageProportions', () => {
+  const docFrom = async (html) => {
+    const { JSDOM } = await import('jsdom');
+    return new JSDOM(`<!doctype html><html><body>${html}</body></html>`).window.document;
+  };
+  const ratios = (doc) => [...doc.querySelectorAll('img')].map(i => i.style.getPropertyValue('aspect-ratio'));
+
+  test('gives each image both sizes in pixels the proportions of those sizes', async () => {
+    const doc = await docFrom('<img src="dot.gif" width="140" height="47"><img src="dot.gif" width="600px" height=" 20 "><img src="p.jpg" width="300.5" height="200">');
+    assert.equal(keepImageProportions(doc), 3);
+    assert.deepEqual(ratios(doc), ['140 / 47', '600 / 20', '300.5 / 200']);
+  });
+
+  test('leaves an image alone without both sizes, with a size that is not plain pixels, or with a zero', async () => {
+    const doc = await docFrom([
+      '<img src="a" width="140">', '<img src="b" height="47">', '<img src="c" width="100%" height="47">',
+      '<img src="d" width="auto" height="47">', '<img src="e" width="0" height="0">', '<img src="f" width="140" height="-3">',
+      '<img src="g" width="1e3" height="47">', '<img src="h">',
+    ].join(''));
+    assert.equal(keepImageProportions(doc), 0);
+    assert.deepEqual(ratios(doc), ['', '', '', '', '', '', '', '']);
+  });
+
+  test('keeps the rest of an image\'s own style', async () => {
+    const doc = await docFrom('<img src="a" width="140" height="47" style="display:block;border:0">');
+    keepImageProportions(doc);
+    const style = doc.querySelector('img').style;
+    assert.equal(style.getPropertyValue('display'), 'block');
+    assert.equal(style.getPropertyValue('aspect-ratio'), '140 / 47');
+  });
+
+  test('reads a very long attribute in one pass', async () => {
+    const doc = await docFrom(`<img src="a" width="1${' '.repeat(200000)}x" height="47">`);
+    const started = Date.now();
+    assert.equal(keepImageProportions(doc), 0);
+    assert.ok(Date.now() - started < 200);
+  });
+
+  test('copes with a missing document', () => {
+    assert.equal(keepImageProportions(null), 0);
   });
 });

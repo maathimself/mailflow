@@ -144,6 +144,35 @@ export function forceEagerImages(doc) {
   return changed;
 }
 
+// A plain size in pixels, as an <img> width or height attribute gives one: "140", "47px".
+// Matched on the trimmed value: no repeat in it can overlap another, so a long attribute costs
+// one pass.
+const PIXEL_SIZE = /^(\d{1,5}(?:\.\d{1,3})?)(?:px)?$/i;
+const pixelSize = (value) => {
+  const m = PIXEL_SIZE.exec(String(value ?? '').trim());
+  return m && Number(m[1]) > 0 ? Number(m[1]) : 0;
+};
+
+// The frame's `img { height: auto }` lets an image shrink with the pane, but then the browser
+// takes its shape from the file once it loads, not from the width and height the email gives
+// it. A spacer, a transparent 1 by 1 image the sender sizes with width="140" height="47", was
+// drawn 140 by 140, and blew up the button beside it (#955). Each image the email gives both
+// sizes keeps their proportions instead, as other mail clients draw it; an image wider than
+// the pane still shrinks, keeping them. A photo whose sizes match its file looks the same.
+// Returns how many images it set.
+export function keepImageProportions(doc) {
+  if (!doc || typeof doc.querySelectorAll !== 'function') return 0;
+  let kept = 0;
+  for (const img of doc.querySelectorAll('img[width][height]')) {
+    const w = pixelSize(img.getAttribute('width'));
+    const h = pixelSize(img.getAttribute('height'));
+    if (!w || !h) continue;
+    img.style.setProperty('aspect-ratio', `${w} / ${h}`);
+    kept++;
+  }
+  return kept;
+}
+
 /**
  * Pins the frame's html and body to their content's height.
  *

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { frameListenersRun, returnFocusFromFrame } from '../utils/frameFocus.js';
-import { measureContentHeight, createHeightController, forceEagerImages, pinFrameRoot, createScrollExpander } from '../utils/emailFrameHeight.js';
+import { measureContentHeight, createHeightController, forceEagerImages, keepImageProportions, pinFrameRoot, createScrollExpander } from '../utils/emailFrameHeight.js';
 import { forwardIframeKeydown } from '../utils/iframeKeys.js';
 import { buildFrameDoc, DARK_DEFAULTS, SCALE_WRAPPER } from '../utils/emailFrameDoc.js';
 import { applyDarkBody, restoreBody } from '../utils/darkBody.js';
@@ -200,6 +200,7 @@ function MessageBodyView({ body, messageId, emailScaleRef, hasNativeContextTarge
       // which point the handlers exist. The ResizeObserver on the body is the backstop
       // regardless.
       forceEagerImages(doc);
+      keepImageProportions(doc);
 
       pinFrameRoot(doc);
 
