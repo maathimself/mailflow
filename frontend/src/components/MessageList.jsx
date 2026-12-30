@@ -2372,7 +2372,7 @@ function MailboxList() {
       const state = getState();
       const message = selectedMessage(state);
       if (message) void openForwardFromMessage(message, {
-        openCompose: state.openCompose, getMessageBody: api.getMessageBody,
+        openCompose: state.openCompose, getMessageBody: api.getMessageBody, quoteStyle: state.quoteStyle, t,
       });
     };
 
@@ -2381,7 +2381,7 @@ function MailboxList() {
       const message = selectedMessage(state);
       if (message) void openReplyFromMessage(message, {
         accounts: state.accounts, folders: state.folders, openCompose: state.openCompose,
-        getMessageBody: api.getMessageBody, replyAll: true,
+        getMessageBody: api.getMessageBody, replyAll: true, quoteStyle: state.quoteStyle, t,
       });
     };
 
@@ -2438,7 +2438,7 @@ function MailboxList() {
       shortcutBus.off('focusSearch',   onFocusSearch);
       shortcutBus.off('undoAction',    onUndoAction);
     };
-  }, []);
+  }, [t]);
 
   // Scroll the selected message row into view whenever selection changes.
   // block:'nearest' is a no-op when the row is already visible, so mouse clicks don't cause jumps.
@@ -2512,12 +2512,16 @@ function MailboxList() {
           openCompose,
           getMessageBody: api.getMessageBody,
           replyAll: action === 'replyAll',
+          quoteStyle: useStore.getState().quoteStyle,
+          t,
         });
         break;
       case 'forward':
         await openForwardFromMessage(message, {
           openCompose,
           getMessageBody: api.getMessageBody,
+          quoteStyle: useStore.getState().quoteStyle,
+          t,
         });
         break;
       case 'forwardAsAttachment':
