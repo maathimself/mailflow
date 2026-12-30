@@ -1057,6 +1057,7 @@
     }
   },
   "notifications": {
+    "openFailed": "Nie udało się otworzyć tej wiadomości.",
     "newMessage": "Nowa wiadomość"
   },
   "signatureEditor": {

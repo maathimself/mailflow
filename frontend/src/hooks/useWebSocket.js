@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/index.js';
 import { api } from '../utils/api.js';
 import { installCapacitorNativeBridge } from '../utils/capacitorNativeBridge.js';
+import { openMessageById } from '../utils/openMessageById.js';
 import { playNotificationSound } from '../utils/notificationSounds.js';
 import { accountAffectsUnifiedInbox } from '../utils/unifiedInbox.js';
 import { dispatchPluginWsMessage, dispatchPluginReconnect } from '../plugins/events.js';
@@ -183,6 +184,7 @@ export function useWebSocket() {
             title: latest.fromName || latest.fromEmail || t('notifications.newMessage'),
             body: latest.subject || t('common.noSubject'),
             count: alertCount,
+            onClick: () => openMessageById(latest.id),
           };
 
           if (document.visibilityState === 'visible') {

@@ -232,6 +232,18 @@ function Toast({ notification, onDismiss, isMobile }) {
     dismiss();
   };
 
+  const open = notification.onClick && (() => { notification.onClick(); dismiss(); });
+  const openProps = open ? {
+    role: 'button',
+    tabIndex: 0,
+    onClick: open,
+    onKeyDown: (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      open();
+    },
+  } : {};
+
   const enterClass = isMobile ? 'toast-enter-mobile' : 'toast-enter';
   const exitClass  = isMobile ? 'toast-exit-mobile'  : 'toast-exit';
 
@@ -248,37 +260,39 @@ function Toast({ notification, onDismiss, isMobile }) {
         pointerEvents: 'all',
       }}
     >
-      <div style={{
-        width: 32, height: 32, borderRadius: 8, flexShrink: 0,
-        background: notification.type === 'error' ? 'rgba(248,113,113,0.15)' : 'var(--accent-dim)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        color: notification.type === 'error' ? 'var(--red)' : 'var(--accent)',
-      }}>
-        {notification.type === 'error' ? (
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/>
-            <line x1="12" y1="16" x2="12.01" y2="16"/>
-          </svg>
-        ) : (
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
-            <polyline points="22,6 12,13 2,6"/>
-          </svg>
-        )}
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 2 }}>
-          {notification.title}
-        </div>
+      <div {...openProps} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'flex-start', gap: 10, cursor: open ? 'pointer' : undefined }}>
         <div style={{
-          fontSize: 12, color: 'var(--text-tertiary)',
-          overflow: notification.allowWrap ? 'visible' : 'hidden',
-          textOverflow: notification.allowWrap ? 'clip' : 'ellipsis',
-          whiteSpace: notification.allowWrap ? 'pre-wrap' : 'nowrap',
-          lineHeight: notification.allowWrap ? 1.35 : undefined,
-          overflowWrap: notification.allowWrap ? 'anywhere' : undefined,
+          width: 32, height: 32, borderRadius: 8, flexShrink: 0,
+          background: notification.type === 'error' ? 'rgba(248,113,113,0.15)' : 'var(--accent-dim)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          color: notification.type === 'error' ? 'var(--red)' : 'var(--accent)',
         }}>
-          {notification.body}
+          {notification.type === 'error' ? (
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/>
+              <line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+          ) : (
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+              <polyline points="22,6 12,13 2,6"/>
+            </svg>
+          )}
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', marginBottom: 2 }}>
+            {notification.title}
+          </div>
+          <div style={{
+            fontSize: 12, color: 'var(--text-tertiary)',
+            overflow: notification.allowWrap ? 'visible' : 'hidden',
+            textOverflow: notification.allowWrap ? 'clip' : 'ellipsis',
+            whiteSpace: notification.allowWrap ? 'pre-wrap' : 'nowrap',
+            lineHeight: notification.allowWrap ? 1.35 : undefined,
+            overflowWrap: notification.allowWrap ? 'anywhere' : undefined,
+          }}>
+            {notification.body}
+          </div>
         </div>
       </div>
       {notification.onAction && (

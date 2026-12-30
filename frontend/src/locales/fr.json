@@ -1041,6 +1041,7 @@
     }
   },
   "notifications": {
+    "openFailed": "Impossible d’ouvrir ce message.",
     "newMessage": "Nouveau message"
   },
   "signatureEditor": {

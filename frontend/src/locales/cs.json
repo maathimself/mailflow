@@ -846,6 +846,7 @@
     "sendRefused": "Neodesláno: poštovní server tuto zprávu odmítl."
   },
   "notifications": {
+    "openFailed": "Tuto zprávu se nepodařilo otevřít.",
     "newMessage": "Nová zpráva"
   },
   "contacts": {

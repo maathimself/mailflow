@@ -1041,6 +1041,7 @@
     }
   },
   "notifications": {
+    "openFailed": "无法打开此邮件。",
     "newMessage": "新邮件"
   },
   "signatureEditor": {
