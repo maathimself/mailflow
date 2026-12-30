@@ -235,7 +235,7 @@ async function checkNamedMailbox(address, signInName, accessToken, expiry, login
     // when IMAP is off and when the token cannot open this mailbox, so the answer names both.
     // The text carries no address: the redirect sign-in puts it in the URL.
     const reason = code === 'ms_imap_disabled_personal'
-      ? 'Microsoft could not open the mailbox over IMAP. IMAP may be turned off, or this sign-in’s token may not be able to open the specified mailbox. Check Settings > Mail > Forwarding and IMAP in Outlook.com, then sign in again.'
+      ? 'Microsoft would not open that mailbox for this account. It may belong to a different Microsoft account, or IMAP may be turned off for it (Settings > Mail > Forwarding and IMAP in Outlook.com). Check the address, then sign in again.'
       : 'Could not log in to the specified mailbox with this Microsoft account. The address may belong to another account, or IMAP login may have failed.';
     throw Object.assign(new Error(reason), { publicMessage: reason, accountErrorCode: code });
   }

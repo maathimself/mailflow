@@ -26,6 +26,7 @@ const realFetch = globalThis.fetch;
 const ENV_KEYS = ['MS_CLIENT_ID', 'MS_CLIENT_SECRET', 'MS_TENANT_ID', 'MS_REDIRECT_URI', 'MS_BUILTIN_APP'];
 // The tenant id Microsoft puts in tokens for personal Microsoft accounts.
 const MSA_TID = '9188040d-6c67-4c5b-b112-36a304b66dad';
+const PERSONAL_MAILBOX_ERROR = 'Microsoft would not open that mailbox for this account. It may belong to a different Microsoft account, or IMAP may be turned off for it (Settings > Mail > Forwarding and IMAP in Outlook.com). Check the address, then sign in again.';
 
 const QQ_ROW = { id: '99999999-9999-4999-8999-999999999999', user_id: 'user-1', email_address: '10000001@qq.com', imap_host: 'imap.qq.com', oauth_provider: null };
 const ALIAS_ROW = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', user_id: 'user-1', email_address: 'mailbox.two@outlook.com', auth_user: 'mailbox.two@outlook.com', imap_host: 'outlook.office365.com', oauth_provider: 'microsoft', oauth_client_id: 'builtin-app-id', oauth_tenant_id: 'consumers' };
@@ -183,9 +184,7 @@ describe('connecting a Microsoft mailbox whose address is not the account\'s sig
     await startDevice({ kind: 'personal', mailbox: 'mailbox@example.test' });
     const res = await poll();
     expect(res.status).toBe('error');
-    expect(res.error).toContain('IMAP may be turned off, or this sign-in’s token may not be able to open the specified mailbox.');
-    expect(res.error).toContain('Settings > Mail > Forwarding and IMAP');
-    expect(res.error).not.toContain('IT administrator');
+    expect(res.error).toBe(PERSONAL_MAILBOX_ERROR);
     expect(writes()).toEqual([]);
     expect(mocks.imapManager.connectAccount).not.toHaveBeenCalled();
   });
@@ -434,7 +433,7 @@ describe('connecting a Microsoft mailbox whose address is not the account\'s sig
     mocks.checkImapLogin.mockRejectedValue(new Error('User is authenticated but not connected. mailbox.two@outlook.com'));
     const cb = await redirectSignIn(ALIAS_ROW.id);
     const location = new URL(cb.headers.get('location'), base);
-    expect(location.searchParams.get('oauth_error')).toContain('the specified mailbox');
+    expect(location.searchParams.get('oauth_error')).toBe(PERSONAL_MAILBOX_ERROR);
     expect(decodeURIComponent(location.search)).not.toMatch(/@|outlook\.com\s+over/i);
     expect(writes()).toEqual([]);
   });

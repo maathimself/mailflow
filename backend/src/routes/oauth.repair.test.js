@@ -538,7 +538,10 @@ describe('repairing an account by signing in again', () => {
     personalSignIn('other@outlook.com');
     mocks.checkImapLogin.mockRejectedValue(new Error('User is authenticated but not connected.'));
     await startDevice({ accountId: PERSONAL_OWN_LOGIN_ID });
-    expect(await poll()).toEqual({ status: 'error', error: expect.stringContaining('IMAP may be turned off') });
+    expect(await poll()).toEqual({
+      status: 'error',
+      error: expect.stringMatching(/^Microsoft would not open that mailbox for this account[.] .*IMAP may be turned off/),
+    });
     expect(await pollOnce()).toEqual({ status: 'lost' });
     expect(writes()).toEqual([]);
   });
