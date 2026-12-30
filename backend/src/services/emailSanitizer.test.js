@@ -70,6 +70,36 @@ describe('stripEmailHead', () => {
     const html = '<body><p>Hello</p></body>';
     expect(stripEmailHead(html)).toBe(html);
   });
+
+  // #904: an email template's CSS comment mentioned "<head></head>". The head ended at that text,
+  // cutting a <style> block in two, and the rest of its CSS showed as text in the message.
+  it('does not end the head at a </head> written inside a style block', () => {
+    const html = '<html><head><style>p { margin: 0 }</style><style>/* wrapper <head></head> */ .later { color: blue }</style>'
+      + '<title>T</title></head><body><p>Hello</p></body></html>';
+    expect(stripEmailHead(html)).toBe(
+      '<html><style>p { margin: 0 }</style><style>/* wrapper <head></head> */ .later { color: blue }</style><body><p>Hello</p></body></html>');
+  });
+
+  it('does not end the head at a </head> inside a comment, title or script', () => {
+    for (const inner of ['<!-- old </head> -->', '<title>a </head> b</title>', '<script>var s = "</head>";</script>']) {
+      expect(stripEmailHead(`<head>${inner}<style>.keep{}</style></head><body>Hi</body>`))
+        .toBe('<style>.keep{}</style><body>Hi</body>');
+    }
+  });
+
+  it('falls back to the first </head> when a comment or raw-text element in the head never closes', () => {
+    expect(stripEmailHead('<head><style>.a{} </head><body>Hi</body>')).toBe('<body>Hi</body>');
+    expect(stripEmailHead('<head><!-- never closed </head><body>Hi</body>')).toBe('<body>Hi</body>');
+  });
+
+  it('stays linear on many unclosed style tags and comments in a head', () => {
+    for (const filler of ['<style>', '<!--', '<style></style>', '<!-- -->', '<p']) {
+      const html = `<head>${filler.repeat(40000)}</head><body>Hi</body>`;
+      const t = Date.now();
+      expect(stripEmailHead(html)).toContain('<body>Hi</body>');
+      expect(Date.now() - t).toBeLessThan(500);
+    }
+  });
 });
 
 // ── sanitizeEmail ──────────────────────────────────────────────────────────
@@ -79,6 +109,19 @@ describe('sanitizeEmail — malformed markup', () => {
     const out = sanitizeEmail('<html><head><style>p{color:red}</style><body><p>Je bezorging is bijgewerkt</p></body></head></html>');
     expect(out).toContain('<p>Je bezorging is bijgewerkt</p>');
     expect(out).toContain('p{color:red}');
+  });
+
+  // #904, as an Intercom template had it: a CSS comment mentioning "<head></head>", followed in
+  // the same block by markup the sender's tooling left there, then more rules.
+  it('keeps CSS after a "<head></head>" in a style comment out of the message text', () => {
+    const out = sanitizeEmail('<html><head><style>p { margin: 0 }</style>'
+      + '<style>/* Injected into the wrapper <head></head>\n<p style="color: #0a0a0a">x</p> */\n.leaked-rule { color: blue }\n</style>'
+      + '</head><body><p>Hello world</p></body></html>');
+    const visible = out.replace(/<style\b[^>]*>[^<]*(?:<(?!\/style>)[^<]*)*<\/style>/gi, '');
+    expect(visible).not.toContain('leaked-rule');
+    expect(visible).not.toContain('*/');
+    expect(visible).toContain('<p>Hello world</p>');
+    expect(out).toContain('.leaked-rule { color: blue }');
   });
 
   it('does not let a stray </td> close a cell of the outer table', () => {

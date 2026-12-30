@@ -37,7 +37,9 @@ function indexOfCi(str, needle, from) {
 // and content ends at the nearest close (indexOf — same as lazy `[\s\S]*?`). When no
 // `>` or close exists at/after an opener, none exists for any later opener either
 // (positions only advance), so we stop — exactly what the regex would leave unmatched.
-function scanPaired(str, openNameRe, closeLiteral, transform) {
+// `findClose` finds the close from where the content starts (the nearest one by default). When
+// it finds none, the scan stops there, as it does for the default.
+function scanPaired(str, openNameRe, closeLiteral, transform, findClose = (s, from) => indexOfCi(s, closeLiteral, from)) {
   let out = '';
   let pos = 0;
   let m;
@@ -46,7 +48,7 @@ function scanPaired(str, openNameRe, closeLiteral, transform) {
     const gt = str.indexOf('>', m.index);
     if (gt === -1) break; // unterminated opening tag — no match, like [^>]*> would fail
     const contentStart = gt + 1;
-    const closeIdx = indexOfCi(str, closeLiteral, contentStart);
+    const closeIdx = findClose(str, contentStart);
     if (closeIdx === -1) break;
     const spanEnd = closeIdx + closeLiteral.length;
     out += str.slice(pos, m.index) + transform(str.slice(m.index, contentStart), str.slice(contentStart, closeIdx), str.slice(closeIdx, spanEnd));
@@ -98,15 +100,50 @@ function stripMsoConditionals(hc) {
   return out + hc.slice(pos);
 }
 
+// Elements whose content the HTML parser reads as plain text up to their own end tag, so a
+// `</head>` written inside one (a CSS comment such as `/* wrapper <head></head> */`, #904) is
+// text, not the end of the head.
+const RAW_TEXT_OPEN_RE = /<(style|script|title|textarea|noscript|xmp|iframe|noembed|noframes)\b/iy;
+const HEAD_CLOSE = '</head>';
+
+// Where a head whose content starts at `from` ends, as a browser's parser sees it: the first
+// `</head>` that is not inside a comment or a raw-text element. One forward pass, each skip
+// moving past what it skipped. A comment or raw-text element that never closes falls back to
+// the first `</head>` anywhere, as before: a browser would hide the rest of the document, and
+// dropping the head as before keeps such a message's body readable.
+function findHeadClose(str, from) {
+  let pos = from;
+  for (;;) {
+    const lt = str.indexOf('<', pos);
+    if (lt === -1) return -1;
+    if (str.startsWith('<!--', lt)) {
+      const end = str.indexOf('-->', lt + 4);
+      if (end === -1) return indexOfCi(str, HEAD_CLOSE, from);
+      pos = end + 3;
+      continue;
+    }
+    RAW_TEXT_OPEN_RE.lastIndex = lt;
+    const raw = RAW_TEXT_OPEN_RE.exec(str);
+    if (raw) {
+      const end = indexOfCi(str, `</${raw[1]}`, lt + raw[0].length);
+      if (end === -1) return indexOfCi(str, HEAD_CLOSE, from);
+      pos = end + 2;
+      continue;
+    }
+    if (str.slice(lt, lt + HEAD_CLOSE.length).toLowerCase() === HEAD_CLOSE) return lt;
+    pos = lt + 1;
+  }
+}
+
 export function stripEmailHead(html) {
   if (!html) return html;
-  return scanPaired(html, /<head\b/gi, '</head>', (_open, headContent) => {
+  return scanPaired(html, /<head\b/gi, HEAD_CLOSE, (_open, headContent) => {
     const noMso = stripMsoConditionals(headContent);
     // Rescue <style> blocks (layout CSS) from the head; drop everything else.
     let styles = '';
     scanPaired(noMso, /<style\b/gi, '</style>', (open, content, close) => { styles += open + content + close; return ''; });
     return styles;
-  });
+  }, findHeadClose);
 }
 
 
