@@ -38,6 +38,8 @@ import {
   isUnfinishedMailto,
   parseRecipientList,
   readPastedRecipientText,
+  formatRecipient,
+  quoteRecipientName,
 } from '../utils/recipientInput.js';
 import { resolveSignatureEnabled } from '../utils/composeSignature.js';
 import { undoWindowMs, trackHeldSend, reopenCompose, sendErrorText, SEND_UNCONFIRMED } from '../utils/heldSend.js';
@@ -247,21 +249,10 @@ function stripHtml(html) {
 function normalizeTo(arr) {
   if (!arr || !arr.length) return '';
   return arr.map(t => {
-    if (typeof t === 'string') return t;
-    if (t && (t.email || t.name)) {
-      if (t.name && t.email) {
-        // Quote display names that contain characters parseChips treats as delimiters
-        // (comma) or address syntax (< > "), so a name like "Lastname, FirstName" stays
-        // a single recipient instead of splitting into two. Embedded quotes are stripped
-        // rather than escaped so the quote-aware splitter never miscounts (backslash
-        // escapes aren't handled there); a double-quote inside a display name is
-        // vanishingly rare and cosmetic. The backend (parseAddress / nodemailer) parses
-        // the quoted form correctly. Fixes #224.
-        const name = /[",<>]/.test(t.name) ? `"${t.name.replace(/"/g, '')}"` : t.name;
-        return `${name} <${t.email}>`;
-      }
-      return t.email || t.name;
-    }
+    // Text too: a recipient saved before #956 can carry a name with an unquoted comma, which
+    // parseChips would split in two once the list is joined.
+    if (typeof t === 'string') return quoteRecipientName(t);
+    if (t && (t.email || t.name)) return formatRecipient(t.name, t.email);
     return '';
   }).filter(Boolean).join(', ');
 }
@@ -4882,8 +4873,7 @@ function ChipInput({ chips, onChipsChange, value, onChange, placeholder, autoFoc
   };
 
   const commitSuggestion = (contact) => {
-    const formatted = contact.name ? `${contact.name} <${contact.email}>` : contact.email;
-    onChipsChange([...chips, formatted]);
+    onChipsChange([...chips, formatRecipient(contact.name, contact.email)]);
     onChange('');
     clearSuggestions();
   };

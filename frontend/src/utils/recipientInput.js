@@ -12,6 +12,31 @@ function safeDecode(str) {
   }
 }
 
+// A recipient as "Name <address>". A display name with a comma, quote or angle bracket is quoted
+// (quotes inside it dropped: the splitter doesn't read backslash escapes), so splitting a list at
+// its commas keeps it one recipient (#224, #956). The backend parses the quoted form.
+export function formatRecipient(name, email) {
+  const clean = String(name || '').replace(/[\r\n]+/g, ' ').trim();
+  if (!clean || !email) return email || clean;
+  return `${/[",<>]/.test(clean) ? `"${clean.replace(/"/g, '')}"` : clean} <${email}>`;
+}
+
+// One recipient written as `Name, With Comma <address>` without quotes, as recipients picked from
+// suggestions were saved before #956: the name gets its quotes. Anything else comes back as it was,
+// including two recipients ("a@x.test, B <b@x.test>"), whose first part has an @.
+// Index and character-class checks only: a single regex for this backtracks quadratically on a
+// long run of commas.
+export function quoteRecipientName(text) {
+  const s = String(text).trim();
+  const open = s.lastIndexOf('<');
+  if (open <= 0 || !s.endsWith('>')) return text;
+  const name = s.slice(0, open).trim();
+  const address = s.slice(open + 1, -1);
+  if (!name.includes(',') || /["<>@]/.test(name)) return text;
+  if (/[<>\s]/.test(address) || !address.includes('@') || address.startsWith('@') || address.endsWith('@')) return text;
+  return formatRecipient(name, address);
+}
+
 // Splits a raw recipient string on commas and line breaks outside "..." and <...>.
 // `open` is true when the string ends inside an unclosed quote or angle bracket, so a typed
 // comma belongs to the recipient being written ("Smith, John" <john@example.com>).
@@ -207,7 +232,7 @@ export function parseRecipientList(str) {
       const name = namedMatch[1].trim();
       const expanded = expandMailtoUri(namedMatch[2], 0, copies);
       if (expanded.length === 1 && !/[<>]/.test(expanded[0])) {
-        parts.push(`${name} <${expanded[0]}>`);
+        parts.push(formatRecipient(name, expanded[0]));
       } else {
         parts.push(...expanded);
       }

@@ -75,6 +75,7 @@ import {
 import { createUndoableCommit, holdUndoable, registerUndoableSettler, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import { resolveConversationSelection, selectListedMessage } from '../utils/conversation.js';
 import { spamFolderPaths, selectionSpamAction } from '../utils/spamFolders.js';
+import { formatRecipient } from '../utils/recipientInput.js';
 
 // Folder icon for move picker
 function FolderIcon({ specialUse, size = 13 }) {
@@ -2819,7 +2820,7 @@ function MailboxList() {
     return arr.map(a => {
       if (typeof a === 'string') return a;
       const addr = a.address || a.email || '';
-      return (a.name && addr) ? `${a.name} <${addr}>` : (addr || a.name || '');
+      return formatRecipient(a.name, addr);
     }).filter(Boolean);
   };
 

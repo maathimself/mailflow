@@ -2,8 +2,10 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyRecipientPaste,
+  formatRecipient,
   isUnfinishedMailto,
   parseRecipientList,
+  quoteRecipientName,
   readPastedRecipientText,
 } from './recipientInput.js';
 
@@ -450,6 +452,49 @@ describe('cc and bcc of a mailto: link', () => {
     const started = Date.now();
     const parsed = parseRecipientList(`mailto:a@example.com?cc=${list}&bcc=${list}`);
     assert.equal(parsed.cc.length, 20000);
+    assert.ok(Date.now() - started < 500, `took ${Date.now() - started} ms`);
+  });
+});
+
+describe('formatRecipient (#224, #956)', () => {
+  test('quotes a name with a comma, quote or angle bracket, and leaves a plain one alone', () => {
+    assert.equal(formatRecipient('Vries, Jan de', 'jan@example.org'), '"Vries, Jan de" <jan@example.org>');
+    assert.equal(formatRecipient('Jan "JD" de Vries', 'jan@example.org'), '"Jan JD de Vries" <jan@example.org>');
+    assert.equal(formatRecipient('a<b', 'x@example.org'), '"a<b" <x@example.org>');
+    assert.equal(formatRecipient('Jan de Vries', 'jan@example.org'), 'Jan de Vries <jan@example.org>');
+  });
+  test('falls back to the address or the name, and flattens line breaks', () => {
+    assert.equal(formatRecipient('', 'jan@example.org'), 'jan@example.org');
+    assert.equal(formatRecipient(null, 'jan@example.org'), 'jan@example.org');
+    assert.equal(formatRecipient('Jan', ''), 'Jan');
+    assert.equal(formatRecipient('Jan\r\nde Vries', 'jan@example.org'), 'Jan de Vries <jan@example.org>');
+  });
+  test('stays one recipient when a list of them is joined and split again', () => {
+    const joined = [formatRecipient('Vries, Jan de', 'jan@example.org'), formatRecipient('Ann', 'ann@example.org')].join(', ');
+    assert.deepEqual(parseRecipientList(joined).parts, ['"Vries, Jan de" <jan@example.org>', 'Ann <ann@example.org>']);
+  });
+});
+
+describe('quoteRecipientName (#956)', () => {
+  test('quotes the name of one recipient saved with an unquoted comma', () => {
+    assert.equal(quoteRecipientName('Vries, Jan de <jan@example.org>'), '"Vries, Jan de" <jan@example.org>');
+    assert.equal(quoteRecipientName('  Vries, Jan de   <jan@example.org> '), '"Vries, Jan de" <jan@example.org>');
+  });
+  test('leaves everything else as it was', () => {
+    for (const text of [
+      '"Vries, Jan de" <jan@example.org>',
+      'Jan de Vries <jan@example.org>',
+      'jan@example.org',
+      'a@example.org, B <b@example.org>',
+      'Ann <ann@example.org>, Ben <ben@example.org>',
+      'Vries, Jan de',
+      'Vries, Jan <jan example.org>',
+      'Vries, Jan <@example.org>',
+    ]) assert.equal(quoteRecipientName(text), text);
+  });
+  test('stays linear on a long run of commas and spaces', () => {
+    const started = Date.now();
+    for (const text of [', '.repeat(200000), `${', '.repeat(200000)}<a@b.test>`, `a,${' '.repeat(200000)}<${'@'.repeat(200000)} >`]) quoteRecipientName(text);
     assert.ok(Date.now() - started < 500, `took ${Date.now() - started} ms`);
   });
 });
