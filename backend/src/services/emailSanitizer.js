@@ -111,14 +111,20 @@ const HEAD_CLOSE = '</head>';
 // moving past what it skipped. A comment or raw-text element that never closes falls back to
 // the first `</head>` anywhere, as before: a browser would hide the rest of the document, and
 // dropping the head as before keeps such a message's body readable.
-function findHeadClose(str, from) {
+//
+// The search for an end that is not there runs to the end of the string, so it may run only once
+// per document: after a fallback, `state.fellBack` makes every later head in the same document use
+// the plain first-`</head>` search. Without that, `'<head><!--</head>'.repeat(n)` repeated the
+// full-length search once per head, quadratic in the message size (seconds for a few hundred KB).
+function findHeadClose(str, from, state) {
+  if (state.fellBack) return indexOfCi(str, HEAD_CLOSE, from);
   let pos = from;
   for (;;) {
     const lt = str.indexOf('<', pos);
     if (lt === -1) return -1;
     if (str.startsWith('<!--', lt)) {
       const end = str.indexOf('-->', lt + 4);
-      if (end === -1) return indexOfCi(str, HEAD_CLOSE, from);
+      if (end === -1) { state.fellBack = true; return indexOfCi(str, HEAD_CLOSE, from); }
       pos = end + 3;
       continue;
     }
@@ -126,7 +132,7 @@ function findHeadClose(str, from) {
     const raw = RAW_TEXT_OPEN_RE.exec(str);
     if (raw) {
       const end = indexOfCi(str, `</${raw[1]}`, lt + raw[0].length);
-      if (end === -1) return indexOfCi(str, HEAD_CLOSE, from);
+      if (end === -1) { state.fellBack = true; return indexOfCi(str, HEAD_CLOSE, from); }
       pos = end + 2;
       continue;
     }
@@ -137,13 +143,14 @@ function findHeadClose(str, from) {
 
 export function stripEmailHead(html) {
   if (!html) return html;
+  const state = { fellBack: false };
   return scanPaired(html, /<head\b/gi, HEAD_CLOSE, (_open, headContent) => {
     const noMso = stripMsoConditionals(headContent);
     // Rescue <style> blocks (layout CSS) from the head; drop everything else.
     let styles = '';
     scanPaired(noMso, /<style\b/gi, '</style>', (open, content, close) => { styles += open + content + close; return ''; });
     return styles;
-  }, findHeadClose);
+  }, (str, from) => findHeadClose(str, from, state));
 }
 
 

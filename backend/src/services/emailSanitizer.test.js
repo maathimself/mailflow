@@ -100,6 +100,21 @@ describe('stripEmailHead', () => {
       expect(Date.now() - t).toBeLessThan(500);
     }
   });
+
+  // Each head with a comment or raw-text element that never closes searched to the end of the
+  // email again: 2.8 s for 332 KB, growing with the square of the size.
+  it('stays linear on many heads that each hold an unclosed comment or raw-text element', () => {
+    for (const unit of ['<head><!--</head>', '<head><style></head>', '<head><title></head>']) {
+      const html = unit.repeat(25000) + '<body>Hi</body>';
+      expect(fastestRunMs(() => stripEmailHead(html), 2), unit).toBeLessThan(500);
+      expect(fastestRunMs(() => sanitizeEmail(html), 2), unit).toBeLessThan(1000);
+    }
+  });
+
+  it('ends later heads at their first </head> once one head fell back', () => {
+    expect(stripEmailHead('<head><!--</head><b>x</b><head><style>.k{}</style></head><body>Hi</body>'))
+      .toBe('<b>x</b><style>.k{}</style><body>Hi</body>');
+  });
 });
 
 // ── sanitizeEmail ──────────────────────────────────────────────────────────
