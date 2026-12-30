@@ -507,12 +507,13 @@ export const api = {
 
   // Search
   // unreadOnly is the list's Unread filter: the server already reads is:unread in the query.
-  search: (q, accountId, { offset = 0, limit, folder, unreadOnly } = {}) => {
+  search: (q, accountId, { offset = 0, limit, folder, unreadOnly, includeTrashSpam } = {}) => {
     const params = new URLSearchParams({ q: unreadOnly ? `${q} is:unread` : q });
     if (accountId) params.set('accountId', accountId);
     if (limit) params.set('limit', limit);
     if (folder) params.set('folder', folder);
     if (offset) params.set('offset', offset);
+    if (includeTrashSpam) params.set('includeTrashSpam', 'true');
     return request('GET', `/search?${params}`);
   },
   suggestContacts: (q) => request('GET', `/search/contacts?q=${encodeURIComponent(q)}`),

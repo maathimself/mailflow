@@ -413,6 +413,8 @@
     "noSearchResults": "Nebyly nalezeny žádné výsledky",
     "searching": "Hledání…",
     "noSearchResultsDesc": "Žádné výsledky pro {{query}}",
+    "includeTrashSpam": "Zahrnout koš a spam",
+    "searchScopeExpanded": "Hledání ve složce „{{folder}}“, v koši a ve spamu",
     "searchScopeNote": "Hledání pouze ve složce „{{folder}}“",
     "searchFailed": "Hledání se nezdařilo",
     "clearSearch": "Vymazat hledání",

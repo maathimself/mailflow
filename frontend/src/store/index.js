@@ -151,7 +151,7 @@ function expirePendingCounts() {
 // the list they left is still the one showing; otherwise that list loads them again when reopened.
 const removedFromView = new Map();
 const listViewOf = state => JSON.stringify([state.selectedAccountId ?? null, state.selectedFolder ?? null,
-  String(state.searchQuery || '').trim(), Boolean(state.searchAllFolders), state.activeGtdTab ?? null, Boolean(state.threadedView),
+  String(state.searchQuery || '').trim(), Boolean(state.searchAllFolders), Boolean(state.includeTrashSpam), state.activeGtdTab ?? null, Boolean(state.threadedView),
   listOrderFor(state.listSort, state.selectedAccountId, state.selectedFolder), state.listFilter ?? null]);
 // The rows the list showed, as it showed them, by id, until they are put back. A conversation
 // acted on as a whole is put back message by message from the pane's copies, which carry no
@@ -201,7 +201,7 @@ export const useStore = create((set, get) => ({
       // leaves: a cold load has nothing to clear, and clearing there would drop the reading
       // preferences seeded from localStorage until loadPreferences ran.
       ...(state.user && state.user.id !== user?.id ? {
-        messages: [], searchResults: [], searchQuery: '', selectedMessageId: null,
+        messages: [], searchResults: [], searchQuery: '', includeTrashSpam: false, selectedMessageId: null,
         threadMessages: {}, expandedThreadId: null,
         accounts: [], accountsReady: false, folders: {},
         notifications: [], backfillProgress: {},
@@ -293,7 +293,7 @@ export const useStore = create((set, get) => ({
       set({
         serverUnreadCounts: { total: 0, byAccount: {}, snapshots: {} }, pendingCounts: {},
         isLocked: true,
-        messages: [], searchResults: [], searchQuery: '',
+        messages: [], searchResults: [], searchQuery: '', includeTrashSpam: false,
         accounts: [], accountsReady: false,
         folders: {}, selectedMessageId: null,
         unreadCounts: { total: 0, byAccount: {} },
@@ -453,7 +453,7 @@ export const useStore = create((set, get) => ({
         threadMessages: {},
         showContacts: false,
         roleViewFolders: null,
-        ...(navChanged && wasScopedSearch ? { searchQuery: '' } : {}),
+        ...(navChanged && wasScopedSearch ? { searchQuery: '', includeTrashSpam: false } : {}),
       };
     });
   },
@@ -870,8 +870,9 @@ export const useStore = create((set, get) => ({
     messageWindows: state.messageWindows.map(w => w.winId === winId ? { ...w, ...rect } : w),
   })),
   closeAllMessageWindows: () => set({ messageWindows: [] }),
-  searchQuery: '',
-  setSearchQuery: (q) => set(state => q === state.searchQuery ? {} : { searchQuery: q,
+  searchQuery: '', includeTrashSpam: false,
+  setIncludeTrashSpam: (includeTrashSpam) => set({ includeTrashSpam }),
+  setSearchQuery: (q) => set(state => q === state.searchQuery ? {} : { searchQuery: q, includeTrashSpam: false,
     replyDrafts: {}, replyDraftRevision: state.replyDraftRevision + 1 }),
   isSearching: false,
   setIsSearching: (v) => set({ isSearching: v }),

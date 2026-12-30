@@ -64,6 +64,7 @@ describe('archiveViewKey', () => {
       { activeCategory: 'updates' },
       { currentPage: 2 },
       { searchAllFolders: true },
+      { includeTrashSpam: true },
       { activeGtdTab: 'todo' },
       { pageSize: 100 },
       { scrollMode: 'infinite' },

@@ -35,7 +35,7 @@ const TRASH_FOLDER_SQL = `(special_use = '\\Trash'
 const DRAFTS_FOLDER_SQL = `(special_use = '\\Drafts'
   OR (lower(name) IN ('drafts', 'draft') AND ${TOP_LEVEL_FOLDER_SQL}))`;
 // Spam has no top-level rule: providers file it under many localized names (see resolveSpamFolder).
-const SPAM_FOLDER_SQL = `(special_use = '\\Junk'
+export const SPAM_FOLDER_SQL = `(special_use = '\\Junk'
   OR lower(name) ~ '(spam|junk|bulk|indesiderata|spamverdacht|courrier ind|posta indesiderata)')`;
 
 // True for a draft, in a query over messages aliased `m`: flagged \Draft, or held in the account's

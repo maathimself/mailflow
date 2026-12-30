@@ -115,6 +115,34 @@ describe('MessageList search states (#592)', () => {
     assert.equal(container().querySelector('[role="status"]'), null);
   });
 
+  test('Trash/Spam is opt-in even after empty results and resets with the query', async () => {
+    await mount();
+    const toggle = () => [...container().querySelectorAll('label')]
+      .find(label => label.textContent.includes('messageList.includeTrashSpam'))?.querySelector('input');
+    assert.equal(toggle(), undefined);
+    await search('Synthetic');
+    await settle();
+    assert.doesNotMatch(await respond({ messages: [] }), /includeTrashSpam/);
+    assert.equal(toggle().checked, false);
+    await React.act(async () => toggle().click());
+    await settle();
+    assert.match(await respond({ messages: [hit('a')] }), /includeTrashSpam=true/);
+    assert.equal(toggle().checked, true);
+    await search('Synthetic edit');
+    assert.equal(toggle().checked, false);
+    await settle();
+    assert.doesNotMatch(await respond({ messages: [] }), /includeTrashSpam/);
+    await React.act(async () => toggle().click());
+    await search('');
+    await search('Synthetic edit');
+    assert.equal(toggle().checked, false);
+    await search('in:sent Synthetic');
+    assert.equal(toggle(), undefined);
+    await search('in:all Synthetic');
+    assert.equal(toggle().checked, false);
+    await search('');
+  });
+
   test('shows the results once they arrive', async () => {
     await mount();
     await search('Synthetic');

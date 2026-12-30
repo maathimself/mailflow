@@ -74,7 +74,7 @@ import {
 } from '../utils/threadedArchive.js';
 import { createUndoableCommit, holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import { resolveConversationSelection, selectListedMessage } from '../utils/conversation.js';
-import { spamFolderPaths, selectionSpamAction } from '../utils/spamFolders.js';
+import { SPAM_NAME_RE, spamFolderPaths, selectionSpamAction } from '../utils/spamFolders.js';
 
 // Folder icon for move picker
 function FolderIcon({ specialUse, size = 13 }) {
@@ -162,23 +162,22 @@ export default function MessageList() {
 // (in:sent, in:all) win over the folder param, so a note naming the open folder would mislead
 // then. The operator pattern is the route's own.
 const SEARCH_OPERATOR_PATTERN = /(-?)\b(from|to|subject|has|is|after|before|in):("([^"]*)"|(\S+))/gi;
-function queryNamesSearchFolder(query) {
+function querySearchFolder(query) {
+  let folder = null;
   for (const match of String(query || '').matchAll(SEARCH_OPERATOR_PATTERN)) {
     const value = (match[4] !== undefined ? match[4] : match[5] || '').trim();
-    if (match[2].toLowerCase() === 'in' && value) return true;
+    if (match[2].toLowerCase() === 'in' && value) folder = value.toLowerCase();
   }
-  return false;
+  return folder;
 }
 
-// Whether the server leaves the open folder out of an all-folder search. The search route drops
-// Trash from every all-folder search (shouldExcludeTrashFromSearch, trashFolderExclusionCondition),
-// so "Search all folders" offered from Trash would empty the results. The rule is the route's own:
-// the \Trash-flagged folder, or one named with "trash" or "deleted". A folder that is Trash only by
-// the account's folder mapping stays searched, so it keeps the button.
-function allFolderSearchSkips(folder, path) {
-  if (String(folder?.special_use ?? '').toLowerCase() === '\\trash') return true;
+// Avoid offering "Search all folders" when it would drop the current folder.
+function allFolderSearchSkips(folder, path, mappings) {
+  if (path && (path === mappings?.trash || path === mappings?.spam)) return true;
+  const flag = String(folder?.special_use ?? '').toLowerCase();
   const name = String(folder?.name ?? path ?? '').toLowerCase();
-  return name.includes('trash') || name.includes('deleted');
+  return flag === '\\trash' || flag === '\\junk' || SPAM_NAME_RE.test(name)
+    || name.includes('trash') || name.includes('deleted');
 }
 
 function MailboxList() {
@@ -202,7 +201,7 @@ function MailboxList() {
     folders, favoriteFolders, recentFolders, addFavoriteFolder, removeFavoriteFolder, setSelectedAccount,
     categorizationEnabled, categoryCounts, categoryTotals, setCategoryCounts, adjustCategoryCount,
     markReadBehavior, markReadDelay,
-    searchAllFolders, setSearchAllFolders,
+    searchAllFolders, setSearchAllFolders, includeTrashSpam, setIncludeTrashSpam,
     activeGtdTab, setActiveGtdTab, gtdSections, enabledPlugins,
     openMessageWindow, setFolders, roleViewFolders, setRoleViewFolders,
   } = useStore();
@@ -254,6 +253,8 @@ function MailboxList() {
   // user toggled "search all folders". An in: operator in the query overrides this
   // server-side. undefined = search all folders.
   const searchFolder = (!isUnified && !searchAllFolders) ? selectedFolder : undefined;
+  const explicitFolder = querySearchFolder(searchQuery);
+  const showTrashSpam = !explicitFolder || explicitFolder === 'all';
   const searchPageSize = Math.max(1, Math.min(Number(pageSize) || 50, 200));
   const undoableNotifications = notifications.filter(n => n.onUndo);
   const undoBarHost = useUndoBarHost();
@@ -398,6 +399,7 @@ function MailboxList() {
     activeCategory,
     currentPage,
     searchAllFolders,
+    includeTrashSpam,
     activeGtdTab,
     pageSize,
     scrollMode,
@@ -767,7 +769,7 @@ function MailboxList() {
     const seq = ++searchSeq.current;
     searchTimer.current = setTimeout(async () => {
       try {
-        const data = await api.search(searchQuery, selectedAccountId || undefined, { offset: 0, limit: searchPageSize, folder: searchFolder, unreadOnly });
+        const data = await api.search(searchQuery, selectedAccountId || undefined, { offset: 0, limit: searchPageSize, folder: searchFolder, unreadOnly, includeTrashSpam });
         if (searchSeq.current !== seq) return;
         searchFetchedOffsetRef.current = data.messages.length;
         setSearchResults(applyReadGuard(data.messages));
@@ -787,7 +789,7 @@ function MailboxList() {
       }
     }, 300);
     return () => clearTimeout(searchTimer.current);
-  }, [searchQuery, selectedAccountId, searchFolder, searchPageSize, unreadOnly, searchReloadToken, unifiedInboxAccountKey, applyReadGuard, setIsSearching, setSearchResults]);
+  }, [searchQuery, selectedAccountId, searchFolder, searchPageSize, unreadOnly, includeTrashSpam, searchReloadToken, unifiedInboxAccountKey, applyReadGuard, setIsSearching, setSearchResults]);
 
   // Re-run an active search (and refresh the folder view) after inbox rules run, since
   // rules can move messages out of the searched folder and a search snapshot would
@@ -813,7 +815,7 @@ function MailboxList() {
     setSearchLoadMoreFailed(false);
     try {
       const offset = searchFetchedOffsetRef.current;
-      const data = await api.search(qSnapshot, selectedAccountId || undefined, { offset, limit: searchPageSize, folder: searchFolder, unreadOnly });
+      const data = await api.search(qSnapshot, selectedAccountId || undefined, { offset, limit: searchPageSize, folder: searchFolder, unreadOnly, includeTrashSpam });
       // Discard results if the query, account or folder changed while we were fetching
       if (searchSeq.current !== seq || useStore.getState().searchQuery !== qSnapshot) return;
       searchFetchedOffsetRef.current = offset + data.messages.length;
@@ -827,14 +829,14 @@ function MailboxList() {
       // A page asked for by a replaced search must not end the current one's.
       if (searchSeq.current === seq) setSearchLoadingMore(false);
     }
-  }, [searchQuery, selectedAccountId, searchFolder, searchPageSize, unreadOnly, searchLoadingMore, applyReadGuard]);
+  }, [searchQuery, selectedAccountId, searchFolder, searchPageSize, unreadOnly, includeTrashSpam, searchLoadingMore, applyReadGuard]);
 
   const prefetchSearchAfterRemoval = useCallback(async (offset) => {
     const qSnapshot = useStore.getState().searchQuery;
     if (!qSnapshot.trim()) return;
     const seq = searchSeq.current;
     try {
-      const data = await api.search(qSnapshot, selectedAccountId || undefined, { offset, limit: searchPageSize, folder: searchFolder, unreadOnly });
+      const data = await api.search(qSnapshot, selectedAccountId || undefined, { offset, limit: searchPageSize, folder: searchFolder, unreadOnly, includeTrashSpam });
       if (searchSeq.current !== seq || useStore.getState().searchQuery !== qSnapshot) return;
       searchFetchedOffsetRef.current = Math.max(searchFetchedOffsetRef.current, offset + data.messages.length);
       const additions = applyReadGuard(data.messages);
@@ -851,7 +853,7 @@ function MailboxList() {
     } catch (err) {
       console.error('Search prefetch after delete failed:', err);
     }
-  }, [selectedAccountId, searchFolder, searchPageSize, unreadOnly, applyReadGuard]);
+  }, [selectedAccountId, searchFolder, searchPageSize, unreadOnly, includeTrashSpam, applyReadGuard]);
 
   // Infinite scroll + scroll-to-top visibility
   const handleScroll = useCallback(() => {
@@ -2993,8 +2995,8 @@ function MailboxList() {
       : isUnified ? t('sidebar.allInboxes') : folderLabel;
   // The scope note names the folder as the header does outside a search.
   const searchScopeLabel = isSnoozedView ? t('sidebar.snoozed') : folderLabel;
-  // From Trash the note offers no widening: the server's all-folder search skips Trash.
-  const offerAllFolders = !allFolderSearchSkips(selectedFolderCounts, selectedFolder);
+  const offerAllFolders = includeTrashSpam
+    || !allFolderSearchSkips(selectedFolderCounts, selectedFolder, selectedAccount?.folder_mappings);
 
   // A role view's counts are its folders' (roleViewFolders, from the list).
   const roleViewFolderCounts = isRoleViewList
@@ -3731,23 +3733,36 @@ function MailboxList() {
         </div>
       )}
 
-      {searchQuery.trim() && displayMessages.length > 0 && (
+      {searchQuery.trim() && (showTrashSpam || displayMessages.length > 0) && (
         <div style={{
           display: 'flex', alignItems: 'center', flexShrink: 0,
-          height: 34, boxSizing: 'border-box', padding: '0 14px',
+          minHeight: 34, gap: 10, flexWrap: 'wrap', boxSizing: 'border-box', padding: '0 14px',
           color: 'var(--text-tertiary)', fontSize: 12,
           borderBottom: '1px solid var(--border-subtle)',
         }}>
-          {isSearching && (
-            <div role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-              <div aria-hidden="true" style={{
-                width: 14, height: 14, flexShrink: 0,
-                border: '2px solid var(--border)', borderTopColor: 'var(--accent)',
-                borderRadius: '50%', animation: 'spin 0.8s linear infinite',
-              }} />
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t('messageList.searching')}</span>
-            </div>
+          {showTrashSpam && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 32, cursor: 'pointer', color: 'var(--text-secondary)' }}>
+              <input
+                type="checkbox"
+                checked={includeTrashSpam}
+                onChange={e => setIncludeTrashSpam(e.target.checked)}
+                style={{ margin: 0, accentColor: 'var(--accent)' }}
+              />
+              {t('messageList.includeTrashSpam')}
+            </label>
           )}
+          <div style={{ display: 'flex', alignItems: 'center', height: 34, minWidth: 0, flex: 1 }}>
+            {isSearching && displayMessages.length > 0 && (
+              <div role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                <div aria-hidden="true" style={{
+                  width: 14, height: 14, flexShrink: 0,
+                  border: '2px solid var(--border)', borderTopColor: 'var(--accent)',
+                  borderRadius: '50%', animation: 'spin 0.8s linear infinite',
+                }} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t('messageList.searching')}</span>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -4061,14 +4076,14 @@ function MailboxList() {
 
         {/* Scope reminder while a folder-scoped search is active — recent matches
             often live in other folders, which otherwise reads as broken search. */}
-        {searchQuery.trim() && searchFolder && !queryNamesSearchFolder(searchQuery) && (
+        {searchQuery.trim() && searchFolder && !explicitFolder && (
           <div style={{
             display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
             padding: '6px 14px', fontSize: 12, color: 'var(--text-tertiary)',
             borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-secondary)',
           }}>
             <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {t('messageList.searchScopeNote', { folder: searchScopeLabel })}
+              {t(includeTrashSpam ? 'messageList.searchScopeExpanded' : 'messageList.searchScopeNote', { folder: searchScopeLabel })}
             </span>
             {offerAllFolders && (
               <button
