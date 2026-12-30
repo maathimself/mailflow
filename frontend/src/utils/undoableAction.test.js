@@ -181,8 +181,37 @@ describe('settleUndoables (#954)', () => {
   });
 
   it('gives up with false after the timeout, so the caller can refuse to go on', async () => {
-    holdUndoable(() => new Promise(() => {}), 60_000);
+    let answer;
+    holdUndoable(() => new Promise(resolve => { answer = resolve; }), 60_000);
     assert.equal(await settleUndoables({ timeoutMs: 20 }), false);
+    // Still unanswered, so a second try waits for it too.
+    assert.equal(await settleUndoables({ timeoutMs: 20 }), false);
+    answer();
+    assert.equal(await settleUndoables({ timeoutMs: 20 }), true);
+  });
+
+  it('waits for an action whose timer already fired and whose request is still on its way', async () => {
+    let answer;
+    const log = [];
+    holdUndoable(() => new Promise(resolve => { answer = resolve; }).then(() => log.push('move answered')), 1);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(typeof answer, 'function', 'the timer fired and sent the move');
+    let settled = false;
+    const settling = settleUndoables().then(v => { settled = true; return v; });
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(settled, false, 'the empty waits for the move already sent');
+    answer();
+    assert.equal(await settling, true);
+    assert.deepEqual(log, ['move answered']);
+  });
+
+  it('waits for work a settler or timer hands to trackUndoable, and forgets it once answered', async () => {
+    let answer;
+    undoableAction.trackUndoable(new Promise((resolve, reject) => { answer = reject; }));
+    assert.equal(await settleUndoables({ timeoutMs: 20 }), false);
+    answer(new Error('refused'));
+    assert.equal(await settleUndoables({ timeoutMs: 20 }), true);
+    assert.equal(await settleUndoables({ timeoutMs: 20 }), true);
   });
 
   it('resolves true at once with nothing held', async () => {

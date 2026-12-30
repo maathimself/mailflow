@@ -72,7 +72,7 @@ import {
   invalidateThreadLoad,
   isCurrentThreadLoad,
 } from '../utils/threadedArchive.js';
-import { createUndoableCommit, holdUndoable, registerUndoableSettler, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
+import { createUndoableCommit, holdUndoable, registerUndoableSettler, releaseUndoable, trackUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import { resolveConversationSelection, selectListedMessage } from '../utils/conversation.js';
 import { spamFolderPaths, selectionSpamAction } from '../utils/spamFolders.js';
 import { formatRecipient } from '../utils/recipientInput.js';
@@ -1274,7 +1274,7 @@ function MailboxList() {
       : (inboxUnreadByAccount(deleteMessages).get(message.account_id) || 0);
     if (unreadDelta > 0) decrementUnread(message.account_id, unreadDelta, { undoable: true });
 
-    const timer = setTimeout(async () => {
+    const runDelete = async () => {
       pendingDeleteTimers.current.delete(key);
       try {
         if (ids.length > 1) {
@@ -1309,8 +1309,9 @@ function MailboxList() {
           body: ids.length > 1 ? t('messageList.bulkDeleted.failBody', { count: ids.length }) : t('messageList.deleted.failBody'),
         });
       }
-    }, UNDO_COMMIT_DELAY_MS);
-    pendingDeleteTimers.current.set(key, { timer, message: visibleMessage, ids });
+    };
+    const timer = setTimeout(() => trackUndoable(runDelete()), UNDO_COMMIT_DELAY_MS);
+    pendingDeleteTimers.current.set(key, { timer, run: runDelete, message: visibleMessage, ids });
     addNotification({
       title: ids.length > 1 ? t('messageList.bulkDeleted.title', { count: ids.length }) : t('messageList.deleted.title'),
       body: ids.length > 1 ? t('messageList.bulkDeleted.body') : t('messageList.deleted.body'),
@@ -1486,8 +1487,15 @@ function MailboxList() {
       pendingDeleteTimers.current.clear();
       return sent;
     };
+    // Emptying a folder sends them through their own timer path instead: in batches the server
+    // accepts, and a delete that fails puts its rows back and says so, as it would after the window.
+    const settleDeletes = () => {
+      const pending = [...pendingDeleteTimers.current.values()];
+      pendingDeleteTimers.current.clear();
+      return pending.map(({ timer, run }) => { clearTimeout(timer); return trackUndoable(run()); });
+    };
     window.addEventListener('mailflow:will-lock', flushDeletes);
-    const unregister = registerUndoableSettler(flushDeletes);
+    const unregister = registerUndoableSettler(settleDeletes);
     return () => {
       window.removeEventListener('mailflow:will-lock', flushDeletes);
       unregister();
@@ -1770,7 +1778,7 @@ function MailboxList() {
     setSelectionModeActive(false);
     setShowFolderPicker(false);
     let undone = false;
-    const timer = setTimeout(async () => {
+    const runDelete = async () => {
       pendingDeleteTimers.current.delete(key);
       if (undone) return;
       const chunks = [];
@@ -1798,8 +1806,9 @@ function MailboxList() {
       if (useStore.getState().searchQuery.trim()) {
         setSearchReloadToken(token => token + 1);
       }
-    }, UNDO_COMMIT_DELAY_MS);
-    pendingDeleteTimers.current.set(key, { timer, message: msgs[0], ids: deleteIds });
+    };
+    const timer = setTimeout(() => trackUndoable(runDelete()), UNDO_COMMIT_DELAY_MS);
+    pendingDeleteTimers.current.set(key, { timer, run: runDelete, message: msgs[0], ids: deleteIds });
     addNotification({
       title: t('messageList.bulkDeleted.title', { count: deleteIds.length }),
       body: t('messageList.bulkDeleted.body'),
