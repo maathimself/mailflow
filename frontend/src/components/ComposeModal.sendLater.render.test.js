@@ -189,7 +189,7 @@ describe('Send later on desktop', () => {
     const editor = document.querySelector('.ProseMirror');
     await key(editor, 'Enter', { ctrlKey: true, shiftKey: true });
     const morning = preset('tomorrowMorning');
-    assert.match(morning.textContent, /^compose\.scheduleSend\.tomorrowMorning[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}, 8:00\sAM$/);
+    assert.match(morning.textContent, /^compose\.scheduleSend\.tomorrowMorning[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}(, \d{4})?, 8:00\sAM$/);
     assert.match(preset('tomorrowAfternoon').textContent, /1:00\sPM$/);
     const later = preset('laterToday');
     assert.equal(Boolean(later), new Date().getHours() < 16, 'Later today shows only before 4:00 PM');
