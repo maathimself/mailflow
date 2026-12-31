@@ -65,6 +65,8 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { useStore } = await import('../store/index.js');
 const Sidebar = (await import('./Sidebar.jsx')).default;
+const { api } = await import('../utils/api.js');
+const { holdUndoable } = await import('../utils/undoableAction.js');
 
 const ACCOUNT = { id: 'acct-1', email_address: 'a@example.com', name: 'A', color: '#6366f1', enabled: true, include_in_unified_inbox: true, folder_mappings: {} };
 const FOLDERS = [
@@ -132,5 +134,23 @@ describe('Sidebar: emptying a role folder names it as the sidebar does (#623)', 
     await mount();
     assert.equal(await chooseFromMenu('Projects', 'Delete folder'),
       'Delete folder "Projects"? All messages in it will be permanently deleted.');
+  });
+});
+
+describe('Sidebar: an email rescued while the question is open is not deleted with the folder (#954)', () => {
+  test('it is moved first, and emptying is asked about again', async () => {
+    const calls = [];
+    const real = api.emptyFolder;
+    api.emptyFolder = async () => { calls.push('empty'); };
+    try {
+      await mount();
+      assert.ok(await chooseFromMenu('Spam', 'Empty folder'));
+      holdUndoable(async () => { await new Promise(r => setTimeout(r, 5)); calls.push('rescued'); }, 60_000);
+      await React.act(async () => { byText('button', 'Delete').click(); await new Promise(r => setTimeout(r, 30)); });
+      assert.deepEqual(calls, ['rescued'], 'the first confirmation only sent the rescue');
+      assert.ok(byText('button', 'Delete'), 'it asks again');
+      await React.act(async () => { byText('button', 'Delete').click(); await new Promise(r => setTimeout(r, 5)); });
+      assert.deepEqual(calls, ['rescued', 'empty']);
+    } finally { api.emptyFolder = real; }
   });
 });

@@ -27,6 +27,16 @@ export function trackUndoable(work) {
   return tracked;
 }
 
+// Wraps a handler that reads something (a conversation's messages) before it holds its action. The
+// email has not moved while that read runs, and nothing is held yet, so it counts as in flight.
+export function tracksUndoable(handler) {
+  return (...args) => {
+    const work = handler(...args);
+    trackUndoable(work);
+    return work;
+  };
+}
+
 // Cancels a held action. Returns whether it was still pending: false once it has run (its timer
 // fired, or a flush sent it), when an Undo can no longer take it back.
 export function releaseUndoable(id) {
@@ -37,17 +47,23 @@ export function releaseUndoable(id) {
 export function flushUndoables() {
   for (const [id, run] of [...held]) {
     releaseUndoable(id);
-    try { run({ flushing: true }); } catch { /* each action handles its own failure */ }
+    try { trackUndoable(run({ flushing: true })); } catch { /* each action handles its own failure */ }
   }
 }
 
 // Actions held outside this module (MessageList keeps its own delete timers) register a settler:
-// a function that sends them now and returns their requests' promises.
-const settlers = new Set();
+// a function that sends them now and returns their requests' promises, and one that says whether
+// it holds any.
+const settlers = new Map();
 
-export function registerUndoableSettler(settle) {
-  settlers.add(settle);
+export function registerUndoableSettler(settle, holdsAny = () => false) {
+  settlers.set(settle, holdsAny);
   return () => settlers.delete(settle);
+}
+
+// Whether any action is still being prepared, in its undo window, or sent and not yet answered.
+export function undoablesPending() {
+  return held.size > 0 || inFlight.size > 0 || [...settlers.values()].some(holdsAny => holdsAny());
 }
 
 // Sends every action still in its undo window now, and resolves once their requests, and those of
@@ -56,24 +72,31 @@ export function registerUndoableSettler(settle) {
 // false. For a step that must not overlap them: emptying a folder while an email rescued from it
 // is still waiting to be moved out would delete that email for good (#954). Unlike a flush, the
 // page stays, so the actions run as they would when their timer fires.
+//
+// Goes on until nothing is left: an action taken while it waits, or one still reading its
+// conversation when it started, is sent and waited for as well.
 export async function settleUndoables({ timeoutMs = 20000 } = {}) {
-  const runs = [];
-  for (const [id, run] of [...held]) {
-    releaseUndoable(id);
-    try { runs.push(trackUndoable(run())); } catch { /* each action handles its own failure */ }
-  }
-  for (const settle of [...settlers]) {
-    try { runs.push(...(settle() || [])); } catch { /* as above */ }
-  }
-  runs.push(...inFlight);
-  if (!runs.length) return true;
-  let timer;
-  const done = await Promise.race([
-    Promise.allSettled(runs).then(() => true),
-    new Promise(resolve => { timer = setTimeout(() => resolve(false), timeoutMs); }),
-  ]);
-  clearTimeout(timer);
-  return done;
+  const deadline = Date.now() + timeoutMs;
+  do {
+    const runs = [];
+    for (const [id, run] of [...held]) {
+      releaseUndoable(id);
+      try { runs.push(trackUndoable(run())); } catch { /* each action handles its own failure */ }
+    }
+    for (const settle of [...settlers.keys()]) {
+      try { runs.push(...(settle() || [])); } catch { /* as above */ }
+    }
+    runs.push(...inFlight);
+    if (!runs.length) return true;
+    let timer;
+    const answered = await Promise.race([
+      Promise.allSettled(runs).then(() => true),
+      new Promise(resolve => { timer = setTimeout(() => resolve(false), Math.max(0, deadline - Date.now())); }),
+    ]);
+    clearTimeout(timer);
+    if (!answered) return false;
+  } while (undoablesPending());
+  return true;
 }
 
 export function createUndoableCommit({

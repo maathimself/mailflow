@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import AccountMark from './AccountMark.jsx';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/index.js';
@@ -31,7 +31,7 @@ import { ArchiveIcon, MenuPopup } from './MessageActions.jsx';
 import { SCHEDULED_VIEW } from '../utils/scheduledCompose.js';
 import { SendLaterIcon } from './SendLater.jsx';
 import { describeAccountError, needsSignIn } from '../utils/accountErrors.js';
-import { holdUndoable, releaseUndoable, settleUndoables, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
+import { holdUndoable, releaseUndoable, settleUndoables, tracksUndoable, undoablesPending, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import { holdRemoval } from '../utils/pendingDeletes.js';
 
 const ICONS = {
@@ -335,7 +335,7 @@ export default function Sidebar() {
     return () => document.removeEventListener('dragend', clear);
   }, [clearFolderDrag]);
 
-  const handleMsgDrop = useCallback(async (e, targetAccountId, targetFolder) => {
+  const holdMsgDrop = useCallback(async (e, targetAccountId, targetFolder) => {
     e.preventDefault();
     setMsgDragTarget(null);
     const raw = e.dataTransfer.getData('application/x-mailflow-message');
@@ -447,6 +447,7 @@ export default function Sidebar() {
       },
     });
   }, [t]);
+  const handleMsgDrop = useMemo(() => tracksUndoable(holdMsgDrop), [holdMsgDrop]);
 
   const [showProfile, setShowProfile] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -694,6 +695,12 @@ export default function Sidebar() {
       message: t('sidebar.confirmEmpty', { name }),
       account: accountLabel,
       onConfirm: async () => {
+        // An action taken since the question was asked goes first as well, and then it is asked
+        // again: had that action failed, its email would be back in the folder, unseen.
+        if (undoablesPending()) {
+          await handleEmptyFolder(accountId, folderPath);
+          return;
+        }
         try {
           // The server empties in the background now (202) and broadcasts folder_emptied when
           // done, so the UI never blocks on a large folder. Show progress; the WebSocket handler
