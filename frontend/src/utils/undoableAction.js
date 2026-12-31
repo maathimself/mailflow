@@ -7,12 +7,18 @@ export const UNDO_COMMIT_DELAY_MS = UNDO_WINDOW_MS + 250;
 // screen locks. Deletes keep their own flush in MessageList.
 const held = new Map();
 
+// How many actions have started since the page loaded. A question asked at one count and answered
+// at another was asked before the latest action, whether or not that one is over.
+let started = 0;
+export const undoablesStarted = () => started;
+
 // setTimeout for an action in its undo window. Cancel it with releaseUndoable. A flush runs it with
 // { flushing: true }: the page is about to go (or lock), so the action must send its request
 // without first waiting on another one (re-reading a conversation), which would never answer.
 export function holdUndoable(run, ms) {
   const id = setTimeout(() => { held.delete(id); trackUndoable(run()); }, ms);
   held.set(id, run);
+  started++;
   return id;
 }
 
@@ -24,6 +30,7 @@ const inFlight = new Set();
 export function trackUndoable(work) {
   const tracked = Promise.resolve(work).catch(() => {}).finally(() => inFlight.delete(tracked));
   inFlight.add(tracked);
+  started++;
   return tracked;
 }
 

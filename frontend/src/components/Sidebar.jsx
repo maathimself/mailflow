@@ -31,7 +31,7 @@ import { ArchiveIcon, MenuPopup } from './MessageActions.jsx';
 import { SCHEDULED_VIEW } from '../utils/scheduledCompose.js';
 import { SendLaterIcon } from './SendLater.jsx';
 import { describeAccountError, needsSignIn } from '../utils/accountErrors.js';
-import { holdUndoable, releaseUndoable, settleUndoables, tracksUndoable, undoablesPending, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
+import { holdUndoable, releaseUndoable, settleUndoables, tracksUndoable, undoablesPending, undoablesStarted, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import { holdRemoval } from '../utils/pendingDeletes.js';
 
 const ICONS = {
@@ -691,13 +691,15 @@ export default function Sidebar() {
     // asks about and reports Trash (#623).
     const name = folderDisplayNameForPath(folderPath, t, account?.folder_mappings, folders[accountId]);
     const accountLabel = account?.name || account?.email_address || '';
+    const askedAt = undoablesStarted();
     setConfirmDialog({
       message: t('sidebar.confirmEmpty', { name }),
       account: accountLabel,
       onConfirm: async () => {
         // An action taken since the question was asked goes first as well, and then it is asked
-        // again: had that action failed, its email would be back in the folder, unseen.
-        if (undoablesPending()) {
+        // again, even when it is already over: if it failed, its email is back in the folder, and the
+        // error is behind this question.
+        if (undoablesPending() || undoablesStarted() !== askedAt) {
           await handleEmptyFolder(accountId, folderPath);
           return;
         }

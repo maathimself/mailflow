@@ -153,4 +153,20 @@ describe('Sidebar: an email rescued while the question is open is not deleted wi
       assert.deepEqual(calls, ['rescued', 'empty']);
     } finally { api.emptyFolder = real; }
   });
+
+  test('it is asked about again when a move made meanwhile is already over: it may have failed', async () => {
+    let emptied = 0;
+    const real = api.emptyFolder;
+    api.emptyFolder = async () => { emptied++; };
+    try {
+      await mount();
+      assert.ok(await chooseFromMenu('Spam', 'Empty folder'));
+      holdUndoable(async () => {}, 1);
+      await new Promise(r => setTimeout(r, 15));
+      await React.act(async () => { byText('button', 'Delete').click(); await new Promise(r => setTimeout(r, 10)); });
+      assert.equal(emptied, 0);
+      await React.act(async () => { byText('button', 'Delete').click(); await new Promise(r => setTimeout(r, 10)); });
+      assert.equal(emptied, 1);
+    } finally { api.emptyFolder = real; }
+  });
 });

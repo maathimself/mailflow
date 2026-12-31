@@ -2696,7 +2696,9 @@ function MailboxList() {
           if (next.size === 0) setSelectionModeActive(false);
         }
         addNotification({ title: t('message.snoozed.title'), body: snoozedMsg.subject || t('common.noSubject') });
-        companionsRead.then(withIds => api.snoozeMessage(snoozedMsg.id, untilIso, withIds)).then(() => {
+        const snoozing = companionsRead.then(withIds => api.snoozeMessage(snoozedMsg.id, untilIso, withIds));
+        trackUndoable(snoozing); // the read before the request counts too
+        snoozing.then(() => {
           snoozeHold.settle();
           if (threadRow) invalidateThreadCache(threadId);
           return refreshCounts();
