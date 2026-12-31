@@ -61,6 +61,26 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('stop-word body search 
     await database?.end();
   });
 
+  it('finds sent mail by To and Cc values, not JSON keys or another account’s mail', async () => {
+    await database.query('BEGIN');
+    try {
+      await database.query(`
+        INSERT INTO messages(id, account_id, folder, to_addresses, cc_addresses) VALUES
+          ('direct', 'main', 'Sent', '[{"name":"Linden","email":"sales@acme.test"}]', NULL),
+          ('copy', 'main', 'Sent', NULL, '[{"name":"Maple","address":"info@acme.test"}]'),
+          ('private', 'other', 'Sent', '[{"email":"sales@acme.test"}]', NULL);
+      `);
+      const scope = { folder: 'Sent' };
+      expect(await search('ACME', scope)).toEqual(['copy', 'direct']);
+      expect(await search('linden', scope)).toEqual(['direct']);
+      expect(await search('acme -maple', scope)).toEqual(['direct']);
+      expect(await search('email', scope)).toEqual([]);
+      expect(await search('to:acme', scope)).toEqual(['copy', 'direct']);
+    } finally {
+      await database.query('ROLLBACK');
+    }
+  });
+
   it('matches every word across hydrated bodies and metadata within the authorized scope', async () => {
     expect(await search('how are we doing Orion')).toEqual(['body', 'split']);
     expect(await search('how are we doing Orion', { accountId: 'other' })).toEqual(['body', 'split']);
@@ -130,6 +150,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('stop-word body search 
     try {
       const result = await database.query(`SELECT ${freeTextTermCondition(1, 2)} AS matched FROM
         (SELECT ''::text AS from_name, ''::text AS from_email, ''::text AS subject,
+          NULL::jsonb AS to_addresses, NULL::jsonb AS cc_addresses,
           ''::tsvector AS search_vector, 'runs swiftly'::text AS body_text, 'stem'::text AS id) m`,
       ['%the running%', 'the running']);
       expect(result.rows[0].matched).toBe(true);
@@ -164,6 +185,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('stop-word body search 
     for (const [padding, expected] of [[599997, true], [599998, false], [600000, false]]) {
       const result = await database.query(`SELECT ${condition} AS matched FROM
         (SELECT ''::text AS from_name, ''::text AS from_email, ''::text AS subject,
+          NULL::jsonb AS to_addresses, NULL::jsonb AS cc_addresses,
           ''::tsvector AS search_vector, repeat('界', $3::int) || ' we ' AS body_text, NULL::text AS id) m`,
       ['%we%', 'we', padding]);
       expect(result.rows[0].matched, String(padding)).toBe(expected);
@@ -182,6 +204,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('stop-word body search 
       const result = await database.query(`SELECT ${condition} AS positive,
         NOT coalesce(${condition},false) AS negative FROM
         (SELECT NULL::text AS from_name, NULL::text AS from_email, NULL::text AS subject,
+          NULL::jsonb AS to_addresses, NULL::jsonb AS cc_addresses,
           NULL::tsvector AS search_vector, $3::text AS body_text, NULL::text AS id) m`, [`%${term}%`, term, body]);
       const present = body !== null && tokens.includes(term);
       // Absent body matches may be SQL NULL through nullable metadata; route negation coalesces it.
