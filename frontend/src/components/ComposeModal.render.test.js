@@ -1739,6 +1739,91 @@ describe('pasting into the signature and the quoted message', () => {
   });
 });
 
+// Minimizing takes the quoted message's element off the page, and so does crossing the phone width,
+// whose layout has its own. The new element has to come back with what the old one held (#963).
+describe('the quoted message when its element is replaced', () => {
+  const posted = [];
+  const quote = () => [...document.querySelectorAll('[contenteditable]')].find(el => !el.closest('.ProseMirror') && el.textContent.includes('Original'));
+  const press = (title) => React.act(async () => { document.querySelector(`button[title="${title}"]`).click(); });
+  const minimizeAndRestore = async () => {
+    await press('compose.toolbar.minimize');
+    assert.equal(document.querySelector('.ProseMirror'), null, 'precondition: the composer is minimized');
+    await React.act(async () => { [...document.querySelectorAll('div')].findLast(el => el.textContent === 'Re: Rink').click(); });
+    assert.ok(document.querySelector('.ProseMirror'), 'precondition: the composer is back');
+  };
+  // useMobile follows the media query, so its listeners are what a rotated phone reaches.
+  const widthListeners = new Set();
+  const setPhone = (matches) => React.act(async () => { for (const fn of [...widthListeners]) fn({ matches }); });
+  let realMatchMedia;
+  before(() => {
+    realMatchMedia = window.matchMedia;
+    window.matchMedia = (query) => ({
+      matches: false, addListener() {}, removeListener() {},
+      addEventListener: (_type, fn) => { if (query === '(max-width: 767px)') widthListeners.add(fn); },
+      removeEventListener: (_type, fn) => widthListeners.delete(fn),
+    });
+  });
+  after(() => { window.matchMedia = realMatchMedia; });
+
+  async function withReply(run) {
+    posted.length = 0;
+    saved.length = 0;
+    useStore.setState({
+      plaintextEmail: false, notifications: [], composing: false, composeData: null, prepareComposeSwitch: null,
+      accounts: [{ id: 'acct', enabled: true, email_address: 'me@example.invalid', name: 'Me', color: '#fff' }],
+    });
+    api.post = async (path, payload) => { posted.push({ path, payload }); return { ok: true }; };
+    // The <style> makes the sanitized quote differ from the one the composer was opened with.
+    useStore.getState().openCompose({
+      accountId: 'acct', isReply: true, to: ['Bob <bob@example.invalid>'], cc: [], subject: 'Re: Rink', body: '',
+      quotedBodyHtml: '<style>p { margin: 0 }</style><p>Original message</p>',
+    });
+    const root = createRoot(document.getElementById('root'));
+    try {
+      await React.act(async () => { root.render(React.createElement(ComposeModal)); });
+      await React.act(async () => {});
+      assert.ok(quote(), 'precondition: the quoted message is shown');
+      await run();
+    } finally {
+      await React.act(async () => root.unmount());
+    }
+  }
+  const send = async () => {
+    await React.act(async () => { [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'compose.send').click(); });
+    await React.act(async () => {});
+    assert.equal(posted.length, 1);
+    return posted[0].payload.quotedBodyHtml;
+  };
+
+  test('minimizing keeps it, with the edits made to it, and it is sent', () => withReply(async () => {
+    await React.act(async () => { quote().querySelector('p').textContent = 'Original, shortened'; });
+    await minimizeAndRestore();
+    await minimizeAndRestore();
+    assert.equal(quote()?.textContent, 'Original, shortened');
+    assert.match(await send(), /<p>Original, shortened<\/p>/);
+  }));
+
+  test('switching between the desktop and phone layouts keeps it too', () => withReply(async () => {
+    await React.act(async () => { quote().querySelector('p').textContent = 'Original, shortened'; });
+    const onPhone = () => [...document.querySelectorAll('button')].some(b => b.textContent === 'compose.replyAll');
+    assert.equal(onPhone(), false, 'precondition: it opens in the desktop layout');
+    await setPhone(true);
+    assert.equal(onPhone(), true, 'precondition: the phone layout is shown');
+    assert.equal(quote()?.textContent, 'Original, shortened');
+    await setPhone(false);
+    assert.match(await send(), /<p>Original, shortened<\/p>/);
+  }));
+
+  test('an untouched reply is not saved as a draft while minimized, and closes without asking', () => withReply(async () => {
+    await press('compose.toolbar.minimize');
+    await hideTab();
+    assert.equal(saved.length, 0, 'nothing was typed, so nothing is saved');
+    await React.act(async () => { [...document.querySelectorAll('div')].findLast(el => el.textContent === 'Re: Rink').click(); });
+    await press('compose.toolbar.close');
+    assert.equal(useStore.getState().composing, false, 'it closed without a question');
+  }));
+});
+
 // Locking swaps the mail view for the lock screen, which unmounts the composer. It reopens on
 // unlock from the store, so it has to leave its current state there, not what it was opened with.
 describe('locking the screen while composing', () => {
