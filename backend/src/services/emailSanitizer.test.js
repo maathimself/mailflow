@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { logger } from './logger.js';
+import { settleCids, withoutCidMarker } from '../utils/cidRefs.js';
 import {
   stripEmailHead,
+  stripStoredHead,
   sealStyleText,
   sanitizeEmail,
   sanitizeSignature,
@@ -1184,5 +1186,103 @@ describe('sanitizeEmail — quoted history marker (#782)', () => {
   it('drops any other type value, and type on other elements', () => {
     expect(sanitizeEmail('<blockquote type="text/javascript">x</blockquote>')).toBe('<blockquote>x</blockquote>');
     expect(sanitizeEmail('<div type="cite">x</div>')).toBe('<div>x</div>');
+  });
+});
+
+describe('stripStoredHead', () => {
+  it('never turns style text into markup by cutting a <head> out of it', () => {
+    for (const cut of ['<head></head>', '<head>x</head>', '<HEAD a="b"></HEAD>', '<head><style></head>']) {
+      const stored = sanitizeEmail(`<style>.a{}</sty${cut}le><form action="https://x.invalid"><img src=x onerror="alert(1)"></form></style><p>hi</p>`);
+      const served = stripStoredHead(stored);
+      const outsideStyle = served.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
+      expect(outsideStyle, cut).not.toMatch(/<form|onerror/i);
+      expect(outsideStyle, cut).toContain('<p>hi</p>');
+      expect(stripStoredHead(served), cut).toBe(served);
+    }
+  });
+
+  it('still drops a real head stored by the first releases, and keeps its styles', () => {
+    expect(stripStoredHead('<html><head><title>T</title><style>.k{}</style></head><body>Hi</body></html>'))
+      .toBe('<html><style>.k{}</style><body>Hi</body></html>');
+    expect(stripStoredHead('<p>Hi</p>')).toBe('<p>Hi</p>');
+    expect(stripStoredHead(null)).toBeNull();
+  });
+});
+
+describe('stripEmailHead: Outlook conditionals', () => {
+  it('stays linear when many openers share one distant bracket', () => {
+    const html = `<head>${'<!--[if '.repeat(80_000)}]x--></head>`;
+    expect(fastestRunMs(() => stripEmailHead(html), 2)).toBeLessThan(500);
+  });
+});
+
+describe("MailFlow's own markers inside a sender's CSS", () => {
+  it('are left as text, so removing the real ones never makes markup', () => {
+    for (const marker of ['<!--mf-light-only-->', '<!--mf-cids-settled:3-->', '<!--mf-cids-settled:2-->', '<!--mf-cids-settled-->']) {
+      const stored = settleCids(sanitizeEmail(`<style>.a{}</sty${marker}le><form action="https://x.invalid"><img src=x onerror="alert(1)"></form></style><p>hi</p>`), true);
+      const { html, lightOnly } = splitDarkScheme(withoutCidMarker(stored));
+      expect(html.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ''), marker).toBe('<p>hi</p>');
+      expect(lightOnly, marker).toBe(false);
+    }
+  });
+});
+
+describe('edits made as a stored email is served', () => {
+  const EVIL = '<form action="https://x.invalid"><img src=x onerror="alert(1)"></form>';
+  const outsideStyle = html => html.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '');
+  const edits = {
+    blockRemoteImages, rewriteAnchorHrefs, rewriteEbayImageserUrls,
+    proxyRemoteImages: html => proxyRemoteImages(html, raw => `/p?u=${encodeURIComponent(raw)}`),
+  };
+
+  it('leave tag look-alikes in CSS text alone, so none joins into an end tag', () => {
+    for (const cut of [' srcset="https://x/a"', ' src="https://x/a"', ' href="x"', ' background="https://x/a"']) {
+      for (const tag of ['<img ', '<a ']) {
+        const stored = sanitizeEmail(`<style>${tag}</sty${cut}le>${EVIL}</style><p>hi</p>`);
+        for (const [name, edit] of Object.entries(edits)) expect(outsideStyle(edit(stored)), `${name} ${tag}${cut}`).toBe('<p>hi</p>');
+      }
+    }
+  });
+
+  it('keep an unwrapped eBay image address inside its attribute', () => {
+    const wrap = url => `https://svcs.ebay.com/imageser/x?imageUrl=${encodeURIComponent(url)}`;
+    const stored = sanitizeEmail(`<img src="${wrap(wrap('https://a.invalid/?a=1&b="><form>'))}">`);
+    const served = rewriteEbayImageserUrls(stored);
+    expect(served).not.toContain('<form');
+    expect(served).toContain('src="https://a.invalid/?a=1&amp;b=&quot;&gt;&lt;form&gt;"');
+  });
+
+  it('stay linear on unclosed look-alikes in CSS', () => {
+    for (const unit of ['<img ', '<a ', '<img src=', 'svcs.ebay.com/imageser<img ']) {
+      const stored = sanitizeEmail(`<style>${unit.repeat(20_000)}</style>`);
+      for (const [name, edit] of Object.entries(edits)) expect(fastestRunMs(() => edit(stored), 2), `${name} ${unit}`).toBeLessThan(500);
+    }
+  });
+});
+
+describe('serve-time edits and the <style> tag itself', () => {
+  const proxy = html => proxyRemoteImages(html, raw => `/p?u=${encodeURIComponent(raw)}`);
+
+  it('blocks and proxies an image its attributes name', () => {
+    const stored = sanitizeEmail('<style style="display:block;height:20px;background:url(https://t.invalid/x.png)">.a{}</style><p>hi</p>');
+    expect(stored).toContain('t.invalid');
+    expect(hasRemoteImages(stored)).toBe(true);
+    expect(blockRemoteImages(stored)).not.toContain('t.invalid');
+    expect(proxy(stored)).not.toContain('https://t.invalid');
+  });
+
+  it('does not take a <style> written in an attribute for a block', () => {
+    for (const q of ['"', "'"]) {
+      const html = `<p title=${q}a > <style>${q}>x</p><img src="https://t.invalid/a.png"><p>it's</p><img src="https://t.invalid/b.png">`;
+      expect(blockRemoteImages(html), q).not.toContain('t.invalid');
+      expect(proxy(html), q).not.toContain('"https://t.invalid');
+    }
+  });
+
+  it('stays linear over many tags, quotes and blocks', () => {
+    for (const unit of ['<p title="a">x</p>', '<style>.a{}</style>', "<p>it's</p>", '<p title="']) {
+      const html = unit.repeat(40_000);
+      expect(fastestRunMs(() => rewriteAnchorHrefs(html), 2), unit).toBeLessThan(500);
+    }
   });
 });

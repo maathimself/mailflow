@@ -12,7 +12,7 @@ import { imapManager } from '../index.js';
 import { extractImapError } from '../services/imapError.js';
 import { isConnectionRefusal } from '../services/imapManager.js';
 import { CARRIED_COLUMNS, rememberDroppedRows } from '../services/movedRowCarry.js';
-import { stripEmailHead, blockRemoteImages, rewriteEbayImageserUrls, rewriteAnchorHrefs, splitDarkScheme, proxyRemoteImages, remoteImageRefs } from '../services/emailSanitizer.js';
+import { stripStoredHead, withoutStyles, blockRemoteImages, rewriteEbayImageserUrls, rewriteAnchorHrefs, splitDarkScheme, proxyRemoteImages, remoteImageRefs } from '../services/emailSanitizer.js';
 import {
   imageProxyPath, proxyWidth, fetchProxiedImage, createUserLimiter, createBackgroundLimiter,
   IMAGE_PROXY_SLOW_HEADERS_TIMEOUT_MS, IMAGE_PROXY_SLOW_TIMEOUT_MS,
@@ -557,11 +557,12 @@ router.get('/messages/:id/body', async (req, res) => {
   // A body fetched completely is marked settled and not fetched again for references
   // that can never resolve (utils/cidRefs.js, #595).
   const hasCidRefs  = needsCidRefetch(message.body_html);
+  const bodyTags = withoutStyles(message.body_html);
   const hasHttpImgs = message.body_html && (
     // <img src="http://"> cached before the http→https upgrade
-    /<img[^>]+src=["']http:\/\//i.test(message.body_html) ||
+    /<img[^>]+src=["']http:\/\//i.test(bodyTags) ||
     // background="http://" on table/td/tr elements (marketing email table layouts)
-    /background=["']http:\/\//i.test(message.body_html) ||
+    /background=["']http:\/\//i.test(bodyTags) ||
     // CSS url(http://) in inline style attributes or <style> blocks
     /url\(\s*['"]?http:\/\//i.test(message.body_html)
   );
@@ -579,7 +580,7 @@ router.get('/messages/:id/body', async (req, res) => {
   const serveCached = async () => {
     // Apply head-stripping to already-cached HTML so emails stored before this
     // fix was deployed are cleaned up immediately on first view.
-    let html = message.body_html ? stripEmailHead(message.body_html) : null;
+    let html = message.body_html ? stripStoredHead(message.body_html) : null;
     if (html !== message.body_html) {
       // Update cache so subsequent views don't need to re-strip
       query('UPDATE messages SET body_html = $1 WHERE id = $2', [sanitizeDbText(html), id]).catch(() => {});
@@ -598,7 +599,7 @@ router.get('/messages/:id/body', async (req, res) => {
     // normalisation was added to sanitizeEmail().  Without this, clicking such links
     // in the sandboxed iframe resolves them against the mailflow origin and opens a
     // new mailflow tab instead of the sender's website.
-    if (html && /<a\b[^>]*\shref=["'](?!https?:\/\/|mailto:|cid:|tel:|\/\/|[#/.])/i.test(html)) {
+    if (html && /<a\b[^>]*\shref=["'](?!https?:\/\/|mailto:|cid:|tel:|\/\/|[#/.])/i.test(withoutStyles(html))) {
       const rewritten = rewriteAnchorHrefs(html);
       if (rewritten !== html) {
         html = rewritten;
@@ -986,7 +987,7 @@ function cachedImageRefs(key) {
   return hit && Date.now() - hit.at < IMAGE_REFS_TTL_MS ? hit.refs : null;
 }
 function imageRefsFor(key, stored) {
-  const served = rewriteAnchorHrefs(rewriteEbayImageserUrls(stripEmailHead(stored)));
+  const served = rewriteAnchorHrefs(rewriteEbayImageserUrls(stripStoredHead(stored)));
   const refs = new Map([...remoteImageRefs(served), ...remoteImageRefs(stored)]);
   imageRefsCache.delete(key);
   imageRefsCache.set(key, { refs, at: Date.now() });

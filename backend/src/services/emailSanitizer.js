@@ -70,6 +70,59 @@ export function sealStyleText(css) {
   return css.replace(/<(\/?)(style)/gi, '<\\$1$2');
 }
 
+// Where the tag opening at `start` ends (its `>`), or -1. A `>` inside a quoted value is not it.
+function tagEnd(html, start) {
+  let quote = '';
+  let last = ''; // the last character that is not a space: only after `=` does a quote open a value
+  for (let i = start + 1; i < html.length; i++) {
+    const c = html[i];
+    if (quote) {
+      if (c === quote) { quote = ''; last = c; }
+    } else if (c === '>') {
+      return i;
+    } else if ((c === '"' || c === "'") && last === '=') {
+      quote = c;
+    } else if (c !== ' ' && c !== '\n' && c !== '\t' && c !== '\r' && c !== '\f') {
+      last = c;
+    }
+  }
+  return -1;
+}
+
+// Applies `edit` to sanitized HTML outside the text of its <style> blocks. The edits below look for
+// tags, and what looks like a tag in a <style> is the sender's CSS: an edit there could join the
+// text around what it removed into a real end tag, and unclosed look-alikes made the searches
+// quadratic. The <style> tag itself is edited, as its attributes can name an image. Whole tags are
+// read, since a draft's quoted email can hold `<style>` as text in an attribute.
+function editOutsideStyles(html, edit) {
+  let out = '';
+  let pos = 0;
+  const tagRe = /<[a-z]/gi;
+  const styleRe = /<style(?=[\s/>])/iy;
+  while (tagRe.exec(html) !== null) {
+    const start = tagRe.lastIndex - 2;
+    const end = tagEnd(html, start);
+    if (end === -1) break;
+    tagRe.lastIndex = end + 1;
+    styleRe.lastIndex = start;
+    if (!styleRe.test(html)) continue;
+    out += edit(html.slice(pos, end + 1));
+    const close = indexOfCi(html, '</style', end + 1);
+    if (close === -1) return out + html.slice(end + 1); // never closed: CSS to the end
+    out += html.slice(end + 1, close);
+    pos = close;
+    tagRe.lastIndex = close + 1;
+  }
+  return out + edit(html.slice(pos));
+}
+
+// The HTML without its CSS, for a search that looks for tags.
+export function withoutStyles(html) {
+  let out = '';
+  if (html) editOutsideStyles(html, piece => { out += piece; return ''; });
+  return out;
+}
+
 function rewriteStyleBlocks(html, rewrite) {
   return scanPaired(html, /<style\b/gi, '</style>', (open, content, close) => open + sealStyleText(rewrite(content)) + close);
 }
@@ -83,12 +136,13 @@ function stripMsoConditionals(hc) {
   let out = '';
   let pos = 0;
   let m;
+  let rb = -1; // the ']' found last, reused until the scan passes it: many openers may share one
   while ((m = openRe.exec(hc)) !== null) {
     const after = m.index + m[0].length;
     let k = after;
     while (k < hc.length && /\s/.test(hc[k])) k++;
     if (hc[k] === '!') { openRe.lastIndex = after; continue; } // <!--[if !mso]> — keep
-    const rb = hc.indexOf(']', after);
+    if (rb < after) rb = hc.indexOf(']', after);
     if (rb === -1) break;
     if (hc[rb + 1] !== '>') { openRe.lastIndex = after; continue; } // ']' not immediately '>' — no match
     const endIdx = indexOfCi(hc, END, rb + 2);
@@ -148,9 +202,18 @@ export function stripEmailHead(html) {
     const noMso = stripMsoConditionals(headContent);
     // Rescue <style> blocks (layout CSS) from the head; drop everything else.
     let styles = '';
-    scanPaired(noMso, /<style\b/gi, '</style>', (open, content, close) => { styles += open + content + close; return ''; });
+    scanPaired(noMso, /<style\b/gi, '</style>', (open, content, close) => { styles += open + sealStyleText(content) + close; return ''; });
     return styles;
   }, (str, from) => findHeadClose(str, from, state));
+}
+
+// stripEmailHead for a stored body, which is sanitized already. The first releases kept <head> in
+// it; since then `<head` can only be text inside a <style> block. Cutting that out would join the
+// text around it, and `</sty<head></head>le>` became a real end tag, so what followed it in the CSS
+// was served as markup nothing had checked. Escaped as sealStyleText does, it stays CSS text.
+export function stripStoredHead(html) {
+  if (!html || !/<head\b/i.test(html)) return html;
+  return stripEmailHead(rewriteStyleBlocks(html, css => css.replace(/<(head)\b/gi, '<\\$1')));
 }
 
 
@@ -183,7 +246,7 @@ function normalizeHref(href) {
 // stored before href normalisation was added to sanitizeEmail().
 export function rewriteAnchorHrefs(html) {
   if (!html) return html;
-  return html.replace(
+  return editOutsideStyles(html, piece => piece.replace(
     /(<a\b[^>]*?\s)href=(["'])([^"']*)\2/gi,
     (match, pre, q, raw) => {
       const normalized = normalizeHref(raw);
@@ -191,7 +254,7 @@ export function rewriteAnchorHrefs(html) {
       if (normalized === raw) return match;
       return `${pre}href=${q}${normalized}${q}`;
     }
-  );
+  ));
 }
 
 // eBay's imageser service (svcs.ebay.com/imageser) wraps real product images
@@ -217,7 +280,7 @@ function unwrapEbayImgUrl(url) {
 // it before parsing the URL.
 export function rewriteEbayImageserUrls(html) {
   if (!html || !html.includes('svcs.ebay.com/imageser')) return html;
-  return html.replace(
+  return editOutsideStyles(html, piece => piece.replace(
     /(<img\b[^>]*?\s)src=(["'])(https:\/\/svcs\.ebay\.com\/imageser\/[^"']*)\2/gi,
     (match, pre, q, url) => {
       try {
@@ -225,12 +288,12 @@ export function rewriteEbayImageserUrls(html) {
         const u = new URL(cleanUrl);
         if (u.hostname === 'svcs.ebay.com' && u.pathname.startsWith('/imageser/')) {
           const direct = u.searchParams.get('imageUrl');
-          if (direct && direct.startsWith('https://')) return `${pre}src=${q}${direct}${q}`;
+          if (direct && direct.startsWith('https://')) return `${pre}src="${encodeAttr(direct)}"`;
         }
       } catch { /* invalid URL — leave src unchanged */ }
       return match;
     }
-  );
+  ));
 }
 
 // Upgrade http:// → https:// inside CSS url() expressions.
@@ -433,8 +496,10 @@ function declaresLightOnly(html) {
 const DARK_STYLE_OPEN = `<style ${DARK_SCHEME_STYLE_ATTR} media="not all">`;
 export function splitDarkScheme(stored) {
   if (typeof stored !== 'string') return { html: stored, darkCss: null, lightOnly: false };
-  const lightOnly = stored.includes(LIGHT_ONLY_MARKER);
-  let html = lightOnly ? stored.split(LIGHT_ONLY_MARKER).join('') : stored;
+  // The marker is only ever first. Anywhere else it is text in the sender's own CSS, and cutting it
+  // out would join what is around it into a real end tag (see stripStoredHead).
+  const lightOnly = stored.startsWith(LIGHT_ONLY_MARKER);
+  let html = lightOnly ? stored.slice(LIGHT_ONLY_MARKER.length) : stored;
   let darkCss = null;
   const start = html.lastIndexOf(DARK_STYLE_OPEN);
   const end = start === -1 ? -1 : html.indexOf('</style>', start);
@@ -1038,17 +1103,8 @@ export function hasRemoteImages(html) {
   return blockRemoteImages(html) !== html;
 }
 
-// Rewrite remote http/https image references so the browser makes no network requests.
-// data: and cid: sources are always left intact.
-// Never call this on HTML that will be written back to the database — apply only at
-// response time so the canonical cached body remains unmodified.
-//
-// This is the first line only: the email frame also forbids remote images, fonts and media in its
-// Content-Security-Policy whenever a body is served blocked (remoteImagesBlocked), which stops what
-// no pattern here can foresee (CSS escapes, for one).
-export function blockRemoteImages(html) {
-  if (!html) return html;
-
+// blockRemoteImages for everything outside <style> blocks.
+function blockRemoteTagImages(html) {
   // Block <img src="https://..."> — replace with a dimension-preserving SVG placeholder
   // so no network request fires.  A plain data:, produces a 0×0 image; emails that use
   // height:auto CSS (like marketing templates) would then collapse all images to 0px tall,
@@ -1092,6 +1148,20 @@ export function blockRemoteImages(html) {
       return blocked === css ? match : `${attr}"${encodeAttr(blocked)}"`;
     }
   );
+  return out;
+}
+
+// Rewrite remote http/https image references so the browser makes no network requests.
+// data: and cid: sources are always left intact.
+// Never call this on HTML that will be written back to the database — apply only at
+// response time so the canonical cached body remains unmodified.
+//
+// This is the first line only: the email frame also forbids remote images, fonts and media in its
+// Content-Security-Policy whenever a body is served blocked (remoteImagesBlocked), which stops what
+// no pattern here can foresee (CSS escapes, for one).
+export function blockRemoteImages(html) {
+  if (!html) return html;
+  let out = editOutsideStyles(html, blockRemoteTagImages);
 
   // Block remote CSS loads inside <style> blocks: remote @imports dropped, url(...) and
   // image-set() URLs made inert.
@@ -1122,28 +1192,32 @@ function rewriteRemoteImageRefs(html, replace) {
     const raw = doubleQuoted ?? singleQuoted;
     return `${pre}${q}${replace(raw, remoteUrlOf(decodeAttr(raw)))}${q}`;
   };
-  let out = html.replace(/(<img\b[^>]*?\ssrc=)(?:"(\s*(?:https?:)?\/\/[^"]*)"|'(\s*(?:https?:)?\/\/[^']*)')/gi, attrUrl);
-  out = out.replace(
-    /(<img\b[^>]*?\ssrcset=)(?:"([^"]*)"|'([^']*)')/gi,
-    (_, pre, doubleQuoted, singleQuoted) => {
-      const q = doubleQuoted === undefined ? "'" : '"';
-      const value = doubleQuoted ?? singleQuoted;
-      return `${pre}${q}${mapSrcsetUrls(value, raw => (remote(raw) ? replace(raw, remoteUrlOf(decodeAttr(raw))) : raw))}${q}`;
-    },
-  );
-  out = out.replace(/(\sbackground=)(?:"(\s*(?:https?:)?\/\/[^"]*)"|'(\s*(?:https?:)?\/\/[^']*)')/gi, attrUrl);
-  // An inline style is read decoded, as the browser reads it; each URL is replaced as it is
-  // written in the HTML (encodeAttr of its decoded text, which is how sanitized HTML writes it).
-  out = out.replace(
-    /(\sstyle=)(?:"([^"]*)"|'([^']*)')/gi,
-    (match, attr, doubleQuoted, singleQuoted) => {
-      const css = decodeAttr(doubleQuoted ?? singleQuoted);
-      const rewritten = rewriteCssUrls(css, (kind, url, token) => (kind === 'import'
-        ? token.text
-        : `${token.before}${replace(encodeAttr(token.value), remoteUrlOf(url))}${token.after}`));
-      return rewritten === css ? match : `${attr}"${encodeAttr(rewritten)}"`;
-    },
-  );
+  const rewriteTags = (piece) => {
+    let out = piece.replace(/(<img\b[^>]*?\ssrc=)(?:"(\s*(?:https?:)?\/\/[^"]*)"|'(\s*(?:https?:)?\/\/[^']*)')/gi, attrUrl);
+    out = out.replace(
+      /(<img\b[^>]*?\ssrcset=)(?:"([^"]*)"|'([^']*)')/gi,
+      (_, pre, doubleQuoted, singleQuoted) => {
+        const q = doubleQuoted === undefined ? "'" : '"';
+        const value = doubleQuoted ?? singleQuoted;
+        return `${pre}${q}${mapSrcsetUrls(value, raw => (remote(raw) ? replace(raw, remoteUrlOf(decodeAttr(raw))) : raw))}${q}`;
+      },
+    );
+    out = out.replace(/(\sbackground=)(?:"(\s*(?:https?:)?\/\/[^"]*)"|'(\s*(?:https?:)?\/\/[^']*)')/gi, attrUrl);
+    // An inline style is read decoded, as the browser reads it; each URL is replaced as it is
+    // written in the HTML (encodeAttr of its decoded text, which is how sanitized HTML writes it).
+    out = out.replace(
+      /(\sstyle=)(?:"([^"]*)"|'([^']*)')/gi,
+      (match, attr, doubleQuoted, singleQuoted) => {
+        const css = decodeAttr(doubleQuoted ?? singleQuoted);
+        const rewritten = rewriteCssUrls(css, (kind, url, token) => (kind === 'import'
+          ? token.text
+          : `${token.before}${replace(encodeAttr(token.value), remoteUrlOf(url))}${token.after}`));
+        return rewritten === css ? match : `${attr}"${encodeAttr(rewritten)}"`;
+      },
+    );
+    return out;
+  };
+  let out = editOutsideStyles(html, rewriteTags);
   out = rewriteStyleBlocks(out, content => rewriteCssUrls(content, (kind, url, token) => (kind === 'import'
     ? token.text
     : `${token.before}${replace(token.value, remoteUrlOf(url))}${token.after}`)));
@@ -1204,7 +1278,7 @@ const dimension = (tag, name) => {
 // widest, when one image is used more than once. What the image proxy fits the image to.
 function shownWidths(html) {
   const out = new Map();
-  for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
+  for (const m of withoutStyles(html).matchAll(/<img\b[^>]*>/gi)) {
     const tag = m[0];
     const src = tag.match(/\ssrc=(?:"([^"]*)"|'([^']*)')/i);
     const width = dimension(tag, 'width');
@@ -1218,7 +1292,7 @@ function shownWidths(html) {
 // The src of every <img> in `html` sized at TINY px or less both ways, as written.
 function tinyImageSrcs(html) {
   const out = new Set();
-  for (const [tag] of html.matchAll(/<img\b[^>]*>/gi)) {
+  for (const [tag] of withoutStyles(html).matchAll(/<img\b[^>]*>/gi)) {
     const w = dimension(tag, 'width');
     const h = dimension(tag, 'height');
     if (w === null || h === null || w > TINY || h > TINY) continue;

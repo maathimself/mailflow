@@ -56,7 +56,11 @@ export function settleCids(html, complete) {
   return `${withoutCidMarker(html)}${CIDS_SETTLED}`;
 }
 
-// The body as it leaves MailFlow: the marker is for the cache only.
-export const withoutCidMarker = (html) => (typeof html === 'string'
-  ? [CIDS_SETTLED, ...LEGACY_CIDS_SETTLED].reduce((out, marker) => out.split(marker).join(''), html)
-  : html);
+// The body as it leaves MailFlow: the marker is for the cache only. It is only ever last. Anywhere
+// else it is text in the sender's own CSS, and cutting it out would join what is around it into a
+// real end tag (see stripStoredHead in emailSanitizer.js).
+export function withoutCidMarker(html) {
+  if (typeof html !== 'string') return html;
+  const marker = [CIDS_SETTLED, ...LEGACY_CIDS_SETTLED].find(m => html.endsWith(m));
+  return marker ? html.slice(0, -marker.length) : html;
+}
