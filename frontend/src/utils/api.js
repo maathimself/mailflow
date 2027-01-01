@@ -189,7 +189,8 @@ async function endPushSubscription() {
   return sub?.endpoint ?? null;
 }
 
-// A request that takes mail out of a folder. Emptying one waits for these (settleUndoables, #954),
+// A request that takes mail out of a folder, or copies it from there: a copy that comes second finds
+// nothing to copy. Emptying a folder waits for these (settleUndoables, #954),
 // whichever feature sends them.
 const moving = (sent) => { trackUndoable(sent); return sent; };
 
@@ -443,7 +444,7 @@ export const api = {
   deleteMessage: (id) => moving(request('DELETE', `/mail/messages/${id}`)),
   bulkDelete: (ids) => moving(request('POST', '/mail/messages/bulk-delete', { ids })),
   bulkMove: (ids, folder) => moving(request('POST', '/mail/messages/bulk-move', { ids, folder })),
-  copyMessage: (id, folder) => request('POST', `/mail/messages/${encodeURIComponent(id)}/copy`, { folder }),
+  copyMessage: (id, folder) => moving(request('POST', `/mail/messages/${encodeURIComponent(id)}/copy`, { folder })),
   bulkArchive: (ids) => moving(request('POST', '/mail/messages/bulk-archive', { ids })),
   getUnreadCounts: () => request('GET', '/mail/unread-counts'),
 

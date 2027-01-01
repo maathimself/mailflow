@@ -1,4 +1,5 @@
 import { selectedMessage } from './messageHotkeys.js';
+import { tracksUndoable } from './undoableAction.js';
 
 export function selectedPickerMessage(state) {
   const row = selectedMessage(state);
@@ -32,7 +33,9 @@ export function pickerNavigationDirection(event) {
   return 0;
 }
 
-export async function executeLabelChoice(message, choice, api) {
+// Tracked as one action: a conversation is read first and then copied an email at a time, and
+// emptying its folder in between would delete what is not copied yet (#954).
+export const executeLabelChoice = tracksUndoable(async (message, choice, api) => {
   if (!message || !choice) return;
   const apply = row => api.copyMessage(row.id, choice.path);
   if (!message.thread_id || Number(message.message_count) <= 1 || !api.getThread) {
@@ -52,4 +55,4 @@ export async function executeLabelChoice(message, choice, api) {
     targets.push(message);
   }
   for (const row of targets) await apply(row);
-}
+});

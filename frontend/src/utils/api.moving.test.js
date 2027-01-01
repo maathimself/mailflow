@@ -19,7 +19,7 @@ const { api } = await import('./api.js');
 const { undoablesPending, settleUndoables } = await import('./undoableAction.js');
 
 const CALLS = {
-  deleteMessage: ['m'], bulkDelete: [['m']], bulkMove: [['m'], 'F'], bulkArchive: [['m']], markSpam: ['m'], markHam: ['m'],
+  deleteMessage: ['m'], bulkDelete: [['m']], bulkMove: [['m'], 'F'], bulkArchive: [['m']], copyMessage: ['m', 'F'], markSpam: ['m'], markHam: ['m'],
   snoozeMessage: ['m', 'x'], unsnoozeMessage: ['m'], gtdDone: ['m', []], gtdClassify: ['m', 's'], gtdUndoClassify: [{}], gtdUnclassify: ['m', 's'],
 };
 

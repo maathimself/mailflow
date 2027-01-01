@@ -95,3 +95,17 @@ test('thread copy falls back to the captured message when fetched rows have no c
     });
   assert.deepEqual(copied, [['captured', 'Projects']]);
 });
+
+test('copying a conversation counts as one action from its first read to its last copy (#954)', async () => {
+  const { undoablesPending, settleUndoables } = await import('./undoableAction.js');
+  const order = [], tick = () => new Promise(r => setTimeout(r, 5));
+  const row = id => ({ id, message_id: id, account_id: 'a1', folder: 'Junk' });
+  const copying = executeLabelChoice({ ...row('m1'), thread_id: 't', message_count: 2 }, { path: 'Projects' }, {
+    getThread: async () => { await tick(); return { messages: [row('m1'), row('m2')] }; },
+    copyMessage: async id => { await tick(); order.push(id); },
+  });
+  assert.equal(undoablesPending(), true);
+  assert.equal(await settleUndoables(), true);
+  assert.deepEqual(order, ['m1', 'm2']);
+  await copying;
+});
