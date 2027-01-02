@@ -1297,7 +1297,8 @@
       "deleteScheduled": "Messages programmés pas encore envoyés supprimés avec lui : {{n}}.",
       "deleteTitle": "Retirer le compte ?",
       "deleteBody": "Tous les messages synchronisés de ce compte seront supprimés. Cette action est irréversible.",
-      "deleteConfirm": "Retirer"
+      "deleteConfirm": "Retirer",
+      "errorPasswordForServer": "Vous avez changé un serveur de messagerie. Saisissez à nouveau son mot de passe, afin que celui enregistré ne soit pas envoyé à un autre serveur."
     },
     "folderMappings": {
       "title": "Mappage des dossiers",
@@ -2699,6 +2700,7 @@
       "auth": "Le serveur ManageSieve a refusé l'identifiant ou le mot de passe.",
       "noPlain": "Le serveur ManageSieve ne propose pas la connexion par mot de passe.",
       "protocol": "Le serveur ManageSieve a envoyé une réponse que MailFlow ne comprend pas."
-    }
+    },
+    "mailboxPassword": "Mot de passe de la boîte mail"
   }
 }

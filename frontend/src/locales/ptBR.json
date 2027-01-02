@@ -1297,7 +1297,8 @@
       "deleteScheduled": "Mensagens agendadas ainda não enviadas que são excluídas com ela: {{n}}.",
       "deleteTitle": "Remover a conta?",
       "deleteBody": "Todas as mensagens sincronizadas desta conta serão excluídas. Isso não pode ser desfeito.",
-      "deleteConfirm": "Remover"
+      "deleteConfirm": "Remover",
+      "errorPasswordForServer": "Você alterou um servidor de e-mail. Digite a senha dele novamente, para que a senha salva não seja enviada a outro servidor."
     },
     "folderMappings": {
       "title": "Mapeamento de pastas",
@@ -2699,6 +2700,7 @@
       "auth": "O servidor ManageSieve rejeitou o usuário ou a senha.",
       "noPlain": "O servidor ManageSieve não oferece login com senha.",
       "protocol": "O servidor ManageSieve enviou uma resposta que o MailFlow não entende."
-    }
+    },
+    "mailboxPassword": "Senha da caixa de correio"
   }
 }

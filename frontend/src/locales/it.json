@@ -1297,7 +1297,8 @@
       "deleteScheduled": "Messaggi programmati non ancora inviati che vengono eliminati con esso: {{n}}.",
       "deleteTitle": "Rimuovere l'account?",
       "deleteBody": "Tutti i messaggi sincronizzati di questo account verranno eliminati. L'operazione non può essere annullata.",
-      "deleteConfirm": "Rimuovi"
+      "deleteConfirm": "Rimuovi",
+      "errorPasswordForServer": "Hai cambiato un server di posta. Inserisci di nuovo la password, così quella salvata non viene inviata a un altro server."
     },
     "folderMappings": {
       "title": "Mappatura cartelle",
@@ -2699,6 +2700,7 @@
       "auth": "Il server ManageSieve ha rifiutato nome utente o password.",
       "noPlain": "Il server ManageSieve non offre l'accesso con password.",
       "protocol": "Il server ManageSieve ha inviato una risposta che MailFlow non comprende."
-    }
+    },
+    "mailboxPassword": "Password della casella"
   }
 }

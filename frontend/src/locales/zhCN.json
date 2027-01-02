@@ -1297,7 +1297,8 @@
       "deleteScheduled": "将随之删除的尚未发送的定时邮件：{{n}} 封。",
       "deleteTitle": "要移除账户吗？",
       "deleteBody": "此账户的所有已同步邮件都将被删除。此操作无法撤销。",
-      "deleteConfirm": "移除"
+      "deleteConfirm": "移除",
+      "errorPasswordForServer": "您更改了邮件服务器。请重新输入其密码，以免已保存的密码被发送到其他服务器。"
     },
     "folderMappings": {
       "title": "文件夹映射",
@@ -2699,6 +2700,7 @@
       "auth": "ManageSieve 服务器拒绝了用户名或密码。",
       "noPlain": "ManageSieve 服务器不支持密码登录。",
       "protocol": "ManageSieve 服务器发送了 MailFlow 无法理解的响应。"
-    }
+    },
+    "mailboxPassword": "邮箱密码"
   }
 }

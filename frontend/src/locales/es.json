@@ -1297,7 +1297,8 @@
       "deleteScheduled": "Mensajes programados aún sin enviar que se eliminan con ella: {{n}}.",
       "deleteTitle": "¿Quitar la cuenta?",
       "deleteBody": "Se eliminarán todos los mensajes sincronizados de esta cuenta. No se puede deshacer.",
-      "deleteConfirm": "Quitar"
+      "deleteConfirm": "Quitar",
+      "errorPasswordForServer": "Has cambiado un servidor de correo. Introduce de nuevo su contraseña para que la guardada no se envíe a otro servidor."
     },
     "folderMappings": {
       "title": "Asignación de carpetas",
@@ -2699,6 +2700,7 @@
       "auth": "El servidor ManageSieve rechazó el usuario o la contraseña.",
       "noPlain": "El servidor ManageSieve no ofrece inicio de sesión con contraseña.",
       "protocol": "El servidor ManageSieve envió una respuesta que MailFlow no entiende."
-    }
+    },
+    "mailboxPassword": "Contraseña del buzón"
   }
 }

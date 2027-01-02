@@ -633,7 +633,7 @@ router.post('/invites', async (req, res) => {
             accessToken: decrypt(account.oauth_access_token),
           };
         } else {
-          smtpAuth = { user: account.auth_user, pass: decrypt(account.auth_pass) };
+          smtpAuth = { user: account.smtp_auth_user || account.auth_user, pass: decrypt(account.smtp_auth_pass || account.auth_pass) };
         }
         const policy = await getConnectionPolicy();
         const acctResolved = await resolveForConnection(account.smtp_host, { allowPrivate: policy.allowPrivateHosts });

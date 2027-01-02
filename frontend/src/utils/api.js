@@ -565,7 +565,7 @@ export const api = {
   // Server filters (#374): the Sieve scripts on an account's mail server, over ManageSieve.
   sieve: {
     status:      (accountId)               => request('GET',    `/sieve/${accountId}`),
-    saveSettings:(accountId, host, port)   => request('PUT',    `/sieve/${accountId}/settings`, { host, port }),
+    saveSettings:(accountId, host, port, password) => request('PUT', `/sieve/${accountId}/settings`, { host, port, ...(password ? { password } : {}) }),
     getScript:   (accountId, name)         => request('GET',    `/sieve/${accountId}/script?name=${encodeURIComponent(name)}`),
     saveScript:  (accountId, name, content, activate = false) => request('PUT', `/sieve/${accountId}/script`, { name, content, activate }),
     check:       (accountId, content)      => request('POST',   `/sieve/${accountId}/check`, { content }),

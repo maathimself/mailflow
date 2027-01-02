@@ -322,9 +322,15 @@ describe('SieveFiltersTab', () => {
     await setValue(portInput, '41a90');
     assert.equal(portInput.value, '4190', 'digits only');
     server.available = true;
+    // Another server takes the mailbox password again; without it the form does not submit.
+    const puts = () => CALLS.filter(c => c.method === 'PUT');
+    const password = () => host.querySelector('[data-testid="sieve-connection"] input[type="password"]');
+    await click(buttonByText('sieve.saveConnection'));
+    assert.equal(puts().length, 0);
+    await setValue(password(), 'mine');
     await click(buttonByText('sieve.saveConnection'));
     await until(() => rows().length === 2, 'the list after the change');
-    assert.deepEqual(CALLS.find(c => c.method === 'PUT').body, { host: 'sieve.example.org', port: '4190' });
+    assert.deepEqual(CALLS.find(c => c.method === 'PUT').body, { host: 'sieve.example.org', port: '4190', password: 'mine' });
   });
 
   test('a connection error from the settings route is shown and nothing reloads', async () => {
@@ -334,6 +340,7 @@ describe('SieveFiltersTab', () => {
     await mount();
     await until(() => host.querySelector('[data-testid="sieve-connection"]'), 'the connection settings');
     await setValue(host.querySelector('[data-testid="sieve-connection"] input'), '10.0.0.1');
+    await setValue(host.querySelector('[data-testid="sieve-connection"] input[type="password"]'), 'mine');
     const before = CALLS.filter(c => c.method === 'GET').length;
     await click(buttonByText('sieve.saveConnection'));
     await until(() => statusText().includes('This host is not allowed'), 'the error');

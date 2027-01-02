@@ -55,8 +55,12 @@ function ConnectionSettings({ accountId, settings, onSaved }) {
   const { t } = useTranslation();
   const [host, setHost] = useState(settings?.host || '');
   const [port, setPort] = useState(settings?.port ? String(settings.port) : '');
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
+  // Another server would receive the mailbox password, so it is entered again for one.
+  const named = host.trim().toLowerCase();
+  const asksPassword = !!named && ![settings?.host, settings?.defaultHost].some(h => (h || '').trim().toLowerCase() === named);
   useEffect(() => {
     setHost(settings?.host || '');
     setPort(settings?.port ? String(settings.port) : '');
@@ -66,7 +70,8 @@ function ConnectionSettings({ accountId, settings, onSaved }) {
     setBusy(true);
     setMessage(null);
     try {
-      const res = await api.sieve.saveSettings(accountId, nextHost, nextPort);
+      const res = await api.sieve.saveSettings(accountId, nextHost, nextPort, nextHost && asksPassword ? password : '');
+      setPassword('');
       setHost(res.settings.host || '');
       setPort(res.settings.port ? String(res.settings.port) : '');
       setMessage({ tone: 'ok', text: t('sieve.connectionSaved') });
@@ -96,6 +101,12 @@ function ConnectionSettings({ accountId, settings, onSaved }) {
           <input style={{ ...inputStyle, width: '100%' }} value={port} onChange={e => setPort(e.target.value.replace(/\D/g, ''))}
             placeholder={String(settings?.defaultPort || 4190)} inputMode="numeric" autoComplete="off" />
         </label>
+        {asksPassword && (
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--text-secondary)', flex: '1 1 220px' }}>
+            {t('sieve.mailboxPassword')}
+            <input type="password" required style={{ ...inputStyle, width: '100%' }} value={password} onChange={e => setPassword(e.target.value)} autoComplete="off" />
+          </label>
+        )}
         <button type="submit" disabled={busy} style={button('primary', busy)}>{busy ? t('common.saving') : t('sieve.saveConnection')}</button>
         {(settings?.host || settings?.port) ? (
           <button type="button" disabled={busy} onClick={() => save('', '')} style={button('plain', busy)}>{t('sieve.useDefault')}</button>

@@ -99,6 +99,14 @@ describe('POST /api/auth/forgot-password account fallback', () => {
     expect(options).toMatchObject({ port: 587, secure: false, requireTLS: true });
   });
 
+  it('signs in to SMTP with its own login where the account has one', async () => {
+    getConnectionPolicy.mockResolvedValue({ allowPrivateHosts: false, allowInsecureTls: false });
+    const real = query.getMockImplementation();
+    query.mockImplementation(async (sql, params) => (/FROM email_accounts/.test(sql)
+      ? { rows: [{ ...ACCOUNT, smtp_auth_user: 'relay', smtp_auth_pass: 'relay-password' }] } : real(sql, params)));
+    expect((await requestReset()).auth).toEqual({ user: 'relay', pass: 'relay-password' });
+  });
+
   it('leaves STARTTLS opportunistic when the admin allows insecure TLS', async () => {
     getConnectionPolicy.mockResolvedValue({ allowPrivateHosts: false, allowInsecureTls: true });
 

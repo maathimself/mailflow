@@ -1297,7 +1297,8 @@
       "deleteScheduled": "함께 삭제되는, 아직 보내지 않은 예약 메시지: {{n}}개.",
       "deleteTitle": "계정을 제거할까요?",
       "deleteBody": "이 계정의 동기화된 메시지가 모두 삭제됩니다. 되돌릴 수 없습니다.",
-      "deleteConfirm": "제거"
+      "deleteConfirm": "제거",
+      "errorPasswordForServer": "메일 서버를 변경했습니다. 저장된 비밀번호가 다른 서버로 전송되지 않도록 비밀번호를 다시 입력하세요."
     },
     "folderMappings": {
       "title": "폴더 매핑",
@@ -2699,6 +2700,7 @@
       "auth": "ManageSieve 서버가 사용자 이름 또는 비밀번호를 거부했습니다.",
       "noPlain": "ManageSieve 서버가 비밀번호 로그인을 제공하지 않습니다.",
       "protocol": "ManageSieve 서버가 MailFlow가 이해할 수 없는 응답을 보냈습니다."
-    }
+    },
+    "mailboxPassword": "메일함 비밀번호"
   }
 }

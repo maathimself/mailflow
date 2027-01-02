@@ -26,7 +26,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 // The stored account, as the ownership lookup now returns it (connection columns included).
 const STORED = {
   id: ID, oauth_provider: null, enabled: true, auth_user: 'me',
-  imap_host: 'imap.web.de', imap_port: 993, imap_tls: true, imap_skip_tls_verify: false,
+  imap_host: 'imap.web.de', imap_port: 993, imap_tls: true, imap_skip_tls_verify: false, smtp_host: 'smtp.web.de', smtp_auth_pass: null,
 };
 // What the settings form posts: the whole account. Server fields equal to what is stored.
 const FORM = {
@@ -69,7 +69,7 @@ describe('PUT /api/accounts/:id reconnects only when a connection field changes'
   });
 
   it('reconnects when imap_host actually changes', async () => {
-    const res = await put({ ...FORM, imap_host: 'imap.gmx.net' });
+    const res = await put({ ...FORM, imap_host: 'imap.gmx.net', auth_pass: 'secret' });
     expect(res.status).toBe(200);
     await tick();
     expect(imapManager.disconnectAccount).toHaveBeenCalled();

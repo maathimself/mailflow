@@ -1297,7 +1297,8 @@
       "deleteScheduled": "Scheduled messages not yet sent that are deleted with it: {{n}}.",
       "deleteTitle": "Remove account?",
       "deleteBody": "All synced messages for this account will be deleted. This cannot be undone.",
-      "deleteConfirm": "Remove"
+      "deleteConfirm": "Remove",
+      "errorPasswordForServer": "You changed a mail server. Enter its password again, so the saved one is not sent to another server."
     },
     "folderMappings": {
       "title": "Folder mappings",
@@ -2699,6 +2700,7 @@
       "auth": "The ManageSieve server rejected the username or password.",
       "noPlain": "The ManageSieve server doesn't offer password sign-in.",
       "protocol": "The ManageSieve server sent a response MailFlow couldn't understand."
-    }
+    },
+    "mailboxPassword": "Mailbox password"
   }
 }

@@ -38,7 +38,7 @@ describe('mailbox signature default', () => {
       expect(response.status).toBe(200);
       expect((await response.json()).signature_enabled).toBe(enabled);
       expect(query.mock.calls[1][0]).toContain('signature_enabled = $1');
-      expect(query.mock.calls[1][1]).toEqual([enabled, ID]);
+      expect(query.mock.calls[1][1]).toEqual([enabled, ID, null, null, null]);
     });
   }
 

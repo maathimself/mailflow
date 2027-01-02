@@ -222,6 +222,13 @@ function AccountForm({ initial, onSave, onCancel, prefill, onMicrosoftSignIn, on
       setError(t('admin.accounts.errorPasswordRequired'));
       return;
     }
+    // The server asks the same (passwordToReenter in routes/accounts.js).
+    const moved = (field) => (form[field] || '').trim().toLowerCase() !== (initial?.[field] || '').trim().toLowerCase();
+    if (isEdit && !signedInWith && ((moved('imap_host') && !form.auth_pass)
+        || (form.smtp_host && moved('smtp_host') && !(form.smtp_auth_user ? form.smtp_auth_pass || (!initial.smtp_auth_user && form.auth_pass) : form.auth_pass)))) {
+      setError(t('admin.accounts.errorPasswordForServer'));
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -8191,6 +8198,12 @@ function SecurityTab() {
     }
   };
 
+  useEffect(() => {
+    let started = 0;
+    try { started = Number(sessionStorage.getItem(TOTP_SETUP_KEY)) || 0; sessionStorage.removeItem(TOTP_SETUP_KEY); } catch { /* unavailable */ }
+    if (started && Date.now() - started < 10 * 60 * 1000 && !user?.totpEnabled) startSetup();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Turning it on is confirmed as a recovery email change is; the setup answer says with what.
   const setupAsksPassword = setupData?.reauth === 'password';
   const setupAsksSso = setupData?.reauth === 'oidc' && !(setupData.oidc?.confirmedUntil && new Date(setupData.oidc.confirmedUntil) > new Date());
@@ -8427,7 +8440,8 @@ function SecurityTab() {
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {(setupData.oidc?.providers || []).map(p => (
-                <a key={p.slug} href={`/auth/oidc/${p.slug}/start?action=reauth`} aria-describedby="totp-confirm-oidc-hint" style={ssoProviderButtonStyle}>
+                <a key={p.slug} href={`/auth/oidc/${p.slug}/start?action=reauth`} aria-describedby="totp-confirm-oidc-hint" style={ssoProviderButtonStyle}
+                  onClick={() => { try { sessionStorage.setItem(TOTP_SETUP_KEY, String(Date.now())); } catch { /* unavailable */ } }}>
                   {t('admin.apiTokens.reauthOidcButton', { provider: p.name })}
                 </a>
               ))}
@@ -8544,7 +8558,7 @@ function SecurityTab() {
               </button>
               <button
                 type="button"
-                onClick={() => setStep('scan')}
+                onClick={() => { setSetupPassword(''); setStep('scan'); }}
                 style={{
                   background: 'none', border: 'none', color: 'var(--text-tertiary)',
                   fontSize: 13, cursor: 'pointer', padding: 0,
@@ -8911,6 +8925,8 @@ function SecurityTab() {
 
 // The recovery email typed before confirming through single sign-on, which leaves the page.
 const RECOVERY_DRAFT_KEY = 'mailflow_recovery_email_draft';
+// When two-factor setup left for the same reason, so that it goes on when the page is back.
+const TOTP_SETUP_KEY = 'mailflow_totp_setup_started';
 const recoveryFieldStyle = {
   width: '100%', padding: '8px 10px', borderRadius: 8,
   border: '1px solid var(--border)', background: 'var(--bg-primary)',

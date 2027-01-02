@@ -1490,7 +1490,8 @@
       "deleteScheduled": "Naplánované dosud neodeslané zprávy, které se smažou s ním: {{n}}.",
       "deleteTitle": "Odebrat účet?",
       "deleteBody": "Všechny synchronizované zprávy tohoto účtu budou smazány. Tuto akci nelze vrátit.",
-      "deleteConfirm": "Odebrat"
+      "deleteConfirm": "Odebrat",
+      "errorPasswordForServer": "Změnili jste poštovní server. Zadejte jeho heslo znovu, aby se uložené heslo neodeslalo na jiný server."
     },
     "folderMappings": {
       "title": "Mapování složek",
@@ -2722,6 +2723,7 @@
       "auth": "Server ManageSieve odmítl uživatelské jméno nebo heslo.",
       "noPlain": "Server ManageSieve nenabízí přihlášení heslem.",
       "protocol": "Server ManageSieve poslal odpověď, které MailFlow nerozumí."
-    }
+    },
+    "mailboxPassword": "Heslo schránky"
   }
 }

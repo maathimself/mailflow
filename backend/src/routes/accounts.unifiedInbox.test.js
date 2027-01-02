@@ -67,7 +67,7 @@ describe('PUT /api/accounts/:id unified inbox preference', () => {
     expect(response.status).toBe(200);
     expect((await response.json()).include_in_unified_inbox).toBe(false);
     expect(query.mock.calls[1][0]).toContain('include_in_unified_inbox = $1');
-    expect(query.mock.calls[1][1]).toEqual([false, '44444444-4444-4444-4444-444444444444']);
+    expect(query.mock.calls[1][1]).toEqual([false, '44444444-4444-4444-4444-444444444444', null, null, null]);
   });
 
   it('rejects a malformed account id with 400 before touching the DB (not a 500)', async () => {

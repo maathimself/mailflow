@@ -1313,7 +1313,8 @@
       "deleteScheduled": "Zaplanowane, jeszcze niewysłane wiadomości usuwane razem z nim: {{n}}.",
       "deleteTitle": "Usunąć konto?",
       "deleteBody": "Wszystkie zsynchronizowane wiadomości tego konta zostaną usunięte. Tej operacji nie można cofnąć.",
-      "deleteConfirm": "Usuń"
+      "deleteConfirm": "Usuń",
+      "errorPasswordForServer": "Zmieniono serwer poczty. Wpisz ponownie jego hasło, aby zapisane nie zostało wysłane do innego serwera."
     },
     "folderMappings": {
       "title": "Mapowania folderów",
@@ -2722,6 +2723,7 @@
       "auth": "Serwer ManageSieve odrzucił nazwę użytkownika lub hasło.",
       "noPlain": "Serwer ManageSieve nie oferuje logowania hasłem.",
       "protocol": "Serwer ManageSieve wysłał odpowiedź, której MailFlow nie rozumie."
-    }
+    },
+    "mailboxPassword": "Hasło skrzynki"
   }
 }

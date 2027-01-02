@@ -1214,7 +1214,8 @@
       "deleteScheduled": "Geplante, noch nicht gesendete Nachrichten, die mit ihm gelöscht werden: {{n}}.",
       "deleteTitle": "Konto entfernen?",
       "deleteBody": "Alle synchronisierten Nachrichten dieses Kontos werden gelöscht. Das lässt sich nicht rückgängig machen.",
-      "deleteConfirm": "Entfernen"
+      "deleteConfirm": "Entfernen",
+      "errorPasswordForServer": "Sie haben einen Mailserver geändert. Geben Sie das Passwort dafür erneut ein, damit das gespeicherte nicht an einen anderen Server gesendet wird."
     },
     "folderMappings": {
       "title": "Ordnerzuordnungen",
@@ -2699,6 +2700,7 @@
       "auth": "Der ManageSieve-Server hat Benutzername oder Passwort abgelehnt.",
       "noPlain": "Der ManageSieve-Server bietet keine Anmeldung per Passwort.",
       "protocol": "Der ManageSieve-Server hat eine Antwort gesendet, die MailFlow nicht versteht."
-    }
+    },
+    "mailboxPassword": "Postfach-Passwort"
   }
 }
