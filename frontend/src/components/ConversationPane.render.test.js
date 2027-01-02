@@ -981,6 +981,32 @@ describe('conversation pane on a phone', () => {
   });
 });
 
+describe('ReadingPane — Show conversation override', () => {
+  test('opens the full conversation on the picked message even in flat search results', async () => {
+    const row = { ...THREAD[0], thread_key: '<1@x>' };
+    await React.act(async () => {
+      useStore.setState({
+        conversationMode: 'pane', selectedAccountId: null, selectedFolder: 'INBOX',
+        searchQuery: 'welcome', searchResults: [row], messages: [],
+        selectedMessageId: row.id,
+        conversationPreview: { messageId: row.id, threadId: '<1@x>' },
+        markReadBehavior: 'manual', notifications: [],
+      });
+      root.render(React.createElement(ReadingPane, { key: 'show-conversation-override' }));
+    });
+    await React.act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    const ids = [...document.querySelectorAll('[data-message-id]')].map(el => el.dataset.messageId).sort();
+    const open = [...document.querySelectorAll('[data-message-id] > button[aria-expanded]')]
+      .filter(el => el.getAttribute('aria-expanded') === 'true')
+      .map(el => el.closest('[data-message-id]')?.dataset.messageId);
+    assert.deepEqual(ids, ['m1', 'm2', 'm3']);
+    assert.deepEqual(open, ['m1'], 'the picked message opens, not the newest one');
+    await React.act(async () => {
+      useStore.setState({ selectedMessageId: null, conversationPreview: null, searchQuery: '', searchResults: [] });
+    });
+  });
+});
+
 // One email delivered to two of the reader's accounts (#476). The pane keeps showing both
 // copies, but what it does to the conversation, and the card it opens, belong to the account
 // of the row it was opened from. Mounted through ReadingPane, which is what decides that.

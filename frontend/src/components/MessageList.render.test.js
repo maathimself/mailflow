@@ -134,6 +134,45 @@ const draggableIn = (msgid) => {
   return row.querySelector('[draggable]');
 };
 
+describe('MessageList — Show conversation context action', () => {
+  test('flat rows offer it and store the message thread', async () => {
+    const row = { ...MESSAGE, id: 'msg-show-conversation', thread_key: 'thr-show-conversation' };
+    await mount({ rows: [row], threadedView: false });
+    const rowEl = container.querySelector('[data-msgid="msg-show-conversation"]');
+    assert.ok(rowEl);
+    const target = rowEl.querySelector('[draggable]') || rowEl;
+    await React.act(async () => {
+      target.dispatchEvent(new dom.window.MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, clientX: 10, clientY: 10,
+      }));
+    });
+    const item = [...dom.window.document.querySelectorAll('div, button')]
+      .filter(el => el.textContent === 'contextMenu.showConversation').pop();
+    assert.ok(item, 'the context menu offers Show conversation');
+    await React.act(async () => {
+      item.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 10));
+    });
+    assert.equal(useStore.getState().selectedMessageId, row.id);
+    assert.deepEqual(useStore.getState().conversationPreview, { messageId: row.id, threadId: 'thr-show-conversation' });
+  });
+
+  test('conversation rows already showing the conversation do not offer it', async () => {
+    await mount({ rows: [{ ...THREAD, thread_key: 'thr-1' }], threadedView: true });
+    const rowEl = container.querySelector('[data-msgid="msg-2"]');
+    assert.ok(rowEl);
+    const target = rowEl.querySelector('[draggable]') || rowEl;
+    await React.act(async () => {
+      target.dispatchEvent(new dom.window.MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, clientX: 10, clientY: 10,
+      }));
+    });
+    const item = [...dom.window.document.querySelectorAll('div, button')]
+      .filter(el => el.textContent === 'contextMenu.showConversation').pop();
+    assert.equal(item, undefined);
+  });
+});
+
 describe('MessageList — drag source (#130)', () => {
   test('an ordinary message row is draggable', async () => {
     await mount({ rows: [MESSAGE], threadedView: false });

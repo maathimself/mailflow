@@ -2570,6 +2570,10 @@ function MailboxList() {
       case 'open':
         handleSelect(message);
         break;
+      case 'showConversation':
+        await handleSelect(message);
+        useStore.getState().showConversation(message);
+        break;
       case 'openWindow':
         handleOpenInWindow(message);
         break;
@@ -4598,6 +4602,7 @@ function MailboxList() {
             message={contextMenu.message}
             defaultMoveView={contextMenu.defaultMoveView}
             defaultSnoozeView={contextMenu.defaultSnoozeView}
+            allowShowConversation={!listThreaded && !isDraftsFolder && Boolean(contextMenu.message?.thread_key || contextMenu.message?.thread_id)}
             onClose={() => setContextMenu(null)}
             onAction={(action, data) => handleContextAction(action, contextMenu.message, data)}
           />

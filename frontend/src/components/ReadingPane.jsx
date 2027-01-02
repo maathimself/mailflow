@@ -24,6 +24,7 @@ export default function ReadingPane() {
   const selectedAccountId = useStore(s => s.selectedAccountId);
   const searchQuery = useStore(s => s.searchQuery);
   const threadMessages = useStore(s => s.threadMessages);
+  const conversationPreview = useStore(s => s.conversationPreview);
 
   const replyDraft = useStore(state => state.replyDrafts[selectedMessageId]);
 
@@ -46,19 +47,25 @@ export default function ReadingPane() {
   // id and the one the reader opened leaves the list: the conversation they were reading closed
   // under them. While a row of that conversation is still listed, it stays open.
   const shown = shownRef.current;
-  if (!selected && shown?.id === selectedMessageId && shown.thread_id) {
-    const row = pool.find(message => message.thread_id === shown.thread_id && message.account_id === shown.account_id);
+  const shownThreadId = shown?.thread_id || shown?.thread_key;
+  if (!selected && shown?.id === selectedMessageId && shownThreadId) {
+    const row = pool.find(message => (message.thread_id || message.thread_key) === shownThreadId && message.account_id === shown.account_id);
     if (row) ({ selected, listed, parked } = { selected: shown, listed: true, parked: false });
   }
   shownRef.current = selected;
 
   // A message with no thread of its own is just a message, and a search deliberately shows
-  // the one matched message rather than its conversation.
-  const pane = !shouldUseConversationPane({ mode, searchQuery, message: selected }) ? <MessagePane /> : (
+  // the one matched message rather than its conversation. "Show conversation" overrides that
+  // for one flat-list row, so it opens its thread without changing the list or search mode.
+  const preview = conversationPreview?.messageId === selectedMessageId ? conversationPreview : null;
+  const conversationThreadId = preview?.threadId || selected?.thread_id;
+  const showConversation = Boolean(selected && conversationThreadId)
+    && Boolean(preview || shouldUseConversationPane({ mode, searchQuery, message: selected }));
+  const pane = !showConversation ? <MessagePane /> : (
 
     <ConversationPane
-      threadId={selected.thread_id}
-      folder={selectedFolder}
+      threadId={conversationThreadId}
+      folder={preview && selected?.folder ? selected.folder : selectedFolder}
       unified={!selectedAccountId}
       // The account whose copies the conversation's actions take. In a single-account view a list
       // row speaks for its own account, as the list's actions on it do: the selected account,
@@ -75,7 +82,9 @@ export default function ReadingPane() {
       // click had happened and nothing opened.
       selectedMessageId={selectedMessageId}
       // A row of the list opens the conversation as a whole, on its newest message (#707).
-      openedFromRow={listed}
+      // "Show conversation" opens on the message the reader picked instead.
+      openedFromRow={preview ? false : listed}
+      openOnlyPicked={Boolean(preview)}
     />
   );
   return <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, height: '100%', minHeight: 0 }}>

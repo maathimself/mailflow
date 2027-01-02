@@ -57,7 +57,7 @@ const NOTHING_TO_TAKE_DRAFT = {
 // the actions and the card that opens to that account's copies; null keeps every copy.
 //
 // Design from #317 by YunQue0912.
-export default function ConversationPane({ threadId, folder, unified = false, accountId = null, selectedMessageId = null, openedFromRow = false }) {
+export default function ConversationPane({ threadId, folder, unified = false, accountId = null, selectedMessageId = null, openedFromRow = false, openOnlyPicked = false }) {
   const { t } = useTranslation();
   const isMobile = useMobile();
   const listFirst = useListFirst();
@@ -116,14 +116,16 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
         // its own (the effect below): opening the row's copy beside it would mark that read too,
         // behind a list row whose unread count does not follow.
         const picked = ordered.find(message => message.id === pickedRef.current);
-        setExpanded(accountId && picked && picked.account_id !== accountId
-          ? new Set()
-          : initialExpandedMessageIds(inAccount(ordered, accountId)));
+        setExpanded(openOnlyPicked && picked
+          ? new Set([picked.id])
+          : accountId && picked && picked.account_id !== accountId
+            ? new Set()
+            : initialExpandedMessageIds(inAccount(ordered, accountId)));
       })
       .catch(err => { if (!cancelled) setError(err.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [threadId, folder, unified, accountId]);
+  }, [threadId, folder, unified, accountId, openOnlyPicked]);
 
   // A reply that lands while the conversation is open shows up in its list row (the count and
   // date change) but the pane fetched once, so it stayed out until the conversation was opened
@@ -132,7 +134,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
   const listedVersion = useStore(s => {
     if (!threadId) return null;
     const row = (s.searchQuery?.trim() ? s.searchResults : s.messages)
-      .find(m => (m.thread_id || m.id) === threadId && (!accountId || m.account_id === accountId));
+      .find(m => (m.thread_key || m.thread_id || m.id) === threadId && (!accountId || m.account_id === accountId));
     return row ? `${row.message_count ?? 1}|${row.date}` : null;
   });
   const listedVersionRef = useRef({ threadId, version: listedVersion });
@@ -236,7 +238,7 @@ export default function ConversationPane({ threadId, folder, unified = false, ac
       beforeRemove: () => {
         const { messages: listed, searchResults, searchQuery } = useStore.getState();
         const row = (searchQuery.trim() ? searchResults : listed)
-          .find(m => (m.thread_id || m.id) === threadId && (!accountId || m.account_id === accountId));
+          .find(m => (m.thread_key || m.thread_id || m.id) === threadId && (!accountId || m.account_id === accountId));
         if (row) advanceSelectionAfterRemoval(row.id, true);
         else setSelectedMessage(null);
       },

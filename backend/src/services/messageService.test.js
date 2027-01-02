@@ -291,6 +291,17 @@ describe('listMessages — threaded mode', () => {
 });
 
 describe('listMessages — message shape', () => {
+  it('selects thread_key in the flat query', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [{ id: 'acc-1' }] })
+      .mockResolvedValueOnce({ rows: [{ total_count: 1, unread_count: 0 }] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await listMessages({ userId: 'user-1', accountId: 'acc-1' });
+
+    expect(query.mock.calls[2][0]).toContain('m.thread_key');
+  });
+
   it('selects delivery_addresses in the flat query', async () => {
     query
       .mockResolvedValueOnce({ rows: [{ id: 'acc-1' }] })

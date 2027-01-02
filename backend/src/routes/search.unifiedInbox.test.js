@@ -72,12 +72,13 @@ describe('GET /api/search unified account scope', () => {
       id: 'synthetic-message', account_id: 'included', from_email: 'sender@example.test',
       reply_to: populated ? [{ email: 'reply@example.test' }] : [],
       delivery_addresses: populated ? ['alias@example.test'] : [], thread_id: populated ? 'synthetic-thread' : null,
+      thread_key: populated ? 'synthetic-thread' : 'synthetic-message',
     };
     query.mockResolvedValueOnce({ rows: [{ id: 'included' }] }).mockResolvedValueOnce({ rows: [row] });
     const response = await fetch(`${base}/api/search?q=synthetic`);
     expect(response.status).toBe(200);
     const sql = query.mock.calls[1][0].split('FROM messages')[0];
-    for (const field of ['reply_to', 'delivery_addresses', 'thread_id']) expect(sql).toContain(`m.${field}`);
+        for (const field of ['reply_to', 'delivery_addresses', 'thread_id', 'thread_key']) expect(sql).toContain(`m.${field}`);
     const { messages } = await response.json();
     expect(messages).toEqual([row]);
     let draft;
