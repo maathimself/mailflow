@@ -54,6 +54,8 @@ public class MailFlowBackgroundWorker extends Worker {
 
             if (lastUnreadTotal >= 0 && unreadTotal > lastUnreadTotal) {
                 JSONObject latest = getLatestUnreadMessage(host, cookie, socketFactory);
+                JSONObject userPreferences = getJson(host + "/api/auth/preferences", cookie, socketFactory);
+                JSONArray notificationActions = userPreferences.optJSONArray("notificationActions");
                 int delta = unreadTotal - lastUnreadTotal;
                 String title = latest.optString("from_name", latest.optString("from_email", "New mail"));
                 String body = latest.optString("subject", delta == 1 ? "You have new mail." : delta + " new messages");
@@ -68,7 +70,9 @@ public class MailFlowBackgroundWorker extends Worker {
                     messageId,
                     accountId,
                     folder,
-                    com.getcapacitor.JSObject.fromJSONObject(latest)
+                    com.getcapacitor.JSObject.fromJSONObject(latest),
+                    notificationActions,
+                    null
                 );
             }
 

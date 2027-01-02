@@ -12,6 +12,7 @@ import { scheduledFeed } from '../utils/scheduledFeed.js';
 import { SOCKET_CAUGHT_UP_EVENT } from '../utils/resumeRefresh.js';
 import { isRoleView, roleViewShowsFolder } from '../utils/roleViews.js';
 import { requestNotificationReconcile } from '../utils/notificationReconcile.js';
+import i18n from '../i18n.js';
 
 const NOTIFICATION_RECONCILE_EVENTS = new Set([
   'message_flags', 'flags_synced', 'folder_updated', 'folder_counts', 'folder_emptied', 'sync_complete',
@@ -24,6 +25,7 @@ function _applyServerCounts(counts) {
 
 async function _forwardNativeNewMailNotification(notification) {
   await installCapacitorNativeBridge();
+  const { notificationActions } = useStore.getState();
   window.mailflowNative?.notifications?.showNewMail?.({
     title: notification.title,
     body: notification.body,
@@ -32,6 +34,14 @@ async function _forwardNativeNewMailNotification(notification) {
     folder: notification.folder,
     messageId: notification.messageId,
     message: notification.message,
+    actions: notificationActions,
+    actionLabels: {
+      reply: i18n.t('admin.notifications.actions.reply'),
+      delete: i18n.t('admin.notifications.actions.delete'),
+      star: i18n.t('admin.notifications.actions.star'),
+      markRead: i18n.t('admin.notifications.actions.markRead'),
+      archive: i18n.t('admin.notifications.actions.archive'),
+    },
   }).catch(() => {});
 }
 
