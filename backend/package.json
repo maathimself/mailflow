@@ -1,6 +1,6 @@
 {
   "name": "mailflow-backend",
-  "version": "4.8.3",
+  "version": "4.8.4",
   "type": "module",
   "engines": {
     "node": ">=22 <23"
