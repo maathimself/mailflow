@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { senderDomainFromEmail, avatarImageCandidates } from './senderAvatar.js';
+import { senderDomainFromEmail, avatarImageCandidates, avatarBimiTarget } from './senderAvatar.js';
 
 describe('senderDomainFromEmail', () => {
   it('returns a lowercase ASCII domain only', () => {
@@ -69,5 +69,50 @@ describe('avatarImageCandidates', () => {
     for (const bad of [undefined, null, '', '   ', 42]) {
       assert.deepEqual(avatarImageCandidates({ email: bad, hasContactPhoto: undefined, senderFavicons: true }), [], String(bad));
     }
+  });
+});
+
+describe('avatarImageCandidates: BIMI account', () => {
+  const email = 'news@brand.example';
+  const bimiMessageId = '11111111-1111-4111-8111-111111111111';
+  const options = { email, hasContactPhoto: true, gravatarAvatars: true, senderFavicons: true, bimiAccount: true };
+
+  it('keeps the contact photo and the logo but never Gravatar or the favicon', () => {
+    assert.deepEqual(avatarImageCandidates({ ...options, bimiMessageId }), [
+      { kind: 'contact', src: '/api/contacts/photo?email=news%40brand.example' },
+      { kind: 'bimi', src: `/api/mail/messages/${bimiMessageId}/bimi` },
+    ]);
+  });
+
+  it('leaves only the contact photo when the message has no logo', () => {
+    assert.deepEqual(avatarImageCandidates(options).map(c => c.kind), ['contact']);
+    assert.deepEqual(avatarImageCandidates({ ...options, hasContactPhoto: false }), []);
+  });
+});
+
+describe('avatarBimiTarget', () => {
+  const ID = '11111111-1111-4111-8111-111111111111';
+  const FIRST = '22222222-2222-4222-8222-222222222222';
+
+  it('gives a row that omits the fields its own message and account', () => {
+    assert.deepEqual(avatarBimiTarget({ id: 'm1', account_id: 'a1', from_email: 'news@brand.example' }), { messageId: 'm1', accountId: 'a1' });
+  });
+
+  it('uses the list-supplied message, and an explicit null asks for no logo', () => {
+    assert.deepEqual(avatarBimiTarget({ id: 'm1', account_id: 'a1', bimi_message_id: ID }), { messageId: ID, accountId: 'a1' });
+    assert.deepEqual(avatarBimiTarget({ id: 'm1', account_id: 'a1', bimi_message_id: null }), { messageId: undefined, accountId: 'a1' });
+  });
+
+  it('takes a threaded row\'s first sender message and account, not the latest message\'s', () => {
+    const row = {
+      id: 'm9', account_id: 'a2', from_email: 'news@brand.example', reply_from_email: 'me@home.example',
+      bimi_message_id: FIRST, bimi_account_id: 'a1',
+    };
+    assert.deepEqual(avatarBimiTarget(row), { messageId: FIRST, accountId: 'a1' });
+  });
+
+  it('gives nothing without an id', () => {
+    assert.deepEqual(avatarBimiTarget({ from_email: 'news@brand.example' }), {});
+    assert.deepEqual(avatarBimiTarget(null), {});
   });
 });

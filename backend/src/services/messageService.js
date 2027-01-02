@@ -209,7 +209,7 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
                m.date, m.snippet, m.is_read, m.is_starred,
                m.has_attachments, m.account_id, m.category,
                m.list_unsubscribe, m.list_unsubscribe_post, m.delivery_addresses,
-               m.spam_verdict, m.spam_user_override, m.spam_score_ml,
+               m.spam_verdict, m.spam_user_override, m.spam_score_ml, m.bimi_logo,
                a.name  AS account_name,
                a.email_address AS account_email,
                a.color AS account_color,
@@ -259,6 +259,8 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
                FIRST_VALUE(d.from_name)          OVER (PARTITION BY d.thread_id ORDER BY d.date ASC) AS thread_from_name,
                FIRST_VALUE(d.from_email)         OVER (PARTITION BY d.thread_id ORDER BY d.date ASC) AS thread_from_email,
                FIRST_VALUE(d.has_contact_photo)  OVER (PARTITION BY d.thread_id ORDER BY d.date ASC) AS thread_has_contact_photo,
+               FIRST_VALUE(CASE WHEN d.bimi_logo IS NOT NULL THEN d.id END) OVER (PARTITION BY d.thread_id ORDER BY d.date ASC) AS bimi_message_id,
+               FIRST_VALUE(d.account_id) OVER (PARTITION BY d.thread_id ORDER BY d.date ASC) AS bimi_account_id,
                -- Representative for the thread row. On an exact date tie prefer the UNREAD
                -- copy (is_read ASC puts false first), so a thread holding unread mail never
                -- renders as its already-read duplicate; d.id keeps the choice deterministic.
@@ -275,7 +277,8 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
              category, list_unsubscribe, list_unsubscribe_post, delivery_addresses,
              spam_verdict, spam_user_override, spam_score_ml,
              message_count, unread_count,
-             thread_has_contact_photo AS has_contact_photo,
+             thread_has_contact_photo AS has_contact_photo, bimi_message_id, bimi_account_id,
+             CASE WHEN bimi_logo IS NOT NULL THEN id END AS reply_bimi_message_id,
              -- Whether a message other than the row's own is starred: the client sorts the row as
              -- starred when either is, so starring or unstarring the row moves it as the server would.
              (pt.starred_count - CASE WHEN is_starred THEN 1 ELSE 0 END) > 0 AS others_starred
@@ -312,6 +315,7 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
            m.list_unsubscribe, m.list_unsubscribe_post, m.delivery_addresses,
            m.spam_verdict, m.spam_user_override, m.spam_score_ml,
            a.name as account_name, a.email_address as account_email, a.color as account_color,
+           CASE WHEN m.bimi_logo IS NOT NULL THEN m.id END AS bimi_message_id,
            (co.id IS NOT NULL) AS has_contact_photo${isSnoozedView ? ', sz.snooze_until, sz.snoozed_folder' : ''}
     FROM messages m
     JOIN email_accounts a ON m.account_id = a.id

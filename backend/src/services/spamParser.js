@@ -137,6 +137,53 @@ function trustedSet(trustedAuthservIds) {
   return new Set(list.map(normalizeAuthservId).filter(Boolean));
 }
 
+export function trustedBimiResult(headers, trustedAuthservIds, fromDomain) {
+  const trusted = trustedSet(trustedAuthservIds);
+  if (!trusted.size || typeof fromDomain !== 'string' || !fromDomain) return false;
+  const from = fromDomain.toLowerCase();
+  const validDomain = domain => domain.length <= 253 && domain.split('.').length >= 2 &&
+    domain.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
+  if (!validDomain(from)) return false;
+  let found = 0;
+  let valid = false;
+  for (const payload of extractAuthResultHeaders(headers)) {
+    if (!trusted.has(extractAuthservId(payload))) continue;
+    let clean = '';
+    let depth = 0;
+    let quoted = false;
+    for (const char of payload) {
+      if (quoted && (char === ';' || char === '\\')) return false;
+      if (char === '"' && !depth) quoted = !quoted;
+      if (!quoted && char === '(') { depth++; clean += ' '; continue; }
+      if (!quoted && char === ')') { if (!depth) return false; depth--; clean += ' '; continue; }
+      if (depth && char === ';') return false;
+      if (!depth) clean += char;
+    }
+    if (depth || quoted) return false;
+    for (const segment of clean.split(';').slice(1)) {
+      const part = segment.trim();
+      if (!/^bimi\s*=/i.test(part)) continue;
+      found++;
+      const match = /^bimi=pass((?:\s+[a-z.-]+=(?:[^\s"();]+|"[^"\s();\\]+"))*)$/i.exec(part);
+      if (!match) continue;
+      const properties = new Map();
+      let malformed = false;
+      for (const item of match[1].trim().split(/\s+/).filter(Boolean)) {
+        const at = item.indexOf('=');
+        const key = item.slice(0, at).toLowerCase();
+        const value = item.slice(at + 1);
+        if (properties.has(key) || (value.startsWith('"') &&
+          (key !== 'policy.authority-uri' || !/^"https:\/\/[^"\s();\\]+"$/i.test(value)))) malformed = true;
+        properties.set(key, value.toLowerCase());
+      }
+      const domain = properties.get('header.d');
+      valid = !malformed && properties.get('policy.authority') === 'pass' && !!domain &&
+        validDomain(domain) && (from === domain || from.endsWith('.' + domain));
+    }
+  }
+  return found === 1 && valid;
+}
+
 /**
  * True when the message carries at least one Authentication-Results header
  * written by a trusted authserv-id. The rules engine uses this (instead of

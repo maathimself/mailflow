@@ -15,13 +15,27 @@ export function senderDomainFromEmail(email) {
   return domain;
 }
 
-export function avatarImageCandidates({ email, hasContactPhoto, gravatarAvatars, senderFavicons }) {
+// Which message vouches for the logo, and in which account. A row the list marked names its own
+// (bimi_message_id, an explicit null when it has none); an unmarked row, such as a search result,
+// asks about its own message once and gets a 404 when there is no logo.
+export function avatarBimiTarget(message) {
+  if (!message?.id) return {};
+  const messageId = Object.hasOwn(message, 'bimi_message_id') ? message.bimi_message_id : message.id;
+  return { messageId: messageId || undefined, accountId: message.bimi_account_id ?? message.account_id };
+}
+
+export function avatarImageCandidates({ email, hasContactPhoto, gravatarAvatars, senderFavicons, bimiMessageId, bimiAccount }) {
   const trimmed = typeof email === 'string' ? email.trim() : '';
   if (!trimmed) return [];
   const candidates = [];
   if (hasContactPhoto !== false) {
     candidates.push({ kind: 'contact', src: `/api/contacts/photo?email=${encodeURIComponent(trimmed)}` });
   }
+  if (bimiMessageId) {
+    candidates.push({ kind: 'bimi', src: `/api/mail/messages/${encodeURIComponent(bimiMessageId)}/bimi` });
+  }
+  // On a BIMI account a message without a verified logo shows initials, not a third-party image.
+  if (bimiAccount) return candidates;
   if (gravatarAvatars) {
     candidates.push({ kind: 'gravatar', src: `/api/contacts/gravatar?email=${encodeURIComponent(trimmed)}` });
   }

@@ -302,6 +302,17 @@ describe('listMessages — message shape', () => {
     expect(query.mock.calls[2][0]).toContain('delivery_addresses');
   });
 
+  it('selects the BIMI message ID in the flat query', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [{ id: 'acc-1' }] })
+      .mockResolvedValueOnce({ rows: [{ total_count: 1, unread_count: 0 }] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await listMessages({ userId: 'user-1', accountId: 'acc-1' });
+
+    expect(query.mock.calls[2][0]).toContain('CASE WHEN m.bimi_logo IS NOT NULL THEN m.id END AS bimi_message_id');
+  });
+
   it('selects delivery_addresses in the threaded query', async () => {
     query
       .mockResolvedValueOnce({ rows: [{ id: 'acc-1' }] })

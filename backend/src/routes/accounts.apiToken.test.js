@@ -22,7 +22,7 @@ const ACCOUNT = {
   smtp_auth_user: 'maria', oauth_provider: null, oauth_public_client: false, enabled: true, include_in_unified_inbox: true,
   last_sync: new Date('2026-10-14T10:00:00Z'), sync_error: null, sync_error_code: null, sort_order: 0, folder_mappings: { archive: 'Archive' },
   signature: '<p>Maria</p>', signature_enabled: true, notifications_enabled: true,
-  created_at: new Date('2026-01-01T00:00:00Z'), categorization_enabled: true, antispam_enabled: true, trusted_authserv_id: 'mx.example.com',
+  created_at: new Date('2026-01-01T00:00:00Z'), categorization_enabled: true, antispam_enabled: true, trusted_authserv_id: 'mx.example.com', bimi_logos: false,
   auto_cc_addresses: [], auto_bcc_addresses: ['archive@example.com'],
 };
 const ALIAS = { id: '22222222-2222-4222-8222-222222222222', account_id: ACCOUNT.id, name: 'Sales', email: 'sales@example.com',

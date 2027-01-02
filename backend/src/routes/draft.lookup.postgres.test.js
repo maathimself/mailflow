@@ -27,7 +27,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('cached reply indicator
       CREATE TEMP TABLE messages (id uuid PRIMARY KEY, account_id uuid, folder text,
         uid bigint, message_id text, in_reply_to text, thread_references text,
         thread_id text, thread_key text, date timestamptz, is_deleted boolean DEFAULT false,
-        flags jsonb)`);
+        flags jsonb, bimi_logo text)`);
     await database.query(`
       ALTER TABLE email_accounts ADD name text, ADD email_address text, ADD color text, ADD imap_host text;
       ALTER TABLE folders ADD total_count integer DEFAULT 0, ADD unread_count integer DEFAULT 0;

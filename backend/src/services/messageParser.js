@@ -487,7 +487,7 @@ export function parseRawHeaders(buf) {
     const name = line.slice(0, colon).toLowerCase().trim();
     const val = line.slice(colon + 1).trim();
     if (!name) continue;
-    result[name] = result[name] ? result[name] + '\n' + val : val;
+    result[name] = Object.hasOwn(result, name) ? result[name] + '\n' + val : val;
   }
   return result;
 }
