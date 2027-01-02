@@ -243,9 +243,9 @@ describe('PATCH /auth/preferences listSort', () => {
 
   it('stores each folder\'s order and leaves out folders at the default', async () => {
     const listSort = {
-      [`${account}:Archive`]: { sort: 'from', dir: 'asc', starredFirst: false },
-      'all:INBOX': { sort: 'date', dir: 'desc', starredFirst: true },
-      [`${account}:INBOX`]: { sort: 'date', dir: 'desc', starredFirst: false },
+      [`${account}:Archive`]: { sort: 'from', dir: 'asc', starredFirst: false, unreadFirst: true },
+      'all:INBOX': { sort: 'date', dir: 'desc', starredFirst: true, unreadFirst: true },
+      [`${account}:INBOX`]: { unreadFirst: true },
     };
     await patchPreferences({ session: { userId: 'user-1' }, body: { listSort } }, res());
 
@@ -254,6 +254,7 @@ describe('PATCH /auth/preferences listSort', () => {
     expect(JSON.parse(params[47])).toEqual({
       [`${account}:Archive`]: { sort: 'from', dir: 'asc', starredFirst: false },
       'all:INBOX': { sort: 'date', dir: 'desc', starredFirst: true },
+      [`${account}:INBOX`]: { sort: 'date', dir: 'desc', starredFirst: false, unreadFirst: true },
     });
   });
 
@@ -267,6 +268,7 @@ describe('PATCH /auth/preferences listSort', () => {
     ['an unknown order', { 'all:INBOX': { sort: 'size' } }],
     ['an unknown direction', { 'all:INBOX': { sort: 'from', dir: 'up' } }],
     ['a key without an account', { INBOX: { sort: 'from' } }],
+    ['a non-boolean unreadFirst', { 'all:INBOX': { unreadFirst: 'true' } }],
     ['a non-boolean starredFirst', { 'all:INBOX': { starredFirst: 'yes' } }],
   ]) {
     it(`refuses ${name}`, async () => {

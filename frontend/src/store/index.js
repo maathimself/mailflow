@@ -550,7 +550,16 @@ export const useStore = create((set, get) => ({
       : list;
     // Back where the server would list it: the folder's order (#528), newest first for search.
     const sort = arr => [...arr].sort((a, b) => new Date(b.date) - new Date(a.date));
-    const sortList = arr => [...arr].sort(compareListOrder(listOrderFor(state.listSort, state.selectedAccountId, state.selectedFolder)));
+    const listOrder = listOrderFor(state.listSort, state.selectedAccountId, state.selectedFolder);
+    const cmp = compareListOrder(listOrder);
+    // Unread first: each row goes in after the last listed row that does not sort after it, so a
+    // row read in place or held open neither moves nor captures the slot (#887).
+    const place = (held, add) => {
+      if (!listOrder.unreadFirst) return [...held, ...add].sort(cmp);
+      const out = [...held];
+      for (const m of [...add].sort(cmp)) out.splice(out.findLastIndex(r => cmp(m, r) >= 0) + 1, 0, m);
+      return out;
+    };
     // Deduplicate against both the main list and searchResults by stable identity (Message-ID when
     // present, else id): if the message is already present — including re-added by a network
     // refresh under a regenerated id (matched via Message-ID) — skip it. The local copy carries the
@@ -566,7 +575,7 @@ export const useStore = create((set, get) => ({
     if (missing.length === 0 && !state.searchQuery.trim()) return {};
     const missingFromSearch = missingRows(state.searchResults, isThreadedList(state, { search: true }), list);
     return {
-      messages: missing.length ? sortList([...state.messages, ...missing]) : state.messages,
+      messages: missing.length ? place(state.messages, missing) : state.messages,
       searchResults: state.searchQuery.trim() && missingFromSearch.length
         ? sort([...state.searchResults, ...missingFromSearch])
         : state.searchResults,
@@ -1440,7 +1449,7 @@ export const useStore = create((set, get) => ({
     schedulePrefSave({ collapsedFolders: next });
   },
 
-  // Each folder's list order (#528, #196): { "<accountId or all>:<folder>": { sort, dir, starredFirst } }.
+  // Each folder's list order (#528, #196): { "<accountId or all>:<folder>": { sort, dir, starredFirst, unreadFirst? } }.
   // A folder at the default order has no entry.
   listSort: (() => {
     try {
@@ -1454,7 +1463,7 @@ export const useStore = create((set, get) => ({
     const { [key]: _old, ...rest } = get().listSort;
     let next = isDefaultListOrder(order)
       ? rest
-      : { ...rest, [key]: { sort: order.sort, dir: order.dir, starredFirst: Boolean(order.starredFirst) } };
+      : { ...rest, [key]: { sort: order.sort, dir: order.dir, starredFirst: Boolean(order.starredFirst), ...(order.unreadFirst ? { unreadFirst: true } : {}) } };
     // The server refuses more than 500 (and with them every preference saved alongside), so the
     // folders sorted longest ago give way first.
     const keys = Object.keys(next);

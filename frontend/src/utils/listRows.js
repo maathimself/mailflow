@@ -32,3 +32,28 @@ export function uniqueListRows(rows, threaded) {
   }
   return out;
 }
+
+// The server's rows with the open row held where the reader has it, for an order that moves a row
+// once it is read (unread first, #887). The row goes in above the first row that followed it, or
+// at its index when none is in the window. It stays the message that was opened, so the highlight
+// and the hotkeys keep meaning it, but takes the conversation's fresh fields from the server's row.
+// Returns { rows, moved }: moved is false when the server lists the row as it is shown.
+export function holdRow(rows, current, held, threaded) {
+  const key = listRowKey(held, threaded);
+  const index = current.indexOf(held);
+  const followers = new Set(current.slice(index + 1).map(m => listRowKey(m, threaded)));
+  const rest = rows.filter(m => listRowKey(m, threaded) !== key);
+  const found = rest.findIndex(m => followers.has(listRowKey(m, threaded)));
+  const at = found < 0 ? Math.min(index, rest.length) : found;
+  const server = rows.find(m => listRowKey(m, threaded) === key);
+  if (server && server.id === held.id && rows.indexOf(server) === at) return { rows, moved: false };
+  const row = !server ? held : server.id === held.id ? server
+    : { ...held, unread_count: server.unread_count, message_count: server.message_count, others_starred: server.others_starred, date: server.date, snippet: server.snippet, has_attachments: server.has_attachments };
+  return { rows: [...rest.slice(0, at), row, ...rest.slice(at)], moved: true };
+}
+
+// Whether the row with this key sorts out of order against a neighbour, as a row read in place does.
+export function outOfOrder(rows, key, compare, threaded) {
+  const i = rows.findIndex(m => listRowKey(m, threaded) === key);
+  return i >= 0 && ((i > 0 && compare(rows[i - 1], rows[i]) > 0) || (i < rows.length - 1 && compare(rows[i], rows[i + 1]) > 0));
+}
