@@ -117,7 +117,7 @@ describe('ending a session closes the WebSockets it opened', () => {
   it('a password reset closes every socket of the user once their sessions are deleted', async () => {
     mocks.query.mockImplementation(async (sql, params) => {
       if (sql.includes('DELETE FROM sessions')) events.push(`deleted sessions of ${params[0]}`);
-      return sql.includes('DELETE FROM password_reset_tokens') ? { rows: [{ user_id: 'u1' }] } : { rows: [] };
+      return /DELETE FROM password_reset_tokens|^SELECT 1 FROM users/.test(sql) ? { rows: [{ user_id: 'u1' }] } : { rows: [] };
     });
 
     const res = await post('/reset-password', { token: 'reset-token', password: 'a-new-password' });

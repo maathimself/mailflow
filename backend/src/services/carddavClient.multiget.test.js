@@ -149,3 +149,19 @@ describe('fetchAddressBookCards when a multiget leaves cards out or adds some', 
     expect(await fetchAddressBookCards(creds)).toHaveLength(150);
   });
 });
+
+describe('fetchAddressBookCards matches answers to the cards it asked for', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+  const serve = (listed, answer) => safeFetch.mockImplementation(async (url, opts) => {
+    if (opts.method === 'PROPFIND') return reply(207, listing(listed));
+    return opts.body.includes('addressbook-query') ? reply(400) : reply(207, answer);
+  });
+  it('refuses an answer in which a repeated card hides a missing one', async () => {
+    serve(['a', 'b', 'c'], cardsFor(['a', 'a', 'c']));
+    await expect(fetchAddressBookCards(creds)).rejects.toThrow(/incomplete/);
+  });
+  it('takes a listing that repeats a card, and an href encoded another way', async () => {
+    serve(['a', 'a', 'b%40x'], cardsFor(['a', 'b@x']));
+    expect(await fetchAddressBookCards(creds)).toHaveLength(2);
+  });
+});

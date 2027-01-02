@@ -108,7 +108,7 @@ export async function sendEmailOtpCode(userId, toEmail) {
       </div>
     `,
   });
-  await storeSignInCode(userId, signInCode, toEmail);
+  if (!(await storeSignInCode(userId, signInCode, toEmail))) throw new Error('the recovery email changed while the code was being sent');
 }
 
 // Decide the second step for `user`, who has just passed the first factor on a freshly

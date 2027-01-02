@@ -236,3 +236,21 @@ describe('an answer that is not the whole book', () => {
     expect(parseCards(ms(entry('/dav/a/1.vcf', '404 Not Found') + entry('/dav/a/', '403 Forbidden')), BOOK)).toEqual([]);
   });
 });
+
+describe('answers cut short, and books that could not be read', () => {
+  const open = '<d:multistatus xmlns:d="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">';
+  const book = (href, status) => `<d:response><d:href>${href}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><C:addressbook/></d:resourcetype></d:prop><d:status>HTTP/1.1 ${status}</d:status></d:propstat></d:response>`;
+  it('refuses XML that ends before the multistatus does', () => {
+    expect(() => parseCards(`${open}<d:response><d:href>/dav/a/1.vcf</d:href></d:response>`, 'https://x.example/dav/a/')).toThrow(/incomplete/);
+    expect(parseCards('<d:multistatus xmlns:d="DAV:"/>', 'https://x.example/dav/a/')).toEqual([]);
+  });
+  it('says when a collection could not be read, and still lists the others', () => {
+    const failing = '<d:response><d:href>/dav/b/</d:href><d:status>HTTP/1.1 503 Service Unavailable</d:status></d:response>';
+    for (const other of [failing, book('/dav/b/', '500 Internal Server Error')]) {
+      const books = parseAddressBooks(`${open}${book('/dav/a/', '200 OK')}${other}</d:multistatus>`, 'https://x.example/dav/');
+      expect(books.map(b => b.url)).toEqual(['https://x.example/dav/a/']);
+      expect(books.incomplete).toBe(true);
+    }
+    expect(parseAddressBooks(`${open}${book('/dav/a/', '200 OK')}</d:multistatus>`, 'https://x.example/dav/').incomplete).toBeUndefined();
+  });
+});

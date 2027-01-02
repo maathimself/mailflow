@@ -11,6 +11,7 @@
 
 import express, { Router } from 'express';
 import { XMLParser } from 'fast-xml-parser';
+import { decodeXmlCharRefs } from '../services/carddavClient.js';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { query } from '../services/db.js';
@@ -313,20 +314,30 @@ router.propfind('/:userId/:bookId/', async (req, res) => {
   sendXml(res, 207, multistatus([bookResponse, ...cardResponses]));
 });
 
-// The uids an addressbook-multiget names, each with its href as sent (null for one outside the book);
-// null for any other report. Throws on XML that cannot be read.
+// What a REPORT asks for: its kind, and for an addressbook-multiget the cards it names, each once, as
+// { href, uid } (uid null for what cannot be a card of the book). Throws on a multiget that cannot be
+// read; anything else unreadable has no kind, and is answered with the whole book.
 const reportParser = new XMLParser({ removeNSPrefix: true, processEntities: { maxTotalExpansions: 1_000_000 } });
-function multigetHrefs(body, bookPath) {
-  if (!body.includes('addressbook-multiget')) return null;
-  const report = reportParser.parse(body, true)?.['addressbook-multiget'];
-  if (report === undefined) return null;
-  return [report?.href ?? []].flat().map(raw => {
-    const href = String(raw).trim();
+function readReport(body, bookPath) {
+  let doc;
+  try { doc = reportParser.parse(body, true); } catch (err) {
+    if (body.includes('addressbook-multiget')) throw err;
+    return { kind: null, named: null };
+  }
+  const kind = Object.keys(doc ?? {}).find(name => !name.startsWith('?')) ?? null;
+  if (kind !== 'addressbook-multiget') return { kind, named: null };
+  const named = new Map();
+  for (const raw of [doc[kind]?.href ?? []].flat()) {
+    let href = decodeXmlCharRefs(String(raw)).trim(), uid = null;
     try {
       const { pathname } = new URL(href, 'http://mailflow.invalid');
-      return { href, uid: pathname.startsWith(bookPath) ? decodeURIComponent(pathname.slice(bookPath.length)).replace(/\.vcf$/i, '') : null };
-    } catch { return { href, uid: null }; }
-  });
+      if (pathname.startsWith(bookPath)) uid = decodeURIComponent(pathname.slice(bookPath.length)).replace(/\.vcf$/i, '');
+    } catch { /* not a card */ }
+    if (!uid || uid.includes('\0')) uid = null; // PostgreSQL text cannot hold a NUL
+    else href = `${bookPath}${encodeURIComponent(uid)}.vcf`;
+    named.set(href, { href, uid });
+  }
+  return { kind, named: [...named.values()] };
 }
 
 // ── REPORT /{userId}/{bookId}/ (addressbook-query / multiget / sync-collection) ─
@@ -340,10 +351,8 @@ router.report('/:userId/:bookId/', readBody, async (req, res) => {
   const bookPath = `/carddav/${userId}/${book.id}/`;
 
   const body = bodyOf(req);
-  const isSyncCollection = body.includes('sync-collection');
-
-  let named;
-  try { named = multigetHrefs(body, bookPath); } catch { return res.status(400).end(); }
+  let kind, named;
+  try { ({ kind, named } = readReport(body, bookPath)); } catch { return res.status(400).end(); }
 
   // The contacts a multiget names, or all of them, with their vCard data.
   const contacts = named
@@ -362,7 +371,7 @@ router.report('/:userId/:bookId/', readBody, async (req, res) => {
     ]);
   });
 
-  if (isSyncCollection) {
+  if (kind === 'sync-collection') {
     const xml = [
       xmlHeader(),
       `<D:multistatus xmlns:D="${DAV_NS}" xmlns:C="${CARD_NS}">`,

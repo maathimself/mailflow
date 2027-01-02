@@ -167,11 +167,13 @@ export async function updateUser(req, res) {
 
   const target = await query('SELECT username, recovery_email FROM users WHERE id = $1', [id]);
   if (!target.rows.length) return res.status(404).json({ error: 'User not found' });
-  const emailChanged = email !== undefined && email !== (target.rows[0].recovery_email ?? null);
 
   values.push(id);
   try {
     await withTransaction(async client => {
+      // Compared under the lock: the address may have changed since the lookup above.
+      const { rows: [before] } = await client.query('SELECT recovery_email FROM users WHERE id = $1 FOR UPDATE', [id]);
+      const emailChanged = email !== undefined && email !== (before?.recovery_email ?? null);
       await client.query(`UPDATE users SET ${sets.join(', ')} WHERE id = $${values.length}`, values);
       // A reset link or login code already sent to the old address must stop working: the
       // address may be changing because someone else has it.

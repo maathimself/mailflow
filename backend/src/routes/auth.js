@@ -374,18 +374,17 @@ router.post('/2fa/verify-email-otp', authLimiter, async (req, res) => {
   }
 
   const codeHash = crypto.createHash('sha256').update(String(code).trim()).digest('hex');
+  // Checked and used up in one statement, so a code works once, and not after it was withdrawn.
   const tokenResult = await query(
-    `SELECT id FROM email_otp_tokens
+    `UPDATE email_otp_tokens SET used_at = NOW()
      WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL AND expires_at > NOW()
-     ORDER BY created_at DESC LIMIT 1`,
+     RETURNING id`,
     [uid, codeHash]
   );
   if (!tokenResult.rows.length) {
     logAuthEvent('totp_fail', { userId: uid, ip: req.ip, success: false });
     return res.status(401).json({ error: 'Invalid or expired code' });
   }
-
-  await query('UPDATE email_otp_tokens SET used_at = NOW() WHERE id = $1', [tokenResult.rows[0].id]);
 
   const userResult = await query('SELECT * FROM users WHERE id = $1', [uid]);
   const user = userResult.rows[0];
@@ -1151,9 +1150,10 @@ router.post('/reset-password', authLimiter, async (req, res) => {
     // link and tokens that survived, with nothing left to retry with.
     const reset = await withTransaction(async (client) => {
       // The user first, then the link, as everything that changes an account does (passwordReset.js).
-      await client.query(
+      const { rows: owner } = await client.query(
         'SELECT 1 FROM users WHERE id = (SELECT user_id FROM password_reset_tokens WHERE token_hash = $1) FOR UPDATE', [tokenHash]
       );
+      if (!owner.length) return null;
       // Atomically consume the token — DELETE RETURNING prevents two concurrent resets
       // from both reading a valid token, both updating the password, and only then deleting.
       const tokenResult = await client.query(
@@ -1168,6 +1168,9 @@ router.post('/reset-password', authLimiter, async (req, res) => {
       const hash = await bcrypt.hash(password, 12);
       const { rows: [user] } = await client.query('SELECT username FROM users WHERE id = $1 FOR UPDATE', [id]);
       await client.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, id]);
+      // Any other link or sign-in code already sent stops working too.
+      await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [id]);
+      await client.query('DELETE FROM email_otp_tokens WHERE user_id = $1', [id]);
       // Revoke trusted devices, API tokens and, while password sign-in is on, linked single sign-on
       // identities here, and every session below, so a pre-existing (possibly attacker) session,
       // device, token or linked account can't survive a compromise-driven password reset (#714).

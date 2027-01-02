@@ -77,4 +77,19 @@ describe('CardDAV REPORT', () => {
   it('refuses a multiget that is not XML', async () => {
     expect((await report('<addressbook-multiget><href>')).status).toBe(400);
   });
+
+  it('answers a card once however often and however encoded it is named', async () => {
+    const { status, text } = await report(multiget([path('c1.vcf'), path('c1.vcf'), path('&#99;3.vcf'), path('gone.vcf'), path('gone.vcf'), path('bad%00.vcf')]));
+    expect(status).toBe(207);
+    expect(cards(text)).toEqual(['c1', 'c3']);
+    expect(text.match(/404 Not Found/g)).toHaveLength(2);
+    const asked = query.mock.calls.find(([sql]) => /uid = ANY/.test(sql))[1][1];
+    expect(asked).toEqual(['c1', 'c3', 'gone']);
+  });
+
+  it('goes by the kind of report, not by a word in a file name', async () => {
+    const { text } = await report(multiget([path('sync-collection.vcf')]));
+    expect(text).toContain('404 Not Found');
+    expect(text).not.toContain('sync-token');
+  });
 });

@@ -252,7 +252,7 @@ export async function syncUser(userId) {
       seenUrls.push(book.url);
     }
     // Prune local CardDAV books whose remote collection disappeared (cascades to contacts).
-    await query(
+    if (!books.incomplete) await query(
       `DELETE FROM address_books
        WHERE user_id = $1 AND source = 'carddav' AND external_url <> ALL($2::text[])`,
       [userId, seenUrls.length ? seenUrls : ['']],

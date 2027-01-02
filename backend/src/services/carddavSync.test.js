@@ -386,3 +386,15 @@ describe('syncUser in merge mode', () => {
     expect(bumpedBooks().sort()).toEqual(['personal-book', 'remote-book', 'team-book']);
   });
 });
+
+describe('syncUser when the server could not describe every book', () => {
+  const pruned = () => query.mock.calls.some(([sql]) => /DELETE FROM address_books/.test(sql));
+  it('syncs the others and removes none, until the list is whole again', async () => {
+    discoverAddressBooks.mockResolvedValue(Object.assign([contactsBook], { incomplete: true }));
+    await syncCard(remoteCard('FN:Alice'));
+    expect(pruned()).toBe(false);
+    discoverAddressBooks.mockResolvedValue([contactsBook]);
+    await syncCard(remoteCard('FN:Alice'));
+    expect(pruned()).toBe(true);
+  });
+});

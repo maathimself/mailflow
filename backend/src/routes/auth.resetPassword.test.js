@@ -7,6 +7,11 @@ vi.mock('../services/db.js', () => {
   const run = (tables, sql, params) => {
     db.statements.push(sql);
     if (db.failOn && sql.startsWith(db.failOn)) throw new Error('timeout exceeded when trying to connect');
+    if (sql.startsWith('SELECT 1 FROM users WHERE id = (SELECT')) return { rows: tables.links[params[0]] ? [{}] : [] };
+    if (sql === 'DELETE FROM password_reset_tokens WHERE user_id = $1') {
+      tables.links = Object.fromEntries(Object.entries(tables.links).filter(([, userId]) => userId !== params[0]));
+      return { rows: [] };
+    }
     if (sql.includes('DELETE FROM password_reset_tokens')) {
       const userId = tables.links[params[0]];
       delete tables.links[params[0]];
@@ -16,7 +21,7 @@ vi.mock('../services/db.js', () => {
       tables.passwords[params[1]] = params[0];
       return { rows: [] };
     }
-    const revoked = /^DELETE FROM (trusted_devices|api_tokens) WHERE user_id = \$1$/.exec(sql);
+    const revoked = /^DELETE FROM (trusted_devices|api_tokens|email_otp_tokens) WHERE user_id = \$1$/.exec(sql);
     if (revoked) {
       tables[revoked[1]] = tables[revoked[1]].filter(userId => userId !== params[0]);
       return { rows: [] };
@@ -69,7 +74,8 @@ afterAll(async () => {
 
 const RESET = 'a'.repeat(64);
 const before = () => ({
-  links: { [crypto.createHash('sha256').update(RESET).digest('hex')]: 'user-1' },
+  links: { [crypto.createHash('sha256').update(RESET).digest('hex')]: 'user-1', another: 'user-1', theirs: 'user-2' },
+  email_otp_tokens: ['user-1', 'user-2'],
   passwords: { 'user-1': 'old-hash', 'user-2': 'theirs' },
   trusted_devices: ['user-1', 'user-2'],
   api_tokens: ['user-1', 'user-1', 'user-2'],
@@ -92,6 +98,9 @@ describe('POST /api/auth/reset-password', () => {
     expect(destroyUserSessions).toHaveBeenCalledWith('user-1');
     expect(db.tables.passwords['user-1']).not.toBe('old-hash');
     expect(db.tables.trusted_devices).toEqual(['user-2']);
+    // Nor does anything else already sent: another link, or a sign-in code.
+    expect(db.tables.links).toEqual({ theirs: 'user-2' });
+    expect(db.tables.email_otp_tokens).toEqual(['user-2']);
     expect(db.tables.api_tokens).toEqual(['user-2']);
     // Behind the users row lock, and after the linked identities, whose removal reads the sign-in
     // policy row shared: an admin's policy change takes that row first and then deletes tokens, so
