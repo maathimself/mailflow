@@ -103,6 +103,19 @@ function badgeOf(name) {
   return badge && badge.tagName === 'SPAN' ? badge.textContent : null;
 }
 
+test('drawer toggles without changing the saved sidebar preference', async () => {
+  await mount({ state: { sidebarCollapsed: false, mobileSidebarOpen: false } });
+  await React.act(async () => root.render(React.createElement(Sidebar, { drawer: true })));
+  const before = localStorage.getItem('mailflow_sidebar_collapsed');
+  const toggle = document.querySelector('button[title="sidebar.toggleSidebar"]');
+  await React.act(async () => toggle.click());
+  assert.equal(useStore.getState().mobileSidebarOpen, true);
+  assert.equal(useStore.getState().sidebarCollapsed, false);
+  assert.equal(localStorage.getItem('mailflow_sidebar_collapsed'), before);
+  await React.act(async () => toggle.click());
+  assert.equal(useStore.getState().mobileSidebarOpen, false);
+});
+
 describe('Sidebar — collapsed folders show their subfolders\' unread mail (#536)', () => {
   test('a collapsed container folder shows the total of its subfolders', async () => {
     await mount({ collapsed: ['Investments'] });
@@ -271,6 +284,34 @@ describe('Sidebar: the Drafts total', () => {
 
 // Both ways out of the sidebar run the store's signOut, as the lock screen does, so the rule that
 // clears the lock only once the server confirmed the sign-out lives in one place.
+describe('Sidebar: the brand block under the Gmail layout', () => {
+  const brand = () => [...dom.window.document.querySelectorAll('span')].some(el => el.textContent === 'Mail');
+  const toggle = () => [...dom.window.document.querySelectorAll('button')].find(b => b.title === 'sidebar.toggleSidebar');
+
+  test('is not rendered in the desktop Gmail shell, whose header carries the logo and the toggle', async () => {
+    try {
+      await mount({ state: { layout: 'gmail' } });
+      assert.ok(!brand(), 'the brand block is not rendered');
+      assert.ok(!toggle(), 'the sidebar toggle lives in the header');
+    } finally {
+      useStore.setState({ layout: 'comfortable' });
+    }
+  });
+
+  test('stays in the phone drawer, which has no Gmail header', async () => {
+    const width = dom.window.innerWidth;
+    dom.window.innerWidth = 500;
+    try {
+      await mount({ state: { layout: 'gmail' } });
+      assert.ok(brand(), 'the drawer keeps its brand block');
+      assert.ok(toggle(), 'and its close button');
+    } finally {
+      dom.window.innerWidth = width;
+      useStore.setState({ layout: 'comfortable' });
+    }
+  });
+});
+
 describe('Sidebar: Sign out', () => {
   // The deepest element showing exactly this text.
   const byText = (text) => [...dom.window.document.querySelectorAll('*')].filter(el => el.textContent === text).pop();

@@ -5,6 +5,7 @@
 // direction: 'row' = list beside reading pane; 'column' = list above reading pane
 // listWidth: px width of the message list in row mode (null for column mode)
 // rowPy / rowPx: vertical / horizontal padding inside each message row
+// rail: on a desktop, a narrow navigation rail with a folder drawer and single-line message rows
 
 export const LAYOUTS = {
   focused: {
@@ -65,6 +66,30 @@ export const LAYOUTS = {
     rowPx: 20,
   },
 
+  // #781: Gmail's arrangement. The list takes the whole width and a message opens in its place,
+  // as in List first; the rest is the skin in gmail-layout.css, under data-mailflow-layout="gmail".
+  gmail: {
+    labelKey: 'messageList.layouts.gmail.label',
+    label: 'Gmail',
+    descriptionKey: 'messageList.layouts.gmail.description',
+    description: 'Gmail-inspired full-width inbox and reading view',
+    direction: 'row',
+    listWidth: null,
+    listFirst: true,
+    rowPy: 10,
+    rowPx: 16,
+  },
+
+  superhuman: {
+    labelKey: 'messageList.layouts.superhuman.label',
+    label: 'Superhuman',
+    descriptionKey: 'messageList.layouts.superhuman.description',
+    description: 'Keyboard-first list with a compact navigation rail',
+    direction: 'row', listWidth: null, listFirst: true, rail: true,
+    // Mobile uses the comfortable metrics; the compact desktop row is set in CSS.
+    rowPy: 16, rowPx: 16,
+  },
+
   vertical: {
     labelKey: 'messageList.layouts.vertical.label',
     label: 'Vertical Split',
@@ -84,14 +109,20 @@ export const DEFAULT_LAYOUT = 'comfortable';
 // server — an unknown key (e.g. an old "classic" preset) must never reach a
 // consumer, since it used to crash the message list (#207).
 export function normalizeLayout(layoutKey) {
-  return layoutKey && LAYOUTS[layoutKey] ? layoutKey : DEFAULT_LAYOUT;
+  return typeof layoutKey === 'string' && Object.hasOwn(LAYOUTS, layoutKey) ? layoutKey : DEFAULT_LAYOUT;
+}
+
+export function getLayout(layoutKey) {
+  return LAYOUTS[normalizeLayout(layoutKey)];
 }
 
 // customListWidth: optional px override from drag-to-resize (persisted in localStorage).
 // When provided it is applied instead of the preset listWidth.
 export function applyLayout(layoutKey, customListWidth) {
-  const layout = LAYOUTS[normalizeLayout(layoutKey)];
+  const normalized = normalizeLayout(layoutKey);
+  const layout = LAYOUTS[normalized];
   const root = document.documentElement;
+  root.setAttribute('data-mailflow-layout', normalized);
   root.style.setProperty('--layout-row-py', layout.rowPy + 'px');
   root.style.setProperty('--layout-row-px', layout.rowPx + 'px');
   if (layout.listWidth != null) {

@@ -728,14 +728,14 @@ let _deepLinkSeq = 0;
 // account's (the sections are fetched for it). Recovery then opens only that account's mail.
 export async function openDeepLinkMessage(id, {
   getMessage, setThreadMessages, setSelectedMessage,
-  thread, getThread, onMiss, singleAccountView = false,
+  thread, getThread, onMiss, singleAccountView = false, canCommit = () => true,
 } = {}) {
   const seq = ++_deepLinkSeq;
   const open = (msg) => {
     // A newer click superseded this one while we awaited the fetch — losing the race is
     // not an error, so drop the stale write silently (no warn). Guards every state write,
     // including the recovery path below.
-    if (seq !== _deepLinkSeq) return null;
+    if (seq !== _deepLinkSeq || !canCommit()) return null;
     setThreadMessages(`__dl_${msg.id}`, [msg]);
     setSelectedMessage(msg.id);
     return msg;
@@ -750,6 +750,7 @@ export async function openDeepLinkMessage(id, {
     }
   }
 
+  if (seq !== _deepLinkSeq || !canCommit()) return null;
   console.warn(`GTD deep-link miss (id=${id ?? 'null'}, thread_key=${thread?.thread_key ?? 'null'}); refetching sections`);
   onMiss?.();
 

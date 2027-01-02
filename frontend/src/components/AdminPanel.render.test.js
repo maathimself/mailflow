@@ -67,6 +67,74 @@ const ACCOUNT = {
   auto_cc_addresses: ['boss@example.invalid'], auto_bcc_addresses: ['me@example.invalid'],
 };
 
+describe('Gmail layout appearance card', () => {
+  let root;
+  afterEach(() => React.act(async () => root?.unmount()));
+
+  test('shows its header preview and switches layouts without changing theme or fonts', async () => {
+    api.admin.getSettings = async () => ({ settings: {} });
+    api.getUnreadCounts = async () => ({});
+    useStore.setState({
+      user: { id: 'u1' }, accounts: [ACCOUNT], adminTab: 'appearance',
+      layout: 'comfortable', theme: 'light', fontSet: 'system', fontSize: 120,
+    });
+    root = createRoot(document.getElementById('root'));
+    await React.act(async () => root.render(React.createElement(AdminPanel)));
+    const click = button => React.act(async () => {
+      assert.ok(button, 'the requested appearance control exists');
+      button.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    });
+    await click([...document.querySelectorAll('button')].find(button => button.textContent === 'admin.appearance.layout'));
+    const card = key => [...document.querySelectorAll('button[aria-pressed]')]
+      .find(button => button.textContent.includes(`messageList.layouts.${key}.label`));
+    const gmail = card('gmail');
+    assert.ok(gmail?.querySelector('svg[data-layout-preview="gmail"]'), 'Gmail has a distinct header-and-list preview');
+    assert.equal(gmail.getAttribute('aria-pressed'), 'false');
+    await click(gmail);
+    assert.equal(useStore.getState().layout, 'gmail');
+    assert.equal(localStorage.getItem('mailflow_layout'), 'gmail');
+    assert.equal(card('gmail').getAttribute('aria-pressed'), 'true');
+    await click(card('comfortable'));
+    assert.equal(useStore.getState().layout, 'comfortable');
+    assert.equal(card('gmail').getAttribute('aria-pressed'), 'false');
+    const { theme, fontSet, fontSize } = useStore.getState();
+    assert.deepEqual({ theme, fontSet, fontSize }, { theme: 'light', fontSet: 'system', fontSize: 120 });
+  });
+});
+
+describe('Superhuman layout appearance card', () => {
+  let root;
+  afterEach(() => React.act(async () => root?.unmount()));
+
+  test('previews a narrow rail of dots and single-line rows, unlike List first', async () => {
+    api.admin.getSettings = async () => ({ settings: {} });
+    api.getUnreadCounts = async () => ({});
+    useStore.setState({ user: { id: 'u1' }, accounts: [ACCOUNT], adminTab: 'appearance', layout: 'comfortable' });
+    root = createRoot(document.getElementById('root'));
+    await React.act(async () => root.render(React.createElement(AdminPanel)));
+    await React.act(async () => {
+      [...document.querySelectorAll('button')].find(button => button.textContent === 'admin.appearance.layout')
+        .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    });
+    const preview = key => [...document.querySelectorAll('button[aria-pressed]')]
+      .find(button => button.textContent.includes(`messageList.layouts.${key}.label`))?.querySelector('svg');
+    const superhuman = preview('superhuman');
+    assert.ok(superhuman, 'Superhuman has a card with a preview');
+    assert.equal(superhuman.querySelectorAll('circle').length, 3, 'three dots in the rail');
+    assert.ok([...superhuman.querySelectorAll('rect')].some(rect => rect.getAttribute('width') === '8'), 'the rail is 8px wide');
+    const topStrip = svg => [...svg.querySelectorAll('line')].filter(line => line.getAttribute('y1') === line.getAttribute('y2') && Number(line.getAttribute('y1')) <= 8);
+    assert.equal(topStrip(superhuman).length, 1, 'a thin tab strip tops the content');
+    // The 1px-high bars are a row's second line.
+    assert.equal(superhuman.querySelectorAll('rect[height="1"]').length, 0, 'rows are one line');
+    const listFirst = preview('list');
+    assert.ok(listFirst, 'List first keeps its card');
+    assert.equal(listFirst.querySelectorAll('circle').length, 0, 'List first draws no rail dots');
+    assert.equal(topStrip(listFirst).length, 0, 'List first has no tab strip');
+    assert.ok(listFirst.querySelectorAll('rect[height="1"]').length > 0, 'List first rows keep their sub-line');
+    assert.notEqual(superhuman.innerHTML, listFirst.innerHTML);
+  });
+});
+
 describe('account form: automatic Cc and Bcc (#491)', () => {
   const sent = [];
   let reply; // what the stubbed PUT /accounts/:id does with each request
@@ -205,4 +273,33 @@ describe('account form: icon (#376, #624)', () => {
 
     assert.equal(sent[0].updates.icon, '💼');
   });
+});
+
+test('Appearance applies and persists the selected layout through the shared setting', async (t) => {
+  const saveOnExit = t.mock.method(api, 'savePreferencesOnExit', () => true);
+  useStore.setState({ user: { id: 'u1' }, adminTab: 'appearance', layout: 'comfortable' });
+  localStorage.setItem('mailflow_list_width', '512');
+  const root = createRoot(document.getElementById('root'));
+  const findButton = (label) => [...document.querySelectorAll('button')].find(b => b.textContent.includes(label));
+  const click = (button) => React.act(async () => button.click());
+
+  try {
+    await React.act(async () => root.render(React.createElement(AdminPanel)));
+    await click(findButton('admin.appearance.layout'));
+    const rootElement = document.documentElement;
+    const list = findButton('messageList.layouts.list.label');
+    assert.equal(list.getAttribute('aria-pressed'), 'false');
+    await click(list);
+    assert.equal(list.getAttribute('aria-pressed'), 'true');
+    assert.equal(useStore.getState().layout, 'list');
+    assert.equal(localStorage.getItem('mailflow_layout'), 'list');
+    assert.equal(localStorage.getItem('mailflow_list_width'), null);
+    assert.equal(rootElement.getAttribute('data-mailflow-layout'), 'list');
+    assert.equal(rootElement.style.getPropertyValue('--layout-row-py'), '13px');
+    window.dispatchEvent(new window.Event('pagehide'));
+    assert.deepEqual(saveOnExit.mock.calls.map(({ arguments: args }) => args), [[{ layout: 'list' }]]);
+  } finally {
+    window.dispatchEvent(new window.Event('pagehide'));
+    await React.act(async () => root.unmount());
+  }
 });

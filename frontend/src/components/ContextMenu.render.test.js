@@ -287,3 +287,19 @@ test('Mark as spam shows for an account whose folder list the sidebar has not lo
     root = null;
   }
 });
+
+// MailApp's List first Escape leaves a message open while a [role="dialog"] is on screen, so the
+// menu's own Escape closes only the menu, as it does for the snooze picker of the command palette.
+// The items are plain divs, so it is a labeled dialog rather than a role="menu" without menu items.
+test('an open menu is a labeled dialog', async () => {
+  try {
+    await openMenu({ id: 'm-role', account_id: 'acct-1', folder: 'INBOX', is_read: true });
+    const dialog = dom.window.document.querySelector('[role="dialog"]');
+    assert.ok(dialog);
+    assert.equal(dialog.getAttribute('aria-label'), 'shortcuts.groups.messageActions');
+    assert.ok(!dom.window.document.querySelector('[role="menu"]'));
+  } finally {
+    if (root) await React.act(async () => root.unmount());
+    root = null;
+  }
+});

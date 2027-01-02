@@ -11,7 +11,7 @@ import { registerHoveredGtdRow } from '../utils/gtdHoveredRow.js';
 // inbox message list (GtdTabList, variant="list"). `variant` is passed straight through
 // to GtdEntryRow to pick its size table; every action here stays section-scoped via
 // doneStates so "done"/"move"/"delete" only touch the section the row belongs to.
-export default function GtdTriageRow({ thread, sectionKey, variant, selected, onOpen, rowActions, hoverQuickActions = true, t }) {
+export default function GtdTriageRow({ thread, sectionKey, variant, selected, cursor = false, onOpen, rowActions, hoverQuickActions = true, t }) {
   const isWaiting = sectionKey === 'waiting';
   // The label states this row's "done" strips: a Waiting row clears its own kinds
   // (leaving GTD labels in other sections alone); other sections clear their own state.
@@ -36,6 +36,7 @@ export default function GtdTriageRow({ thread, sectionKey, variant, selected, on
       sectionKey={sectionKey}
       variant={variant}
       selected={selected}
+      cursor={cursor}
       t={t}
       onClick={() => { rememberGtdRailSelection(thread, sectionKey); onOpen(); }}
       onContextMenu={e => { e.preventDefault(); openMenuAt(e.clientX, e.clientY); }}

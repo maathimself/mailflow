@@ -131,6 +131,49 @@ async function hideFor(t, ms) {
   await React.act(async () => { document.dispatchEvent(new dom.window.Event('visibilitychange')); });
 }
 
+test('Superhuman Enter respects custom shortcuts and interactive targets', async (t) => {
+  const { shortcutBus } = await import('../utils/shortcutBus.js');
+  const { layout, shortcuts } = useStore.getState();
+  const dispatched = [];
+  const open = () => dispatched.push('openMessage');
+  const search = () => dispatched.push('focusSearch');
+  shortcutBus.on('openMessage', open);
+  shortcutBus.on('focusSearch', search);
+  const button = document.createElement('button');
+  document.body.append(button);
+  t.after(async () => {
+    shortcutBus.off('openMessage', open);
+    shortcutBus.off('focusSearch', search);
+    button.remove();
+    await React.act(async () => useStore.setState({ layout, shortcuts }));
+  });
+  const press = (key, target = document.body) =>
+    target.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+  await React.act(async () => useStore.setState({ layout: 'superhuman', shortcuts: { focusSearch: 'Enter' } }));
+  press('Enter');
+  assert.deepEqual(dispatched, ['focusSearch']);
+
+  await React.act(async () => useStore.setState({ shortcuts: { openMessage: null } }));
+  press('Enter');
+  assert.deepEqual(dispatched, ['focusSearch']);
+
+  await React.act(async () => useStore.setState({ shortcuts: {} }));
+  press('Enter', button);
+  assert.deepEqual(dispatched, ['focusSearch']);
+  press('Enter');
+  assert.deepEqual(dispatched, ['focusSearch', 'openMessage']);
+});
+
+test('an open rail drawer does not outlive the Superhuman layout', async (t) => {
+  const { layout } = useStore.getState();
+  t.after(async () => { await React.act(async () => useStore.setState({ layout, mobileSidebarOpen: false })); });
+  await React.act(async () => useStore.setState({ layout: 'superhuman' }));
+  await React.act(async () => useStore.getState().setMobileSidebarOpen(true));
+  await React.act(async () => useStore.setState({ layout: 'comfortable' }));
+  assert.equal(useStore.getState().mobileSidebarOpen, false);
+});
+
 describe('MailApp: returning to the tab', () => {
   test('a glance at the app switcher does not reload the list', async (t) => {
     await hideFor(t, 1000);
