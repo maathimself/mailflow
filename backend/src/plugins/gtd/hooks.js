@@ -12,7 +12,8 @@ import { getGtdFolderSet, getGtdConfig, gtdTickFolders, sanitizeGtdFoldersDetail
 import { runGtdTransitions, threadKeysForMessageIds, threadKeysInFolders, runTransitionsForSentMessage, invalidateOwnerAddressesCache } from './gtdTransitions.js';
 import { emitGtdIfRelevant } from './gtdSections.js';
 import { deleteUserPet } from './gtdPet.js';
-import { logger, getThreadKeyForUid, listUserAccounts, getAccountConfig, setAccountConfig } from '../api.js';
+import { clearUndelegated, delegationPrefix, sweepDelegations } from './delegations.js';
+import { logger, storage, getThreadKeyForUid, listUserAccounts, getAccountConfig, setAccountConfig } from '../api.js';
 
 // Choose the INBOX message ids to run GTD transitions over after a sync batch completes.
 //   newInboxIds — the id of every row the sync newly inserted into INBOX, collected REGARDLESS
@@ -103,17 +104,29 @@ export async function gtdSyncTick({ mgr, account }) {
     if (folders.length === 0) return;
 
     const changedFolders = [];
+    // Set only when the Delegated folder was claimed and synced without throwing.
+    let delegatedSyncStartedAt = null;
     for (const folder of folders) {
       if (!mgr.tryClaimFolderSync(account.id, folder)) continue; // a user-triggered sync owns this folder
       try {
         const before = await mgr.folderFingerprint(account.id, folder);
+        const syncStartedAt = Date.now();
         await mgr.syncFolderViaPool(account, folder);
+        if (folder === config.folders.delegated) delegatedSyncStartedAt = syncStartedAt;
         const after = await mgr.folderFingerprint(account.id, folder);
         if (before !== after) changedFolders.push(folder);
       } catch (err) {
         console.warn(`GTD sync error ${account.id}/${folder}:`, err.message);
       } finally {
         mgr.releaseFolderSync(account.id, folder);
+      }
+    }
+
+    if (delegatedSyncStartedAt != null) {
+      try {
+        await sweepDelegations(account, config.folders.delegated, delegatedSyncStartedAt);
+      } catch (err) {
+        console.warn(`GTD delegation sweep error ${account.id}:`, err.message);
       }
     }
 
@@ -173,9 +186,26 @@ export async function afterLabelCopy({ mgr, account, toFolder, fromFolder, srcUi
 }
 
 // runHook('afterLabelRemove'): core just deleted one folder's copy of a message. Broadcast the
-// GTD section refresh so clients refetch — same manager-level emit the pre-plugin code did.
-export async function afterLabelRemove({ mgr, account }) {
+// GTD section refresh so clients refetch — same manager-level emit the pre-plugin code did. A copy
+// removed from the Delegated folder may have been the thread's last, which ends its delegation.
+// That runs with GTD off too, and a failure there never drops the refresh.
+export async function afterLabelRemove({ mgr, account, folder, threadKey }) {
   mgr.broadcast({ type: 'gtd_sections_updated', accountId: account.id }, account.user_id);
+  try {
+    const { folders } = await getGtdConfig(account.id);
+    if (threadKey && folder === folders.delegated) await clearUndelegated(account, folder, [threadKey]);
+  } catch (err) {
+    console.warn(`GTD delegation clear failed for ${account.id}:`, err.message);
+  }
+}
+
+// runHook('messageRowsDeleted'): cached rows left a folder (reconcile, another client's removal).
+// Rows a UIDVALIDITY purge deletes are re-added by the same sync, so a purge ends no delegation.
+export async function messageRowsDeleted({ account, folder, threadKeys, purged }) {
+  if (purged) return;
+  const { folders } = await getGtdConfig(account.id);
+  if (folder !== folders.delegated) return;
+  await clearUndelegated(account, folder, threadKeys);
 }
 
 // runHook('onMailMutation'): an ordinary mail mutation (archive/delete/move/read/star/snooze)
@@ -201,6 +231,12 @@ export async function onSentMessage({ imapManager, account, messageId }) {
 // Best-effort: the user row is already gone, so a failure here must not surface as an error.
 export async function onUserDelete({ userId }) {
   await deleteUserPet(userId).catch(err => console.warn('pet cleanup on delete:', err.message));
+}
+
+// runHook('onAccountDelete'): an account was removed. Its delegation records are owned by the user,
+// so the account's cascade does not reach them. Errors reach the route, which logs them.
+export async function onAccountDelete({ accountId }) {
+  await storage.deleteByPrefix('gtd', delegationPrefix(accountId));
 }
 
 // collectHook('enrichAccount'): the accounts list/read endpoints let a plugin attach its own

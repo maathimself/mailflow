@@ -3,7 +3,8 @@ import { pluginRegistry } from '../plugins/registry.js';
 
 // Dispatch only after the statement/transaction commits. Hooks cannot hold up a core response
 // or count update, and a handler failure cannot undo the rows already removed.
-export function notifyMessageRowsDeleted(account, rows, folder, userId) {
+// `purged` marks a UIDVALIDITY purge, whose rows the same sync re-adds.
+export function notifyMessageRowsDeleted(account, rows, folder, userId, { purged = false } = {}) {
   const groups = new Map();
   for (const row of rows || []) {
     if (!row.thread_key) continue;
@@ -15,7 +16,7 @@ export function notifyMessageRowsDeleted(account, rows, folder, userId) {
   }
   for (const group of groups.values()) {
     pluginRegistry.runHook('messageRowsDeleted', {
-      ...group, threadKeys: [...group.threadKeys],
+      ...group, threadKeys: [...group.threadKeys], ...(purged ? { purged: true } : {}),
     }).then(errors => {
       for (const { pluginId, error } of errors || []) {
         console.warn(`Message deletion hook failed (${pluginId}):`, extractImapError(error));
