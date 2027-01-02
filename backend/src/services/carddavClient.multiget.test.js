@@ -129,3 +129,23 @@ describe('fetchAddressBookCards on a book too large for one response', () => {
     await expect(fetchAddressBookCards(creds)).rejects.toThrow(/more than 100 MB/);
   });
 });
+
+describe('fetchAddressBookCards when a multiget leaves cards out or adds some', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+  const serve = answer => safeFetch.mockImplementation(async (url, opts) => {
+    if (opts.method === 'PROPFIND') return reply(207, listing(['a', 'b', 'c']));
+    return opts.body.includes('addressbook-query') ? reply(400) : reply(207, answer);
+  });
+  it('refuses fewer answers than it asked for', async () => {
+    serve(cardsFor(['a', 'c']));
+    await expect(fetchAddressBookCards(creds)).rejects.toThrow(/incomplete/);
+  });
+  it('takes each card once from a server that answers with the whole book every time', async () => {
+    const all = Array.from({ length: 150 }, (_, i) => `c${i}`);
+    safeFetch.mockImplementation(async (url, opts) => {
+      if (opts.method === 'PROPFIND') return reply(207, listing(all));
+      return opts.body.includes('addressbook-query') ? reply(400) : reply(207, cardsFor(all));
+    });
+    expect(await fetchAddressBookCards(creds)).toHaveLength(150);
+  });
+});

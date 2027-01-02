@@ -130,12 +130,18 @@ function decodeXmlCharRefs(str) {
 // The <response> entries of a multistatus. A 507 among them means the server left some out (RFC
 // 6352): an incomplete list must not be taken for the whole one, or syncing would delete the rest.
 function completeResponses(xmlText) {
-  const responses = toArray(parser.parse(xmlText)?.multistatus?.response);
+  const xml = parser.parse(xmlText);
+  if (!xml || !('multistatus' in xml)) throw new Error('The server sent something that is not a CardDAV answer');
+  const responses = toArray(xml.multistatus?.response);
   if (responses.some(response => /\b507\b/.test(textOf(response.status)))) {
     throw new Error('CardDAV server returned a truncated address book response');
   }
   return responses;
 }
+
+// Whether the server failed to hand over this entry, rather than saying it is not there (404).
+const failed = response => [response.status, ...toArray(response.propstat).filter(ps => ps.prop && 'address-data' in ps.prop).map(ps => ps.status)]
+  .some(status => /\b[45]\d\d\b/.test(textOf(status)) && !/\b404\b/.test(textOf(status)));
 
 // Resolve an href (often an absolute path) against the request URL's origin.
 function absolute(href, baseUrl) {
@@ -256,7 +262,7 @@ async function fetchCardsByMultiget(url, creds) {
   const listing = await dav('PROPFIND', url, { ...creds, depth: 1, body: `<?xml version="1.0" encoding="utf-8"?>
 <propfind xmlns="DAV:"><prop><getetag/><resourcetype/></prop></propfind>` });
   const hrefs = parseCardHrefs(listing, url);
-  const cards = [];
+  const cards = new Map(); // by href: a server may answer with more than it was asked for
   let batch = MULTIGET_BATCH;
   for (let i = 0; i < hrefs.length;) {
     // No Depth header: RFC 6352 has servers ignore it on addressbook-multiget.
@@ -271,10 +277,11 @@ async function fetchCardsByMultiget(url, creds) {
       batch = Math.ceil(batch / 4);
       continue;
     }
-    for (const card of parseCards(xmlText, url)) cards.push(card);
+    const expected = Math.min(batch, hrefs.length - i);
+    for (const card of parseCards(xmlText, url, { expected })) cards.set(card.href, card);
     i += batch;
   }
-  return cards;
+  return [...cards.values()];
 }
 
 // Pure: the hrefs of the cards in a Depth 1 PROPFIND of an address book, as the server wrote
@@ -295,12 +302,20 @@ export function parseCardHrefs(xmlText, bookUrl) {
 
 // Pure: extract vCards from an addressbook-query/REPORT multistatus. Exported for
 // testing. Returns [{ href, etag, vcard }].
-export function parseCards(xmlText, baseUrl) {
+export function parseCards(xmlText, baseUrl, { expected = 0 } = {}) {
   const cards = [];
-  for (const response of completeResponses(xmlText)) {
+  const responses = completeResponses(xmlText);
+  // A card the server could not send is not a card that is gone: syncing would delete it.
+  const incomplete = new Error('The CardDAV server sent an incomplete address book');
+  if (responses.length < expected) throw incomplete;
+  for (const response of responses) {
     const props = propsOf(response);
     const vcard = decodeXmlCharRefs(textOf(props['address-data'])).trim();
-    if (!vcard) continue; // collection self-entry or a non-vCard resource
+    if (!vcard) { // collection self-entry or a non-vCard resource
+      const isBook = absolute(textOf(response.href), baseUrl).replace(/\/$/, '') === baseUrl.replace(/\/$/, '');
+      if (!isBook && failed(response)) throw incomplete;
+      continue;
+    }
     cards.push({
       href: absolute(textOf(response.href) || response.href, baseUrl),
       etag: (textOf(props.getetag) || '').replace(/"/g, ''),

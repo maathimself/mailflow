@@ -10,6 +10,7 @@
 //   /carddav/{userId}/{bookId}/{uid}.vcf → GET, PUT, DELETE
 
 import express, { Router } from 'express';
+import { XMLParser } from 'fast-xml-parser';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { query } from '../services/db.js';
@@ -312,7 +313,23 @@ router.propfind('/:userId/:bookId/', async (req, res) => {
   sendXml(res, 207, multistatus([bookResponse, ...cardResponses]));
 });
 
-// ── REPORT /{userId}/{bookId}/ (addressbook-query / sync-collection) ──────────
+// The uids an addressbook-multiget names, each with its href as sent (null for one outside the book);
+// null for any other report. Throws on XML that cannot be read.
+const reportParser = new XMLParser({ removeNSPrefix: true, processEntities: { maxTotalExpansions: 1_000_000 } });
+function multigetHrefs(body, bookPath) {
+  if (!body.includes('addressbook-multiget')) return null;
+  const report = reportParser.parse(body, true)?.['addressbook-multiget'];
+  if (report === undefined) return null;
+  return [report?.href ?? []].flat().map(raw => {
+    const href = String(raw).trim();
+    try {
+      const { pathname } = new URL(href, 'http://mailflow.invalid');
+      return { href, uid: pathname.startsWith(bookPath) ? decodeURIComponent(pathname.slice(bookPath.length)).replace(/\.vcf$/i, '') : null };
+    } catch { return { href, uid: null }; }
+  });
+}
+
+// ── REPORT /{userId}/{bookId}/ (addressbook-query / multiget / sync-collection) ─
 
 router.report('/:userId/:bookId/', readBody, async (req, res) => {
   const userId = req.cardavUserId;
@@ -325,11 +342,13 @@ router.report('/:userId/:bookId/', readBody, async (req, res) => {
   const body = bodyOf(req);
   const isSyncCollection = body.includes('sync-collection');
 
-  // Fetch all contacts with their vCard data.
-  const contacts = await query(
-    'SELECT uid, vcard, etag FROM contacts WHERE address_book_id = $1',
-    [book.id]
-  );
+  let named;
+  try { named = multigetHrefs(body, bookPath); } catch { return res.status(400).end(); }
+
+  // The contacts a multiget names, or all of them, with their vCard data.
+  const contacts = named
+    ? await query('SELECT uid, vcard, etag FROM contacts WHERE address_book_id = $1 AND uid = ANY($2::text[])', [book.id, named.map(n => n.uid).filter(Boolean)])
+    : await query('SELECT uid, vcard, etag FROM contacts WHERE address_book_id = $1', [book.id]);
 
   const cardResponses = contacts.rows.map(c => {
     const href = `${bookPath}${encodeURIComponent(c.uid)}.vcf`;
@@ -354,7 +373,10 @@ router.report('/:userId/:bookId/', readBody, async (req, res) => {
     return sendXml(res, 207, xml);
   }
 
-  sendXml(res, 207, multistatus(cardResponses));
+  const found = new Set(contacts.rows.map(c => c.uid));
+  const missing = (named ?? []).filter(n => !found.has(n.uid))
+    .map(n => response(n.href, ['<D:status>HTTP/1.1 404 Not Found</D:status>']));
+  sendXml(res, 207, multistatus([...cardResponses, ...missing]));
 });
 
 // ── GET /{userId}/{bookId}/{uid}.vcf ─────────────────────────────────────────

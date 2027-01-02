@@ -220,3 +220,19 @@ describe('a truncated listing', () => {
     expect(() => parseCardHrefs(xml('<response><href>/dav/a/1.vcf</href></response>'), 'https://x.example/dav/a/')).toThrow(/truncated/);
   });
 });
+
+describe('an answer that is not the whole book', () => {
+  const ms = inner => `<multistatus xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">${inner}</multistatus>`;
+  const entry = (href, status) => `<response><href>${href}</href><propstat><prop><C:address-data/></prop><status>HTTP/1.1 ${status}</status></propstat></response>`;
+  const BOOK = 'https://x.example/dav/a/';
+  it('is refused when it is no multistatus, or a card in it failed', () => {
+    for (const body of ['', '<html><body>Login</body></html>', ms(entry('/dav/a/1.vcf', '500 Internal Server Error')), ms(entry('/dav/a/1.vcf', '403 Forbidden')),
+      ms('<response><href>/dav/a/1.vcf</href><status>HTTP/1.1 503 Service Unavailable</status></response>')]) {
+      expect(() => parseCards(body, BOOK), body).toThrow(/incomplete|not a CardDAV/);
+    }
+  });
+  it('takes an empty book, a card that is gone, and the entry of the book itself', () => {
+    expect(parseCards(ms(''), BOOK)).toEqual([]);
+    expect(parseCards(ms(entry('/dav/a/1.vcf', '404 Not Found') + entry('/dav/a/', '403 Forbidden')), BOOK)).toEqual([]);
+  });
+});
