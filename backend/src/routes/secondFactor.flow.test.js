@@ -67,7 +67,8 @@ function db(sql, params = []) {
     Object.assign(user, { totp_secret: params[0], totp_enabled: true });
     return { rows: [{ id: user.id }] };
   }
-  if (sql.startsWith('SELECT recovery_email FROM users WHERE id = $1 FOR UPDATE')) return { rows: [{ recovery_email: user.recovery_email }] };
+  if (sql.startsWith('SELECT recovery_email, password_hash FROM users WHERE id = $1 FOR UPDATE')) return { rows: [{ recovery_email: user.recovery_email, password_hash: user.password_hash }] };
+  if (sql.startsWith('SELECT password_hash FROM users WHERE id')) return { rows: [{ password_hash: user.password_hash }] };
   if (sql.startsWith('DELETE FROM email_otp_tokens')) { otpHashes = []; return { rows: [] }; }
   if (sql.startsWith('INSERT INTO email_otp_tokens')) { otpHashes.push(params[1]); return { rows: [] }; }
   if (sql.includes('FROM email_otp_tokens')) return { rows: otpHashes.includes(params[1]) ? [{ id: 'otp-1' }] : [] };

@@ -246,7 +246,7 @@ describe('answers cut short, and books that could not be read', () => {
   });
   it('says when a collection could not be read, and still lists the others', () => {
     const failing = '<d:response><d:href>/dav/b/</d:href><d:status>HTTP/1.1 503 Service Unavailable</d:status></d:response>';
-    for (const other of [failing, book('/dav/b/', '500 Internal Server Error')]) {
+    for (const other of [failing, book('/dav/b/', '500 Internal Server Error'), book('/dav/b/', '404 Not Found')]) {
       const books = parseAddressBooks(`${open}${book('/dav/a/', '200 OK')}${other}</d:multistatus>`, 'https://x.example/dav/');
       expect(books.map(b => b.url)).toEqual(['https://x.example/dav/a/']);
       expect(books.incomplete).toBe(true);

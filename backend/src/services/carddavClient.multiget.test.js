@@ -165,3 +165,24 @@ describe('fetchAddressBookCards matches answers to the cards it asked for', () =
     expect(await fetchAddressBookCards(creds)).toHaveLength(2);
   });
 });
+
+describe('fetchAddressBookCards keeps cards apart and misses none', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+  const serve = (listed, answer) => safeFetch.mockImplementation(async (url, opts) => {
+    if (opts.method === 'PROPFIND') return reply(207, listing(listed));
+    return opts.body.includes('addressbook-query') ? reply(400) : reply(207, answer);
+  });
+  it('tells hrefs apart by their query, and an encoded slash from a real one', async () => {
+    const ids = ['card?id=1', 'card?id=2', 'x%2Fy', 'x/y'];
+    serve(ids, cardsFor(ids));
+    expect(await fetchAddressBookCards(creds)).toHaveLength(4);
+  });
+  it('refuses a card answered without its data, and takes one said to have none', async () => {
+    const bare = extra => cardsFor(['a']).replace('</d:multistatus>', `<d:response><d:href>/carddav/v1/principals/u@example.com/lists/default/b</d:href>
+      <d:propstat><d:prop><d:getetag>"e"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>${extra}</d:response></d:multistatus>`);
+    serve(['a', 'b'], bare(''));
+    await expect(fetchAddressBookCards(creds)).rejects.toThrow(/incomplete/);
+    serve(['a', 'b'], bare('<d:propstat><d:prop><c:address-data/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>'));
+    expect(await fetchAddressBookCards(creds)).toHaveLength(1);
+  });
+});

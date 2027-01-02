@@ -150,7 +150,10 @@ const failed = response => [response.status, ...toArray(response.propstat).filte
 // One name for a resource, however its href is written: a server may encode it differently each time.
 function resourceKey(href, baseUrl) {
   const url = absolute(href.trim(), baseUrl);
-  try { return decodeURIComponent(new URL(url).pathname); } catch { return url; }
+  try {
+    const { pathname, search } = new URL(url);
+    return pathname.split('/').map(part => encodeURIComponent(decodeURIComponent(part))).join('/') + search;
+  } catch { return url; }
 }
 
 // Resolve an href (often an absolute path) against the request URL's origin.
@@ -226,8 +229,10 @@ export function parseAddressBooks(xmlText, baseUrl) {
   for (const response of completeResponses(xmlText)) {
     // A collection the server could not describe may be a book already synced here. The others are
     // still synced, but none is removed for being absent from this list.
-    const statuses = [response.status, ...toArray(response.propstat).filter(ps => ps.prop && 'resourcetype' in ps.prop).map(ps => ps.status)];
-    if (statuses.some(status => /\b[45]\d\d\b/.test(textOf(status)) && !/\b404\b/.test(textOf(status)))) {
+    // (A collection answered with 404 itself is gone; a 404 for its type only is not.)
+    const isError = status => /\b[45]\d\d\b/.test(textOf(status));
+    if ((isError(response.status) && !/\b404\b/.test(textOf(response.status)))
+        || toArray(response.propstat).some(ps => ps.prop && 'resourcetype' in ps.prop && isError(ps.status))) {
       books.incomplete = true;
       continue;
     }
@@ -326,12 +331,16 @@ export function parseCards(xmlText, baseUrl, { expected = [] } = {}) {
   const incomplete = new Error('The CardDAV server sent an incomplete address book');
   const answered = new Set(expected.length ? responses.map(r => resourceKey(textOf(r.href), baseUrl)) : []);
   if (expected.some(href => !answered.has(resourceKey(href, baseUrl)))) throw incomplete;
+  const asked = new Set(expected.map(href => resourceKey(href, baseUrl)));
   for (const response of responses) {
     const props = propsOf(response);
     const vcard = decodeXmlCharRefs(textOf(props['address-data'])).trim();
     if (!vcard) { // collection self-entry or a non-vCard resource
       const isBook = absolute(textOf(response.href), baseUrl).replace(/\/$/, '') === baseUrl.replace(/\/$/, '');
       if (!isBook && failed(response)) throw incomplete;
+      // A card asked for by name comes with its data, or with word that there is none.
+      const explained = textOf(response.status) || toArray(response.propstat).some(ps => ps.prop && 'address-data' in ps.prop);
+      if (!explained && asked.has(resourceKey(textOf(response.href), baseUrl))) throw incomplete;
       continue;
     }
     cards.push({

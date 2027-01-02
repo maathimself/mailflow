@@ -91,6 +91,7 @@ export async function isTrustedDevice(userId, req) {
 export async function sendEmailOtpCode(userId, toEmail) {
   const signInCode = newSignInCode();
   const { code } = signInCode;
+  const { rows: [user] } = await query('SELECT password_hash FROM users WHERE id = $1', [userId]);
 
   await sendSystemEmail({
     to: toEmail,
@@ -108,7 +109,8 @@ export async function sendEmailOtpCode(userId, toEmail) {
       </div>
     `,
   });
-  if (!(await storeSignInCode(userId, signInCode, toEmail))) throw new Error('the recovery email changed while the code was being sent');
+  const sentFor = { recovery_email: toEmail, password_hash: user?.password_hash ?? null };
+  if (!(await storeSignInCode(userId, signInCode, sentFor))) throw new Error('the account changed while the code was being sent');
 }
 
 // Decide the second step for `user`, who has just passed the first factor on a freshly

@@ -70,9 +70,11 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('emailed credentials an
     expect(await saveResetLink(ID, newResetLink(), sentFor)).toBe(true);
     await changeRecovery('new@example.com');
     expect(await saveResetLink(ID, newResetLink(), sentFor)).toBe(false);
-    expect(await storeSignInCode(ID, newSignInCode(), 'old@example.com')).toBe(false);
+    expect(await storeSignInCode(ID, newSignInCode(), sentFor)).toBe(false);
     expect([await count('password_reset_tokens'), await count('email_otp_tokens')]).toEqual([0, 0]);
     await boundary.pool.query("UPDATE users SET password_hash = 'newer'");
     expect(await saveResetLink(ID, newResetLink(), { ...sentFor, recovery_email: 'new@example.com' })).toBe(false);
+    expect(await storeSignInCode(ID, newSignInCode(), { ...sentFor, recovery_email: 'new@example.com' })).toBe(false);
+    expect(await storeSignInCode(ID, newSignInCode(), { recovery_email: 'new@example.com', password_hash: 'newer' })).toBe(true);
   });
 });
