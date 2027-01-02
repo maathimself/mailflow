@@ -6,6 +6,7 @@ import { query, withTransaction } from '../services/db.js';
 import { revokedTokensNote } from '../services/apiTokens.js';
 import { requireAuth } from '../middleware/auth.js';
 import { encrypt } from '../services/encryption.js';
+import { accountChangeReauth, confirmReauth, reauthState, userForReauth } from '../services/apiTokenReauth.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -35,10 +36,16 @@ function totpLimiter(req, res, next) {
   next();
 }
 
-// GET /api/totp/setup — generate a new TOTP secret and QR code
+// An authenticator that is on is turned off first, which takes the password.
+const ALREADY_ON = { error: 'Two-factor authentication is already on. Turn it off before setting up another authenticator.' };
+
+// GET /api/totp/setup — generate a new TOTP secret and QR code, and say what turning it on has to
+// be confirmed with
 router.get('/setup', async (req, res) => {
-  const userResult = await query('SELECT username FROM users WHERE id = $1', [req.session.userId]);
-  const username = userResult.rows[0]?.username || 'user';
+  const user = await userForReauth(req.session.userId);
+  if (!user) return res.status(401).json({ error: 'Not authenticated' });
+  if (user.totp_enabled) return res.status(409).json(ALREADY_ON);
+  const username = user.username || 'user';
 
   const secret = authenticator.generateSecret(20);
   const otpauthUrl = authenticator.keyuri(username, 'MailFlow', secret);
@@ -48,10 +55,13 @@ router.get('/setup', async (req, res) => {
   req.session.pendingTOTPSecret = secret;
   req.session.pendingTOTPExpiry = Date.now() + 10 * 60 * 1000;
 
-  res.json({ secret, qrCode });
+  res.json({ secret, qrCode, ...(await reauthState(req, user, await accountChangeReauth(user))) });
 });
 
-// POST /api/totp/enable — verify a code against the pending secret and save it
+// POST /api/totp/enable — verify a code against the pending secret and save it. The code only shows
+// that the caller has the new authenticator, so the change is confirmed as a recovery email change
+// is: an authenticator confirms API tokens, the recovery email and SSO links from then on, and a
+// session left open, or taken, must not be able to put its own in place.
 router.post('/enable', totpLimiter, async (req, res) => {
   const { code } = req.body;
   if (!code) return res.status(400).json({ error: 'Code required' });
@@ -69,10 +79,18 @@ router.post('/enable', totpLimiter, async (req, res) => {
     return res.status(400).json({ error: 'Invalid code — check your device clock and try again.' });
   }
 
-  await query(
-    'UPDATE users SET totp_secret = $1, totp_enabled = true WHERE id = $2',
+  const user = await userForReauth(req.session.userId);
+  if (!user) return res.status(401).json({ error: 'Not authenticated' });
+  if (user.totp_enabled) return res.status(409).json(ALREADY_ON);
+  const { refusal } = await confirmReauth(req, user, await accountChangeReauth(user));
+  if (refusal) return res.status(refusal.status).set(refusal.headers ?? {}).json(refusal.body);
+
+  // Never replaces an authenticator turned on since it was looked up above.
+  const enabled = await query(
+    'UPDATE users SET totp_secret = $1, totp_enabled = true WHERE id = $2 AND totp_enabled = false RETURNING id',
     [encrypt(secret), req.session.userId]
   );
+  if (!enabled.rows.length) return res.status(409).json(ALREADY_ON);
   delete req.session.pendingTOTPSecret;
   delete req.session.pendingTOTPExpiry;
 

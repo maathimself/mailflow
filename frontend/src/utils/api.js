@@ -278,7 +278,7 @@ export const api = {
   // TOTP / 2FA
   totp: {
     setup: () => request('GET', '/totp/setup'),
-    enable: (code) => request('POST', '/totp/enable', { code }),
+    enable: (code, confirm = {}) => request('POST', '/totp/enable', { code, ...confirm }),
     disable: (password) => request('POST', '/totp/disable', { password }),
     cancel: () => request('POST', '/totp/cancel'),
     challenge: (code, rememberDevice) => request('POST', '/auth/2fa/challenge', { code, rememberDevice }),

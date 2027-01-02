@@ -24,7 +24,7 @@ import { aiEnabledForNewUser } from '../services/aiNewUsers.js';
 import { firstUserRegistrationAllowed } from '../services/firstUserRegistration.js';
 import { consume as rlConsume, reset as rlReset } from '../services/rateLimiter.js';
 import { beginSecondFactor, completePendingLogin, createTrustedDevice, maskEmail, pendingSignIn, sendEmailOtpCode } from '../services/secondFactor.js';
-import { confirmReauth, reauthFor, reauthState, userForReauth } from '../services/apiTokenReauth.js';
+import { accountChangeReauth, confirmReauth, reauthState, userForReauth } from '../services/apiTokenReauth.js';
 import { sendSystemEmail } from '../services/mailer.js';
 import { DEFAULT_SESSION_DAYS, parseSessionDays, rememberSessionDays, sessionLifetimeMs } from '../services/sessionLifetime.js';
 import { passwordProblem } from '../services/accountRules.js';
@@ -1010,19 +1010,14 @@ router.post('/preferences/whitelist-add', async (req, res) => {
 
 // Changing the recovery email takes the confirmation an API token takes (apiTokenReauth.js):
 // the address receives password resets and, when two-factor is required, sign-in codes, so a
-// session left open, or taken, must not be able to redirect them. A user whose second factor is
-// that emailed code ('totpSetup' there) confirms with their password.
-async function recoveryEmailReauth(user) {
-  const reauth = await reauthFor(user);
-  return reauth === 'totpSetup' ? 'password' : reauth;
-}
+// session left open, or taken, must not be able to redirect them.
 
 router.get('/profile/recovery-email', async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const user = await userForReauth(req.session.userId);
   if (!user) return res.status(401).json({ error: 'Not authenticated' });
   const result = await query('SELECT recovery_email FROM users WHERE id = $1', [user.id]);
-  res.json({ email: result.rows[0]?.recovery_email || null, ...(await reauthState(req, user, await recoveryEmailReauth(user))) });
+  res.json({ email: result.rows[0]?.recovery_email || null, ...(await reauthState(req, user, await accountChangeReauth(user))) });
 });
 
 const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -1062,7 +1057,7 @@ router.patch('/profile/recovery-email', async (req, res) => {
 
   const user = await userForReauth(userId);
   if (!user) return res.status(401).json({ error: 'Not authenticated' });
-  const { refusal } = await confirmReauth(req, user, await recoveryEmailReauth(user));
+  const { refusal } = await confirmReauth(req, user, await accountChangeReauth(user));
   if (refusal) return res.status(refusal.status).set(refusal.headers ?? {}).json(refusal.body);
 
   await withTransaction(async client => {

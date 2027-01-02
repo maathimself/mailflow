@@ -7987,8 +7987,9 @@ function SecurityTab() {
   const { t } = useTranslation();
   const { user, setUser } = useStore();
   const [step, setStep] = useState('idle'); // 'idle' | 'scan' | 'verify'
-  const [setupData, setSetupData] = useState(null); // { qrCode, secret }
+  const [setupData, setSetupData] = useState(null); // { qrCode, secret, reauth, oidc? }
   const [verifyCode, setVerifyCode] = useState('');
+  const [setupPassword, setSetupPassword] = useState('');
   const [showDisable, setShowDisable] = useState(false);
   const [disablePassword, setDisablePassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -8190,13 +8191,18 @@ function SecurityTab() {
     }
   };
 
+  // Turning it on is confirmed as a recovery email change is; the setup answer says with what.
+  const setupAsksPassword = setupData?.reauth === 'password';
+  const setupAsksSso = setupData?.reauth === 'oidc' && !(setupData.oidc?.confirmedUntil && new Date(setupData.oidc.confirmedUntil) > new Date());
+  const canEnable = !loading && verifyCode.length === 6 && (!setupAsksPassword || !!setupPassword);
+
   const verifyEnable = async (e) => {
     e.preventDefault();
-    if (verifyCode.length !== 6) return;
+    if (!canEnable) return;
     setLoading(true);
     setError('');
     try {
-      await api.totp.enable(verifyCode);
+      await api.totp.enable(verifyCode, setupAsksPassword ? { password: setupPassword } : {});
       setUser({ ...user, totpEnabled: true });
       setStep('idle');
       setSetupData(null);
@@ -8207,6 +8213,7 @@ function SecurityTab() {
       setError(err.message);
       setVerifyCode('');
     } finally {
+      setSetupPassword('');
       setLoading(false);
     }
   };
@@ -8232,6 +8239,7 @@ function SecurityTab() {
   };
 
   const cancelSetup = () => {
+    setSetupPassword('');
     setStep('idle');
     setSetupData(null);
     setVerifyCode('');
@@ -8411,8 +8419,33 @@ function SecurityTab() {
           )}
         </div>
 
+        {/* Setup: an account without a password confirms through single sign-on first, which leaves the page */}
+        {step === 'scan' && setupAsksSso && (
+          <div style={{ marginTop: 24, borderTop: '1px solid var(--border)', paddingTop: 20 }}>
+            <div id="totp-confirm-oidc-hint" style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>
+              {(setupData.oidc?.providers || []).length ? t('admin.security.recoveryConfirmOidc') : t('admin.security.ssoLinkConfirmNoProvider')}
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {(setupData.oidc?.providers || []).map(p => (
+                <a key={p.slug} href={`/auth/oidc/${p.slug}/start?action=reauth`} aria-describedby="totp-confirm-oidc-hint" style={ssoProviderButtonStyle}>
+                  {t('admin.apiTokens.reauthOidcButton', { provider: p.name })}
+                </a>
+              ))}
+            </div>
+            <button
+              onClick={cancelSetup}
+              style={{
+                width: '100%', padding: '8px', background: 'none', border: 'none',
+                color: 'var(--text-tertiary)', fontSize: 13, cursor: 'pointer', marginTop: 8,
+              }}
+            >
+              {t('common.cancel')}
+            </button>
+          </div>
+        )}
+
         {/* Setup: scan QR */}
-        {step === 'scan' && setupData && (
+        {step === 'scan' && setupData && !setupAsksSso && (
           <div style={{ marginTop: 24, borderTop: '1px solid var(--border)', paddingTop: 20 }}>
             <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--text-secondary)' }}>
               {t('admin.security.totpScanInstructions')}
@@ -8482,14 +8515,29 @@ function SecurityTab() {
                 onFocus={e => e.target.style.borderColor = 'var(--accent)'}
                 onBlur={e => e.target.style.borderColor = 'var(--border)'}
               />
+              {setupAsksPassword && (
+                <div>
+                  <label htmlFor="totp-confirm-password" style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                    {t('admin.security.recoveryConfirmPassword')}
+                  </label>
+                  <PasswordInput
+                    id="totp-confirm-password"
+                    autoComplete="current-password"
+                    value={setupPassword}
+                    onChange={e => setSetupPassword(e.target.value)}
+                    placeholder={t('admin.security.totpDisablePh')}
+                    style={recoveryFieldStyle}
+                  />
+                </div>
+              )}
               <button
                 type="submit"
-                disabled={loading || verifyCode.length !== 6}
+                disabled={!canEnable}
                 style={{
                   padding: '10px', background: 'var(--accent)', border: 'none',
                   borderRadius: 7, color: 'var(--accent-text)', fontSize: 13, fontWeight: 500,
-                  cursor: loading || verifyCode.length !== 6 ? 'not-allowed' : 'pointer',
-                  opacity: loading || verifyCode.length !== 6 ? 0.6 : 1,
+                  cursor: !canEnable ? 'not-allowed' : 'pointer',
+                  opacity: !canEnable ? 0.6 : 1,
                 }}
               >
                 {loading ? t('admin.security.totpVerifyLoading') : t('admin.security.totpVerifyButton')}

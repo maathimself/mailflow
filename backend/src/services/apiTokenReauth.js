@@ -45,6 +45,14 @@ export async function reauthFor(user) {
   return 'password';
 }
 
+// For a change to how the account is signed in to or recovered: the recovery email, or turning on an
+// authenticator, which from then on is what confirms everything above. A user whose second factor is
+// an emailed code ('totpSetup') confirms with their password.
+export async function accountChangeReauth(user) {
+  const reauth = await reauthFor(user);
+  return reauth === 'totpSetup' ? 'password' : reauth;
+}
+
 const SSO_EXPIRY_CHOICES = [7, 30];
 
 export function expiryChoicesFor(reauth) {
