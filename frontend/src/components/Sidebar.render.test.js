@@ -271,6 +271,34 @@ describe('Sidebar: the Drafts total', () => {
 
 // Both ways out of the sidebar run the store's signOut, as the lock screen does, so the rule that
 // clears the lock only once the server confirmed the sign-out lives in one place.
+describe('Sidebar: the brand block under the Gmail layout', () => {
+  const brand = () => [...dom.window.document.querySelectorAll('span')].some(el => el.textContent === 'Mail');
+  const toggle = () => [...dom.window.document.querySelectorAll('button')].find(b => b.title === 'sidebar.toggleSidebar');
+
+  test('is not rendered in the desktop Gmail shell, whose header carries the logo and the toggle', async () => {
+    try {
+      await mount({ state: { layout: 'gmail' } });
+      assert.ok(!brand(), 'the brand block is not rendered');
+      assert.ok(!toggle(), 'the sidebar toggle lives in the header');
+    } finally {
+      useStore.setState({ layout: 'comfortable' });
+    }
+  });
+
+  test('stays in the phone drawer, which has no Gmail header', async () => {
+    const width = dom.window.innerWidth;
+    dom.window.innerWidth = 500;
+    try {
+      await mount({ state: { layout: 'gmail' } });
+      assert.ok(brand(), 'the drawer keeps its brand block');
+      assert.ok(toggle(), 'and its close button');
+    } finally {
+      dom.window.innerWidth = width;
+      useStore.setState({ layout: 'comfortable' });
+    }
+  });
+});
+
 describe('Sidebar: Sign out', () => {
   // The deepest element showing exactly this text.
   const byText = (text) => [...dom.window.document.querySelectorAll('*')].filter(el => el.textContent === text).pop();

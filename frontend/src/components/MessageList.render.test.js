@@ -2246,3 +2246,193 @@ describe('MessageList — stars in a conversation (#903)', () => {
   });
 });
 
+describe('Gmail rows on a touch screen at desktop width', () => {
+  const desktopMatchMedia = dom.window.matchMedia;
+  beforeEach(() => {
+    dom.window.matchMedia = (q) => ({ matches: q === '(pointer: coarse)', addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    globalThis.matchMedia = dom.window.matchMedia;
+  });
+  afterEach(async () => {
+    dom.window.matchMedia = desktopMatchMedia;
+    globalThis.matchMedia = desktopMatchMedia;
+    await React.act(async () => useStore.setState({ layout: 'comfortable' }));
+  });
+
+  for (const [label, rows, threadedView, id] of [
+    ['a message row', [{ ...MESSAGE, id: 'gmail-touch-1', uid: 81 }], false, 'gmail-touch-1'],
+    ['a conversation row', [{ ...THREAD, id: 'gmail-touch-2', uid: 82, thread_id: 'thr-gmail-touch' }], true, 'gmail-touch-2'],
+  ]) {
+    test(`${label} is a Gmail row that still swipes and does not drag`, async () => {
+      await React.act(async () => useStore.setState({ layout: 'gmail' }));
+      await mount({ rows, threadedView });
+      const el = draggableIn(id);
+      assert.ok(el.classList.contains('mail-list-row'), 'the Gmail skin styles it');
+      assert.ok(el.classList.contains('no-callout'), 'the touch callout stays suppressed');
+      assert.equal(el.getAttribute('draggable'), 'false');
+      assert.equal(el.style.touchAction, 'pan-y', 'the swipe handlers stay attached');
+      assert.ok(el.querySelector('.gmail-row-controls'), 'checkbox and star are on the row');
+    });
+  }
+});
+
+describe('Gmail skin keeps existing mailbox actions', () => {
+  for (const threadedView of [false, true]) {
+    test(`checkbox selection and star use upstream handlers (${threadedView ? 'conversation' : 'message'})`, async () => {
+      const row = threadedView ? THREAD : MESSAGE;
+      try {
+        await React.act(async () => useStore.setState({ layout: 'gmail', selectedMessageId: null }));
+        await mount({ rows: [row], threadedView });
+        const control = container.querySelector('.gmail-row-controls');
+        assert.ok(control, 'Gmail shows persistent checkbox and star controls');
+        await React.act(async () => control.querySelector('input').click());
+        assert.equal(control.querySelector('input').checked, true);
+        assert.equal(useStore.getState().selectedMessageId, null, 'selecting does not open mail');
+        assert.ok(container.querySelector('.mail-bulk-toolbar'), 'existing bulk toolbar opens');
+        await React.act(async () => control.querySelector('input').click());
+        assert.equal(control.querySelector('input').checked, false);
+        assert.equal(container.querySelector('.mail-bulk-toolbar'), null);
+        CALLS = [];
+        await React.act(async () => control.querySelector('button').click());
+        assert.ok(CALLS.some(c => c.path.includes('/star')), 'existing star endpoint is used');
+        assert.equal(useStore.getState().selectedMessageId, null, 'starring does not open mail');
+        await React.act(async () => useStore.setState({ layout: 'comfortable' }));
+        assert.equal(container.querySelector('.gmail-row-controls'), null, 'other layouts keep their own row presentation');
+      } finally {
+        await React.act(async () => useStore.setState({ layout: 'comfortable' }));
+      }
+    });
+  }
+
+  test('a conversation row starred by an older message shows the Gmail star filled, and it unstars them all (#903)', async () => {
+    const row = { ...THREAD, id: 'gmail-others-starred', uid: 83, thread_id: 'thr-gmail-others', is_starred: false, others_starred: true };
+    try {
+      await React.act(async () => useStore.setState({ layout: 'gmail', selectedMessageId: null }));
+      await mount({ rows: [row], threadedView: true });
+      const star = container.querySelector('.gmail-row-star');
+      assert.equal(star.getAttribute('aria-pressed'), 'true');
+      assert.equal(container.querySelector('[data-testid="thread-row-star"]'), null, 'the classic star stays hidden');
+      CALLS = [];
+      await React.act(async () => star.click());
+      assert.ok(CALLS.some(c => /\/star$/.test(c.path) && c.body?.starred === false), 'its star unstars rather than starring again');
+    } finally {
+      await React.act(async () => useStore.setState({ layout: 'comfortable' }));
+    }
+  });
+});
+
+test('Gmail header search stays mounted behind reader navigation and reveals its results', async () => {
+  const slot = document.createElement('div');
+  document.body.appendChild(slot);
+  try {
+    await React.act(async () => useStore.setState({ layout: 'gmail', selectedMessageId: null, searchQuery: '' }));
+    await mount({ rows: [MESSAGE], threadedView: false });
+    const render = hidden => React.act(async () => root.render(React.createElement('div', { style: { display: hidden ? 'none' : 'flex' } },
+      React.createElement(MessageList, { searchTarget: slot }))));
+    await render(false);
+    const input = slot.querySelector('input');
+    assert.ok(input, 'same mailbox search is placed in the header');
+    for (let i = 0; i < 3; i++) {
+      await React.act(async () => useStore.setState({ selectedMessageId: MESSAGE.id, showContacts: true }));
+      await render(true);
+      assert.equal(slot.querySelector('input'), input, 'reader navigation does not remount the search');
+      await React.act(async () => input.focus());
+      assert.equal(useStore.getState().selectedMessageId, MESSAGE.id, 'tabbing to header search does not close the reader');
+      assert.equal(useStore.getState().showContacts, true, 'focus alone does not navigate');
+      await React.act(async () => {
+        Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input, `from:friend${i}`);
+        input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      });
+      assert.equal(useStore.getState().selectedMessageId, null, 'editing header search closes the reader');
+      assert.equal(useStore.getState().showContacts, false, 'results are not hidden behind Contacts');
+      await render(false);
+      assert.equal(slot.querySelector('input'), input);
+      await React.act(async () => input.blur());
+    }
+    await React.act(async () => root.unmount());
+    root = null;
+    assert.equal(slot.children.length, 0);
+  } finally {
+    slot.remove();
+    await React.act(async () => useStore.setState({ layout: 'comfortable', selectedMessageId: null, showContacts: false, searchQuery: '' }));
+  }
+});
+
+
+test('typing in the header search while a message is open goes back in history once', async () => {
+  const slot = document.createElement('div');
+  document.body.appendChild(slot);
+  const realBack = dom.window.history.back;
+  const realHistory = globalThis.history;
+  let backs = 0;
+  try {
+    globalThis.history = dom.window.history;
+    await React.act(async () => useStore.setState({ layout: 'gmail', selectedMessageId: MESSAGE.id, searchQuery: '' }));
+    dom.window.history.replaceState({ mailflow: 'message' }, '');
+    dom.window.history.back = () => { backs += 1; };
+    await mount({ rows: [MESSAGE], threadedView: false });
+    await React.act(async () => root.render(React.createElement(MessageList, { searchTarget: slot })));
+    const input = slot.querySelector('input');
+    for (const value of ['l', 'la', 'lau']) {
+      await React.act(async () => {
+        Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input, value);
+        input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      });
+    }
+    assert.equal(backs, 1, 'popstate has not landed yet, and the reader is still closed only once');
+    assert.equal(useStore.getState().selectedMessageId, null);
+    assert.equal(useStore.getState().searchQuery, 'lau');
+  } finally {
+    dom.window.history.back = realBack;
+    dom.window.history.replaceState(null, '');
+    if (realHistory === undefined) delete globalThis.history; else globalThis.history = realHistory;
+    slot.remove();
+    if (root) { await React.act(async () => root.unmount()); root = null; }
+    await React.act(async () => useStore.setState({ layout: 'comfortable', selectedMessageId: null, searchQuery: '' }));
+  }
+});
+
+test('other layouts render the search where it always was, not in a portal', async () => {
+  await mount({ rows: [MESSAGE], threadedView: false });
+  assert.ok(container.querySelector('.mail-list-header .mail-search input'));
+  assert.equal(container.querySelector('.mail-search-placeholder'), null);
+});
+
+test('a phone keeps MailFlow\'s own rows in the Gmail layout: Select and the row menu, no row controls', async () => {
+  const previousWidth = window.innerWidth;
+  try {
+    window.innerWidth = 390;
+    await React.act(async () => useStore.setState({ layout: 'gmail' }));
+    await mount({ rows: [MESSAGE], threadedView: false });
+    assert.equal(container.querySelector('.gmail-row-controls'), null);
+    assert.ok(container.querySelector('.mail-mobile-header [aria-label="messageList.selectMessages"]'), 'Select stays');
+    assert.ok(container.querySelector('[data-msgid="msg-1"] .no-callout'), 'the touch row stays');
+  } finally {
+    window.innerWidth = previousWidth;
+    if (root) { await React.act(async () => root.unmount()); root = null; }
+    await React.act(async () => useStore.setState({ layout: 'comfortable' }));
+  }
+});
+
+test('Gmail mobile toolbar exposes every existing action at enlarged text', async () => {
+  const previousWidth = window.innerWidth;
+  const previousFontSize = useStore.getState().fontSize;
+  try {
+    window.innerWidth = 390;
+    await React.act(async () => useStore.setState({ layout: 'gmail', fontSize: 150 }));
+    await mount({ rows: [MESSAGE], threadedView: false });
+    const header = container.querySelector('.mail-mobile-header');
+    assert.ok(header, 'mobile header carries the scoped wrapping hook');
+    for (const label of ['Menu', 'messageList.sync', 'contacts.title', 'messageList.selectMessages']) {
+      const button = header.querySelector(`[aria-label="${label}"]`);
+      assert.ok(button, `${label} remains available`);
+      assert.equal(button.style.minWidth, '44px');
+      assert.equal(button.style.minHeight, '44px');
+    }
+    await React.act(async () => header.querySelector('[aria-label="messageList.selectMessages"]').click());
+    assert.ok(container.querySelector('.mail-bulk-toolbar'), 'Select keeps its existing handler');
+  } finally {
+    window.innerWidth = previousWidth;
+    if (root) { await React.act(async () => root.unmount()); root = null; }
+    await React.act(async () => useStore.setState({ layout: 'comfortable', fontSize: previousFontSize }));
+  }
+});
