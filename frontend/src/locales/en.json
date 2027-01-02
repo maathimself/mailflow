@@ -78,7 +78,8 @@
       "submit": "Send reset link",
       "sending": "Sending…",
       "sentDesc": "If an account with that recovery email exists, you’ll receive a reset link shortly.",
-      "backToLogin": "← Back to login"
+      "backToLogin": "← Back to login",
+      "unavailable": "This server can't send password reset emails. Ask its administrator to set a new password for you."
     },
     "resetPassword": {
       "title": "Set new password",
@@ -1635,7 +1636,9 @@
       },
       "eventAdminUserCreate": "User added",
       "eventPasswordChanged": "Password changed",
-      "eventPasswordChangeFail": "Failed password change"
+      "eventPasswordChangeFail": "Failed password change",
+      "recoveryNoSystemEmail": "This server can't send password reset emails or sign-in codes until an administrator sets up System Email.",
+      "eventAdminPasswordResetLink": "Password reset link issued"
     },
     "apiTokens": {
       "title": "API tokens",
@@ -1935,7 +1938,8 @@
       "testOk": "Connection successful",
       "testFail": "Connection failed",
       "saved": "System email settings saved",
-      "removed": "System email settings removed"
+      "removed": "System email settings removed",
+      "resetNote": "Password reset emails are sent only through System Email."
     },
     "sso": {
       "title": "Single Sign-On",

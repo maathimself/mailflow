@@ -78,7 +78,8 @@
       "submit": "Wyślij link resetujący",
       "sending": "Wysyłanie…",
       "sentDesc": "Jeśli istnieje konto z tym adresem e-mail do odzyskiwania, wkrótce otrzymasz link do resetowania hasła.",
-      "backToLogin": "← Powrót do logowania"
+      "backToLogin": "← Powrót do logowania",
+      "unavailable": "Ten serwer nie może wysyłać wiadomości do resetowania hasła. Poproś administratora o ustawienie nowego hasła."
     },
     "resetPassword": {
       "title": "Ustaw nowe hasło",
@@ -1654,7 +1655,9 @@
       },
       "eventAdminUserCreate": "Dodano użytkownika",
       "eventPasswordChanged": "Zmieniono hasło",
-      "eventPasswordChangeFail": "Nieudana zmiana hasła"
+      "eventPasswordChangeFail": "Nieudana zmiana hasła",
+      "recoveryNoSystemEmail": "Ten serwer nie może wysyłać wiadomości do resetowania hasła ani kodów logowania, dopóki administrator nie skonfiguruje systemowej poczty e-mail.",
+      "eventAdminPasswordResetLink": "Utworzono link do resetowania hasła"
     },
     "apiTokens": {
       "title": "Tokeny API",
@@ -1954,7 +1957,8 @@
       "testOk": "Połączenie pomyślne",
       "testFail": "Połączenie nie powiodło się",
       "saved": "Ustawienia systemowej poczty e-mail zapisano.",
-      "removed": "Ustawienia systemowej poczty e-mail usunięto."
+      "removed": "Ustawienia systemowej poczty e-mail usunięto.",
+      "resetNote": "Wiadomości do resetowania hasła są wysyłane tylko przez systemową pocztę e-mail."
     },
     "sso": {
       "title": "Jednokrotne logowanie",

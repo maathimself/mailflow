@@ -1,11 +1,14 @@
 // Sign-in recovery from the server, for when no admin can get in through the web.
 //
+//   docker compose exec backend node src/cli/authRecovery.js reset-password <username>
 //   docker compose exec backend node src/cli/authRecovery.js sign-in-code <username>
 //   docker compose exec backend node src/cli/authRecovery.js disable-2fa <username>
 //   docker compose exec backend node src/cli/authRecovery.js confirm-username <username>
 //   (a native install: run `node src/cli/authRecovery.js ...` in the backend directory, with
 //   the same environment as the service)
 //
+// reset-password prints a one-time link to choose a new password, for a user the "Forgot password?"
+// email cannot reach, as on a server without System Email. An authenticator stays on.
 // sign-in-code prints a one-time code for a user whose sign-in is waiting for an emailed code,
 // as it does when two-factor is required and the email cannot be sent (services/secondFactor.js
 // fails closed there). The user enters it on that screen within 10 minutes.
@@ -19,9 +22,11 @@
 // All are written to the security log, by "server console".
 import { query, pool, withTransaction } from '../services/db.js';
 import { issueSignInCode } from '../services/signInCodes.js';
+import { newResetLink, saveResetLink } from '../services/passwordReset.js';
 
 const ACTOR = 'server console';
 const USAGE = `Usage:
+  node src/cli/authRecovery.js reset-password <username>  one-time link to choose a new password
   node src/cli/authRecovery.js sign-in-code <username>   one-time code for the emailed-code sign-in step
   node src/cli/authRecovery.js disable-2fa <username>    turn off the user's authenticator app
   node src/cli/authRecovery.js confirm-username <username> [--force]  let single sign-on join this account by its username`;
@@ -41,6 +46,20 @@ async function findUser(raw) {
   );
   if (!user) throw new Error(`No user named "${username}".`);
   return user;
+}
+
+async function resetPassword(user) {
+  const { rows } = await query("SELECT value FROM system_settings WHERE key = 'internal_auth_disabled'");
+  if (rows[0]?.value === 'true') throw new Error('Password sign-in is turned off on this server, so a new password could not be used.');
+  if (!user.has_password) throw new Error(`${user.username} has no password: they sign in through single sign-on.`);
+  const link = newResetLink();
+  await saveResetLink(user.id, link);
+  await log('admin_password_reset_link', user);
+  console.log(`Password reset link for ${user.username}:`);
+  console.log(link.url);
+  console.log(`Valid until ${link.expiresAt.toISOString()}, once. Anyone with it can choose the password, so send it privately.`);
+  console.log('Using it signs out every session and removes API tokens, trusted devices and linked single sign-on.');
+  if (user.totp_enabled) console.log('Their authenticator app stays on. If that is lost too, also run disable-2fa.');
 }
 
 async function signInCode(user) {
@@ -108,7 +127,7 @@ async function confirmUsername(user, { force }) {
   console.log(`Single sign-on can now join ${user.username} at their next sign-in.`);
 }
 
-const COMMANDS = { 'sign-in-code': signInCode, 'disable-2fa': disableTwoFactor, 'confirm-username': confirmUsername };
+const COMMANDS = { 'reset-password': resetPassword, 'sign-in-code': signInCode, 'disable-2fa': disableTwoFactor, 'confirm-username': confirmUsername };
 
 const [command, username, ...flags] = process.argv.slice(2);
 let exitCode = 0;

@@ -33,6 +33,7 @@ export default function LoginPage() {
   const [oidcProviders, setOidcProviders] = useState([]);
   const [oidcError, setOidcError] = useState('');
   const [internalAuthDisabled, setInternalAuthDisabled] = useState(false);
+  const [resetUnavailable, setResetUnavailable] = useState(false); // no System Email to send the link
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSent, setForgotSent] = useState(false);
   const [resetToken, setResetToken] = useState('');
@@ -62,6 +63,7 @@ export default function LoginPage() {
       .then(data => {
         setRegistrationOpen(data.open);
         setInternalAuthDisabled(data.internalAuthDisabled || false);
+        setResetUnavailable(data.passwordResetEmail === false);
       })
       .catch(() => setRegistrationOpen(false)); // fail closed if unreachable
 
@@ -554,10 +556,10 @@ export default function LoginPage() {
                   {t('login.forgotPassword.title')}
                 </h2>
               </div>
-              {forgotSent ? (
+              {forgotSent || resetUnavailable ? (
                 <>
                   <p style={{ margin: '0 0 20px', fontSize: 13, color: 'var(--text-tertiary)', lineHeight: 1.6 }}>
-                    {t('login.forgotPassword.sentDesc')}
+                    {t(resetUnavailable ? 'login.forgotPassword.unavailable' : 'login.forgotPassword.sentDesc')}
                   </p>
                   <button
                     type="button"

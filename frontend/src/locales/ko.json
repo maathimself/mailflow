@@ -80,7 +80,8 @@
       "emailPh": "복구 이메일 주소",
       "backToLogin": "← 로그인으로 돌아가기",
       "submit": "재설정 링크 보내기",
-      "sentDesc": "해당 복구 이메일이 있는 계정이 존재하는 경우 곧 재설정 링크를 받게 됩니다."
+      "sentDesc": "해당 복구 이메일이 있는 계정이 존재하는 경우 곧 재설정 링크를 받게 됩니다.",
+      "unavailable": "이 서버는 비밀번호 재설정 이메일을 보낼 수 없습니다. 관리자에게 새 비밀번호 설정을 요청하세요."
     },
     "resetPassword": {
       "title": "새 비밀번호 설정",
@@ -1635,7 +1636,9 @@
       },
       "eventAdminUserCreate": "사용자 추가됨",
       "eventPasswordChanged": "비밀번호 변경됨",
-      "eventPasswordChangeFail": "비밀번호 변경 실패"
+      "eventPasswordChangeFail": "비밀번호 변경 실패",
+      "recoveryNoSystemEmail": "관리자가 시스템 이메일을 설정할 때까지 이 서버는 비밀번호 재설정 이메일과 로그인 코드를 보낼 수 없습니다.",
+      "eventAdminPasswordResetLink": "비밀번호 재설정 링크 생성됨"
     },
     "apiTokens": {
       "title": "API 토큰",
@@ -1935,7 +1938,8 @@
       "passPlaceholder": "현재 비밀번호를 유지하려면 비워두세요.",
       "saved": "시스템 이메일 설정이 저장되었습니다.",
       "fromEmailPh": "기본값은 사용자 이름",
-      "removed": "시스템 이메일 설정이 제거되었습니다."
+      "removed": "시스템 이메일 설정이 제거되었습니다.",
+      "resetNote": "비밀번호 재설정 이메일은 시스템 이메일로만 전송됩니다."
     },
     "sso": {
       "title": "싱글 사인온(SSO)",

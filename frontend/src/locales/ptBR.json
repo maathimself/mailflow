@@ -78,7 +78,8 @@
       "submit": "Enviar link de redefinição",
       "sending": "Enviando…",
       "sentDesc": "Se existir uma conta com esse e-mail de recuperação, você receberá um link de redefinição em breve.",
-      "backToLogin": "← Voltar ao login"
+      "backToLogin": "← Voltar ao login",
+      "unavailable": "Este servidor não pode enviar e-mails de redefinição de senha. Peça ao administrador que defina uma nova senha para você."
     },
     "resetPassword": {
       "title": "Definir nova senha",
@@ -1635,7 +1636,9 @@
       },
       "eventAdminUserCreate": "Usuário adicionado",
       "eventPasswordChanged": "Senha trocada",
-      "eventPasswordChangeFail": "Falha ao trocar a senha"
+      "eventPasswordChangeFail": "Falha ao trocar a senha",
+      "recoveryNoSystemEmail": "Este servidor não pode enviar e-mails de redefinição de senha nem códigos de acesso até que um administrador configure o e-mail do sistema.",
+      "eventAdminPasswordResetLink": "Link de redefinição de senha criado"
     },
     "apiTokens": {
       "title": "Tokens de API",
@@ -1935,7 +1938,8 @@
       "testOk": "Conexão bem-sucedida",
       "testFail": "Falha na conexão",
       "saved": "Configurações de e-mail do sistema salvas",
-      "removed": "Configurações de e-mail do sistema removidas"
+      "removed": "Configurações de e-mail do sistema removidas",
+      "resetNote": "Os e-mails de redefinição de senha são enviados somente pelo e-mail do sistema."
     },
     "sso": {
       "title": "Login único (SSO)",

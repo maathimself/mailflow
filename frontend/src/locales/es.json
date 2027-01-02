@@ -78,7 +78,8 @@
       "submit": "Enviar enlace",
       "sending": "Enviando…",
       "sentDesc": "Si existe una cuenta con ese correo de recuperación, recibirás un enlace en breve.",
-      "backToLogin": "← Volver al inicio de sesión"
+      "backToLogin": "← Volver al inicio de sesión",
+      "unavailable": "Este servidor no puede enviar correos para restablecer la contraseña. Pide a su administrador que te asigne una nueva."
     },
     "resetPassword": {
       "title": "Establecer nueva contraseña",
@@ -1635,7 +1636,9 @@
       },
       "eventAdminUserCreate": "Usuario añadido",
       "eventPasswordChanged": "Contraseña cambiada",
-      "eventPasswordChangeFail": "Cambio de contraseña fallido"
+      "eventPasswordChangeFail": "Cambio de contraseña fallido",
+      "recoveryNoSystemEmail": "Este servidor no puede enviar correos para restablecer la contraseña ni códigos de inicio de sesión hasta que un administrador configure el correo del sistema.",
+      "eventAdminPasswordResetLink": "Enlace para restablecer la contraseña creado"
     },
     "apiTokens": {
       "title": "Tokens de API",
@@ -1935,7 +1938,8 @@
       "testOk": "Conexión exitosa",
       "testFail": "Conexión fallida",
       "saved": "Configuración de correo del sistema guardada",
-      "removed": "Configuración de correo del sistema eliminada"
+      "removed": "Configuración de correo del sistema eliminada",
+      "resetNote": "Los correos para restablecer la contraseña se envían solo a través del correo del sistema."
     },
     "sso": {
       "title": "Inicio de sesión único",

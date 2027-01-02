@@ -8,9 +8,7 @@ import { query, pool, withTransaction } from '../services/db.js';
 import { imapManager } from '../index.js';
 import { decrypt, encrypt } from '../services/encryption.js';
 import { pushConfigured } from '../services/pushNotifications.js';
-import { validateHost, resolveForConnection } from '../services/hostValidation.js';
-import { createSmtpTransport } from '../services/smtpTransport.js';
-import { getConnectionPolicy } from '../services/connectionPolicy.js';
+import { validateHost } from '../services/hostValidation.js';
 import { authLimiterConfig } from '../services/authLimiter.js';
 import { logAuthEvent } from '../services/authEvents.js';
 import { buildEndSessionUrl } from './oidc.js';
@@ -26,7 +24,8 @@ import { firstUserRegistrationAllowed } from '../services/firstUserRegistration.
 import { consume as rlConsume, reset as rlReset } from '../services/rateLimiter.js';
 import { beginSecondFactor, completePendingLogin, createTrustedDevice, maskEmail, pendingSignIn, sendEmailOtpCode } from '../services/secondFactor.js';
 import { accountChangeReauth, confirmReauth, reauthState, userForReauth } from '../services/apiTokenReauth.js';
-import { sendSystemEmail } from '../services/mailer.js';
+import { sendSystemEmail, systemEmailConfigured } from '../services/mailer.js';
+import { newResetLink, saveResetLink } from '../services/passwordReset.js';
 import { DEFAULT_SESSION_DAYS, parseSessionDays, rememberSessionDays, sessionLifetimeMs } from '../services/sessionLifetime.js';
 import { passwordProblem } from '../services/accountRules.js';
 import { STASH_TOKEN_RE, putStash, takeStash, clearSessionStashes } from '../services/lockComposeStash.js';
@@ -716,6 +715,7 @@ router.get('/registration-status', async (req, res) => {
   res.json({
     open: map.registration_open === 'true',
     internalAuthDisabled: map.internal_auth_disabled === 'true',
+    passwordResetEmail: await systemEmailConfigured(),
   });
 });
 
@@ -1018,7 +1018,7 @@ router.get('/profile/recovery-email', async (req, res) => {
   const user = await userForReauth(req.session.userId);
   if (!user) return res.status(401).json({ error: 'Not authenticated' });
   const result = await query('SELECT recovery_email FROM users WHERE id = $1', [user.id]);
-  res.json({ email: result.rows[0]?.recovery_email || null, ...(await reauthState(req, user, await accountChangeReauth(user))) });
+  res.json({ email: result.rows[0]?.recovery_email || null, systemEmail: await systemEmailConfigured(), ...(await reauthState(req, user, await accountChangeReauth(user))) });
 });
 
 const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -1078,7 +1078,9 @@ router.patch('/profile/recovery-email', async (req, res) => {
 // ── Password reset ────────────────────────────────────────────────────────────
 
 // POST /api/auth/forgot-password — public, rate-limited
-// Looks up a user by recovery_email and sends a reset link.
+// Looks up a user by recovery_email and sends a reset link, through System Email only. A mail account
+// of the user is no way to send it: a session left open or taken can point that account at another
+// server, or read the link in its Sent folder, and so turn into the password.
 // Always returns 200 to avoid leaking whether a recovery email exists.
 router.post('/forgot-password', authLimiter, async (req, res) => {
   const authSetting = await query(
@@ -1105,14 +1107,11 @@ router.post('/forgot-password', authLimiter, async (req, res) => {
     // Only send a reset email if the account exists and has a password.
     // SSO-only accounts (no password_hash) silently skip — we still return 200.
     if (user && user.password_hash) {
-      const rawToken = crypto.randomBytes(32).toString('hex');
-      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1-hour window
-      const resetUrl = `${process.env.APP_URL || ''}/?reset_token=${rawToken}`;
+      const link = newResetLink();
+      const resetUrl = link.url;
 
       // Send the email before persisting the token. If delivery fails, nothing is
       // saved and the user can retry cleanly.
-      // Transport preference: system SMTP → account owner's first personal SMTP account.
       const emailSubject = 'Reset your MailFlow password';
       const emailText = `You requested a password reset for your MailFlow account.\n\nClick the link below to set a new password. This link expires in 1 hour.\n\n${resetUrl}\n\nIf you did not request this, you can ignore this email.`;
       const emailHtml = `
@@ -1127,72 +1126,8 @@ router.post('/forgot-password', authLimiter, async (req, res) => {
         </div>
       `;
 
-      let transport = null;
-      let fromHeader = null;
-
-      // 1. Try system SMTP
-      try {
-        const sysResult = await query("SELECT value FROM system_settings WHERE key = 'system_email_config'");
-        if (sysResult.rows.length) {
-          const cfg = JSON.parse(sysResult.rows[0].value);
-          const pass = cfg.pass ? decrypt(cfg.pass) : null;
-          if (cfg.host && cfg.user && pass) {
-            const policy = await getConnectionPolicy();
-            const sysResolved = await resolveForConnection(cfg.host, { allowPrivate: policy.allowPrivateHosts });
-            const sysTls = { rejectUnauthorized: true };
-            if (sysResolved.servername) sysTls.servername = sysResolved.servername;
-            transport = createSmtpTransport(sysResolved, {
-              port: cfg.port || 587,
-              secure: (cfg.port || 587) === 465,
-              auth: { user: cfg.user, pass }, tls: sysTls,
-            });
-            fromHeader = `${cfg.fromName || 'MailFlow'} <${cfg.fromEmail || cfg.user}>`;
-          }
-        }
-      } catch { /* fall through to personal account */ }
-
-      // 2. Fall back to the account owner's first personal SMTP account,
-      //    then any admin's first SMTP account (mirrors the invite email fallback).
-      if (!transport) {
-        const accountResult = await query(
-          `SELECT ea.* FROM email_accounts ea
-           JOIN users u ON ea.user_id = u.id
-           WHERE ea.enabled = true AND ea.smtp_host IS NOT NULL
-             AND (ea.user_id = $1 OR u.is_admin = true)
-           ORDER BY (ea.user_id = $1) DESC, ea.created_at
-           LIMIT 1`,
-          [user.id]
-        );
-        if (accountResult.rows.length) {
-          const acct = accountResult.rows[0];
-          let smtpAuth;
-          if ((acct.oauth_provider === 'microsoft' || acct.oauth_provider === 'google') && acct.oauth_access_token) {
-            smtpAuth = { type: 'OAuth2', user: acct.auth_user || acct.email_address, accessToken: decrypt(acct.oauth_access_token) };
-          } else {
-            smtpAuth = { user: acct.smtp_auth_user || acct.auth_user, pass: decrypt(acct.smtp_auth_pass || acct.auth_pass) };
-          }
-          const policy = await getConnectionPolicy();
-          const acctResolved = await resolveForConnection(acct.smtp_host, { allowPrivate: policy.allowPrivateHosts });
-          const acctTls = { rejectUnauthorized: policy.allowInsecureTls ? !acct.imap_skip_tls_verify : true };
-          if (acctResolved.servername) acctTls.servername = acctResolved.servername;
-          transport = createSmtpTransport(acctResolved, {
-            port: acct.smtp_port,
-            secure: acct.smtp_port === 465,
-            requireTLS: acct.smtp_port !== 465 && !policy.allowInsecureTls,
-            auth: smtpAuth, tls: acctTls,
-          });
-          fromHeader = `${acct.name} <${acct.email_address}>`;
-        }
-      }
-
-      if (!transport) throw new Error('No email transport available');
-      await transport.sendMail({ from: fromHeader, to: trimmed, subject: emailSubject, text: emailText, html: emailHtml });
-
-      await query('DELETE FROM password_reset_tokens WHERE user_id = $1', [user.id]);
-      await query(
-        'INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)',
-        [user.id, tokenHash, expiresAt]
-      );
+      await sendSystemEmail({ to: trimmed, subject: emailSubject, text: emailText, html: emailHtml });
+      await saveResetLink(user.id, link);
     }
   } catch (err) {
     console.error('forgot-password error:', err.message);

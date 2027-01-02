@@ -78,7 +78,8 @@
       "submit": "Odeslat odkaz pro obnovení",
       "sending": "Odesílání…",
       "sentDesc": "Pokud účet s tímto e-mailem pro obnovení existuje, brzy obdržíte odkaz.",
-      "backToLogin": "← Zpět k přihlášení"
+      "backToLogin": "← Zpět k přihlášení",
+      "unavailable": "Tento server nemůže odesílat e-maily pro obnovení hesla. Požádejte správce, aby vám nastavil nové heslo."
     },
     "resetPassword": {
       "title": "Nastavení nového hesla",
@@ -2008,7 +2009,9 @@
       },
       "eventAdminUserCreate": "Uživatel přidán",
       "eventPasswordChanged": "Heslo změněno",
-      "eventPasswordChangeFail": "Neúspěšná změna hesla"
+      "eventPasswordChangeFail": "Neúspěšná změna hesla",
+      "recoveryNoSystemEmail": "Tento server nemůže odesílat e-maily pro obnovení hesla ani přihlašovací kódy, dokud správce nenastaví systémový e-mail.",
+      "eventAdminPasswordResetLink": "Vytvořen odkaz pro obnovení hesla"
     },
     "apiTokens": {
       "title": "Tokeny API",
@@ -2077,7 +2080,8 @@
       "testOk": "Připojení bylo úspěšné",
       "testFail": "Připojení se nezdařilo",
       "saved": "Nastavení systémového e-mailu bylo uloženo",
-      "removed": "Nastavení systémového e-mailu bylo odstraněno"
+      "removed": "Nastavení systémového e-mailu bylo odstraněno",
+      "resetNote": "E-maily pro obnovení hesla se odesílají pouze přes systémový e-mail."
     },
     "users": {
       "title": "Uživatelé",

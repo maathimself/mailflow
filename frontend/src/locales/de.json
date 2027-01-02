@@ -78,7 +78,8 @@
       "submit": "Link senden",
       "sending": "Wird gesendet…",
       "sentDesc": "Falls ein Konto mit dieser E-Mail-Adresse existiert, erhältst du einen Zurücksetz-Link.",
-      "backToLogin": "← Zurück zur Anmeldung"
+      "backToLogin": "← Zurück zur Anmeldung",
+      "unavailable": "Dieser Server kann keine E-Mails zum Zurücksetzen des Passworts senden. Bitten Sie den Administrator, ein neues Passwort für Sie festzulegen."
     },
     "resetPassword": {
       "title": "Neues Passwort festlegen",
@@ -1552,7 +1553,9 @@
       },
       "eventAdminUserCreate": "Benutzer hinzugefügt",
       "eventPasswordChanged": "Passwort geändert",
-      "eventPasswordChangeFail": "Fehlgeschlagene Passwortänderung"
+      "eventPasswordChangeFail": "Fehlgeschlagene Passwortänderung",
+      "recoveryNoSystemEmail": "Dieser Server kann keine E-Mails zum Zurücksetzen des Passworts und keine Anmeldecodes senden, bis ein Administrator die System-E-Mail einrichtet.",
+      "eventAdminPasswordResetLink": "Link zum Zurücksetzen des Passworts erstellt"
     },
     "apiTokens": {
       "title": "API-Tokens",
@@ -1852,7 +1855,8 @@
       "testOk": "Verbindung erfolgreich",
       "testFail": "Verbindung fehlgeschlagen",
       "saved": "System-E-Mail-Einstellungen gespeichert",
-      "removed": "System-E-Mail-Einstellungen entfernt"
+      "removed": "System-E-Mail-Einstellungen entfernt",
+      "resetNote": "E-Mails zum Zurücksetzen des Passworts werden nur über die System-E-Mail gesendet."
     },
     "sso": {
       "title": "Single Sign-On",

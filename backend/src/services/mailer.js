@@ -10,14 +10,23 @@ export class SystemEmailNotConfigured extends Error {
   constructor() { super('System email is not configured'); this.name = 'SystemEmailNotConfigured'; }
 }
 
-export async function sendSystemEmail({ to, subject, text, html }) {
-  const sysResult = await query(
-    "SELECT value FROM system_settings WHERE key = 'system_email_config'"
-  );
-  if (!sysResult.rows.length) throw new SystemEmailNotConfigured();
-  const cfg = JSON.parse(sysResult.rows[0].value);
+// The saved settings with the password decrypted, or null while there is not enough to send with.
+async function systemEmailConfig() {
+  const { rows } = await query("SELECT value FROM system_settings WHERE key = 'system_email_config'");
+  if (!rows.length) return null;
+  const cfg = JSON.parse(rows[0].value);
   const pass = cfg.pass ? decrypt(cfg.pass) : null;
-  if (!cfg.host || !cfg.user || !pass) throw new SystemEmailNotConfigured();
+  return cfg.host && cfg.user && pass ? { ...cfg, pass } : null;
+}
+
+// Whether this server can send system email, for screens that offer something that needs it.
+export async function systemEmailConfigured() {
+  try { return !!(await systemEmailConfig()); } catch { return false; }
+}
+
+export async function sendSystemEmail({ to, subject, text, html }) {
+  const cfg = await systemEmailConfig();
+  if (!cfg) throw new SystemEmailNotConfigured();
   // Honor the "Allow private / local hosts" policy so a self-hosted System Email relay on a
   // private IP can send verification/2FA codes and invites (#358); off by default.
   const policy = await getConnectionPolicy();
@@ -27,7 +36,7 @@ export async function sendSystemEmail({ to, subject, text, html }) {
   const transport = createSmtpTransport(resolved, {
     port: cfg.port || 587,
     secure: (cfg.port || 587) === 465,
-    auth: { user: cfg.user, pass },
+    auth: { user: cfg.user, pass: cfg.pass },
     tls,
   });
   const from = `${cfg.fromName || 'MailFlow'} <${cfg.fromEmail || cfg.user}>`;

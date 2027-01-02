@@ -78,7 +78,8 @@
       "submit": "发送重置链接",
       "sending": "发送中…",
       "sentDesc": "如果该恢复邮箱存在对应账户，您将尽快收到重置链接。",
-      "backToLogin": "← 返回登录"
+      "backToLogin": "← 返回登录",
+      "unavailable": "此服务器无法发送密码重置邮件。请联系管理员为您设置新密码。"
     },
     "resetPassword": {
       "title": "设置新密码",
@@ -1635,7 +1636,9 @@
       },
       "eventAdminUserCreate": "已添加用户",
       "eventPasswordChanged": "密码已更改",
-      "eventPasswordChangeFail": "密码更改失败"
+      "eventPasswordChangeFail": "密码更改失败",
+      "recoveryNoSystemEmail": "在管理员设置系统邮件之前，此服务器无法发送密码重置邮件和登录验证码。",
+      "eventAdminPasswordResetLink": "已创建密码重置链接"
     },
     "apiTokens": {
       "title": "API 令牌",
@@ -1935,7 +1938,8 @@
       "testOk": "连接成功",
       "testFail": "连接失败",
       "saved": "系统邮件设置已保存",
-      "removed": "系统邮件设置已移除"
+      "removed": "系统邮件设置已移除",
+      "resetNote": "密码重置邮件仅通过系统邮件发送。"
     },
     "sso": {
       "title": "单点登录",

@@ -4798,7 +4798,7 @@ function SystemEmailSection() {
   return (
     <div>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 0, marginBottom: 20 }}>
-        {t('admin.systemEmail.description')}
+        {t('admin.systemEmail.description')} {t('admin.systemEmail.resetNote')}
       </p>
 
       {config && (
@@ -8026,6 +8026,7 @@ function SecurityTab() {
   const [ssoPasswordLocked, setSsoPasswordLocked] = useState(false);
 
   // Personal: recovery email for email-OTP fallback
+  const [noSystemEmail, setNoSystemEmail] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryEmailLoaded, setRecoveryEmailLoaded] = useState('');
   const [recoverySaving, setRecoverySaving] = useState(false);
@@ -8071,6 +8072,7 @@ function SecurityTab() {
         setRecoveryEmailLoaded(d.email || '');
         setRecoveryReauth(d.reauth ?? null);
         setRecoveryOidc(d.oidc ?? null);
+        setNoSystemEmail(d.systemEmail === false);
         setRecoveryLoadFailed(false);
       })
       // A flag, translated as it renders: t is not a dependency, so no load runs per render.
@@ -8171,6 +8173,7 @@ function SecurityTab() {
       password_change_fail: t('admin.security.eventPasswordChangeFail'),
       admin_user_update:  t('admin.security.eventAdminUserUpdate'),
       admin_totp_disable: t('admin.security.eventAdminTotpDisable'),
+      admin_password_reset_link: t('admin.security.eventAdminPasswordResetLink'),
       admin_user_delete:  t('admin.security.eventAdminUserDelete'),
       identity_linked:    t('admin.security.eventIdentityLinked'),
       identity_unlinked:  t('admin.security.eventIdentityUnlinked'),
@@ -8739,6 +8742,11 @@ function SecurityTab() {
         <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 14 }}>
           {t('admin.security.recoveryEmailDesc')}
         </div>
+        {noSystemEmail && (
+          <div role="note" style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 14 }}>
+            {t('admin.security.recoveryNoSystemEmail')}
+          </div>
+        )}
         <input
           type="email"
           value={recoveryEmail}

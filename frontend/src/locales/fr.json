@@ -78,7 +78,8 @@
       "submit": "Envoyer le lien",
       "sending": "Envoi…",
       "sentDesc": "Si un compte avec cette adresse existe, vous recevrez un lien de réinitialisation.",
-      "backToLogin": "← Retour à la connexion"
+      "backToLogin": "← Retour à la connexion",
+      "unavailable": "Ce serveur ne peut pas envoyer d'e-mails de réinitialisation du mot de passe. Demandez à son administrateur de vous définir un nouveau mot de passe."
     },
     "resetPassword": {
       "title": "Nouveau mot de passe",
@@ -1635,7 +1636,9 @@
       },
       "eventAdminUserCreate": "Utilisateur ajouté",
       "eventPasswordChanged": "Mot de passe changé",
-      "eventPasswordChangeFail": "Échec du changement de mot de passe"
+      "eventPasswordChangeFail": "Échec du changement de mot de passe",
+      "recoveryNoSystemEmail": "Ce serveur ne peut envoyer ni e-mails de réinitialisation du mot de passe ni codes de connexion tant qu'un administrateur n'a pas configuré l'e-mail système.",
+      "eventAdminPasswordResetLink": "Lien de réinitialisation du mot de passe créé"
     },
     "apiTokens": {
       "title": "Jetons d'API",
@@ -1935,7 +1938,8 @@
       "testOk": "Connexion réussie",
       "testFail": "Échec de la connexion",
       "saved": "Paramètres de courriel système enregistrés",
-      "removed": "Paramètres de courriel système supprimés"
+      "removed": "Paramètres de courriel système supprimés",
+      "resetNote": "Les e-mails de réinitialisation du mot de passe sont envoyés uniquement par l'e-mail système."
     },
     "sso": {
       "title": "Authentification unique",

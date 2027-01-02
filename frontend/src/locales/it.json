@@ -78,7 +78,8 @@
       "submit": "Invia link",
       "sending": "Invio in corso…",
       "sentDesc": "Se esiste un account con quella e-mail di recupero, riceverai un link a breve.",
-      "backToLogin": "← Torna al login"
+      "backToLogin": "← Torna al login",
+      "unavailable": "Questo server non può inviare email per reimpostare la password. Chiedi all'amministratore di impostarne una nuova per te."
     },
     "resetPassword": {
       "title": "Imposta nuova password",
@@ -1635,7 +1636,9 @@
       },
       "eventAdminUserCreate": "Utente aggiunto",
       "eventPasswordChanged": "Password cambiata",
-      "eventPasswordChangeFail": "Cambio password non riuscito"
+      "eventPasswordChangeFail": "Cambio password non riuscito",
+      "recoveryNoSystemEmail": "Questo server non può inviare email per reimpostare la password né codici di accesso finché un amministratore non configura l'email di sistema.",
+      "eventAdminPasswordResetLink": "Link per reimpostare la password creato"
     },
     "apiTokens": {
       "title": "Token API",
@@ -1935,7 +1938,8 @@
       "testOk": "Connessione riuscita",
       "testFail": "Connessione fallita",
       "saved": "Impostazioni email di sistema salvate",
-      "removed": "Impostazioni email di sistema rimosse"
+      "removed": "Impostazioni email di sistema rimosse",
+      "resetNote": "Le email per reimpostare la password vengono inviate solo tramite l'email di sistema."
     },
     "sso": {
       "title": "Single Sign-On",
