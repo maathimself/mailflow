@@ -152,7 +152,7 @@ export function englishBodyCondition(ftsIdx, accountsIdx) {
 }
 
 // Builds the per-term free-text OR-condition: a term matches if it appears in
-// the sender, the subject, the stored search_vector, or the body.
+// the sender, subject, To/Cc recipients, stored search_vector, or body.
 export function freeTextTermCondition(likeIdx, ftsIdx, bodySubstring = false, accountsIdx = null) {
   // The substring match finds everything FTS would for such a term, so it replaces FTS
   // rather than adding a second scan of the bodies.
@@ -166,6 +166,15 @@ export function freeTextTermCondition(likeIdx, ftsIdx, bodySubstring = false, ac
         m.from_name ILIKE $${likeIdx}
         OR m.from_email ILIKE $${likeIdx}
         OR m.subject ILIKE $${likeIdx}
+        OR EXISTS (
+          SELECT 1 FROM jsonb_array_elements(
+            '[]'::jsonb || COALESCE(m.to_addresses, '[]'::jsonb) || COALESCE(m.cc_addresses, '[]'::jsonb)
+          ) AS recipient(value)
+          WHERE recipient.value->>'name' ILIKE $${likeIdx}
+             OR recipient.value->>'email' ILIKE $${likeIdx}
+             OR recipient.value->>'address' ILIKE $${likeIdx}
+             OR (jsonb_typeof(recipient.value) = 'string' AND recipient.value #>> '{}' ILIKE $${likeIdx})
+        )
         OR m.search_vector @@ plainto_tsquery('english', $${ftsIdx})
         OR ${bodyCond}
       )`;
@@ -238,7 +247,7 @@ router.get('/', searchLimiter, async (req, res) => {
   }
 
   // ── Free-text terms ───────────────────────────────────────────────────────
-  // Each term must match at least one of: from, subject (ILIKE — good for names
+  // Each term must match at least one of: from, To/Cc, subject (ILIKE — good for names
   // and partial words), or body content (FTS — good for large text with stemming).
   // AND between all terms: every word must appear somewhere in the email.
   // A negated term (-word) must appear nowhere.

@@ -32,7 +32,7 @@ describe.skipIf(!process.env.MAILFLOW_TEST_DATABASE_URL)('message_search (Postgr
     await q(`
       CREATE TABLE system_settings (key text PRIMARY KEY, value text, updated_at timestamptz);
       CREATE TABLE messages (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), from_name text, from_email text,
-        subject text, search_vector tsvector, body_html text, body_text text)`);
+        to_addresses jsonb, cc_addresses jsonb, subject text, search_vector tsvector, body_html text, body_text text)`);
     await q(migration);
     await q(migration); // idempotent: the runner may replay it
     await q(ftsIndexMigration);
