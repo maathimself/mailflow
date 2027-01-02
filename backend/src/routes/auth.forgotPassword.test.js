@@ -63,8 +63,8 @@ describe('POST /api/auth/forgot-password', () => {
     vi.clearAllMocks();
     consume.mockResolvedValue({ limited: false });
     sendSystemEmail.mockResolvedValue();
-    query.mockImplementation(async sql => (/FROM users WHERE recovery_email/.test(sql)
-      ? { rows: [{ id: 'user-1', password_hash: 'hash' }] } : { rows: [] }));
+    query.mockImplementation(async sql => (/FROM users WHERE (recovery_email|id)/.test(sql)
+      ? { rows: [{ id: 'user-1', password_hash: 'hash', recovery_email: 'alice@example.com' }] } : { rows: [] }));
   });
   const requestReset = async () => {
     const response = await fetch(`${base}/api/auth/forgot-password`, {

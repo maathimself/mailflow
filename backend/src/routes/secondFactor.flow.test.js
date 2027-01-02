@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 // its own. GHSA-v67x-j275-jpxj / GHSA-mwj9-qc6h-h734: an account with an authenticator could be
 // signed in with a code emailed to its recovery address. GHSA-48gw-3xw6-9v67: single sign-on
 // skipped the user's authenticator and the admin's 2FA policy.
-vi.mock('../services/db.js', () => ({ query: vi.fn(), pool: { connect: vi.fn() }, withTransaction: vi.fn() }));
+vi.mock('../services/db.js', () => { const query = vi.fn(); return { query, pool: { connect: vi.fn() }, withTransaction: fn => fn({ query }) }; });
 vi.mock('../index.js', () => ({ imapManager: { connectAllForUser: vi.fn() } }));
 vi.mock('../services/encryption.js', () => ({ decrypt: v => v, encrypt: v => v, isEncrypted: () => false }));
 vi.mock('../services/pushNotifications.js', () => ({ pushConfigured: false }));
@@ -67,6 +67,7 @@ function db(sql, params = []) {
     Object.assign(user, { totp_secret: params[0], totp_enabled: true });
     return { rows: [{ id: user.id }] };
   }
+  if (sql.startsWith('SELECT recovery_email FROM users WHERE id = $1 FOR UPDATE')) return { rows: [{ recovery_email: user.recovery_email }] };
   if (sql.startsWith('DELETE FROM email_otp_tokens')) { otpHashes = []; return { rows: [] }; }
   if (sql.startsWith('INSERT INTO email_otp_tokens')) { otpHashes.push(params[1]); return { rows: [] }; }
   if (sql.includes('FROM email_otp_tokens')) return { rows: otpHashes.includes(params[1]) ? [{ id: 'otp-1' }] : [] };

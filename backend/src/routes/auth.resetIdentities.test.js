@@ -78,6 +78,7 @@ describe('a password reset and linked identities', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     expect((await reset()).status).toBe(200);
     const order = sqls().filter(s => /FOR UPDATE|SET password_hash|identities removed/.test(s));
+    expect(order.shift()).toMatch(/^SELECT 1 FROM users .* FOR UPDATE$/); // before the link is spent
     expect(order).toEqual(['SELECT username FROM users WHERE id = $1 FOR UPDATE', 'UPDATE users SET password_hash = $1 WHERE id = $2', '-- identities removed']);
     expect(mocks.removeIdentities.mock.calls[0][1]).toBe('u1');
     expect(logAuthEvent.mock.calls.filter(([t]) => t === 'identity_unlinked')).toHaveLength(2);

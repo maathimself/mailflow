@@ -14,13 +14,20 @@ export function newResetLink() {
   };
 }
 
-// Makes the link work, and any earlier one of the user stop working.
-export async function saveResetLink(userId, { tokenHash, expiresAt }) {
-  await withTransaction(async client => {
+// Makes the link work, and any earlier one of the user stop working. `sentFor` is the user row an
+// emailed link was sent for: false, and nothing saved, if the recovery email or password has changed
+// since. The user is locked first, as by everything that changes an account and then deletes what was
+// sent for it, so neither waits on the other and two links cannot both be saved.
+export async function saveResetLink(userId, { tokenHash, expiresAt }, sentFor = null) {
+  return withTransaction(async client => {
+    const { rows: [user] } = await client.query('SELECT recovery_email, password_hash FROM users WHERE id = $1 FOR UPDATE', [userId]);
+    if (!user) return false;
+    if (sentFor && (user.recovery_email !== sentFor.recovery_email || user.password_hash !== sentFor.password_hash)) return false;
     await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [userId]);
     await client.query(
       'INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)',
       [userId, tokenHash, expiresAt]
     );
+    return true;
   });
 }

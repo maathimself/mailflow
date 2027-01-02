@@ -1127,7 +1127,7 @@ router.post('/forgot-password', authLimiter, async (req, res) => {
       `;
 
       await sendSystemEmail({ to: trimmed, subject: emailSubject, text: emailText, html: emailHtml });
-      await saveResetLink(user.id, link);
+      await saveResetLink(user.id, link, { recovery_email: trimmed, password_hash: user.password_hash });
     }
   } catch (err) {
     console.error('forgot-password error:', err.message);
@@ -1141,9 +1141,8 @@ router.post('/forgot-password', authLimiter, async (req, res) => {
 router.post('/reset-password', authLimiter, async (req, res) => {
   const { token, password } = req.body;
   if (!token || typeof token !== 'string') return res.status(400).json({ error: 'Token required' });
-  if (!password || typeof password !== 'string' || password.length < 8) {
-    return res.status(400).json({ error: 'Password must be at least 8 characters' });
-  }
+  const problem = passwordProblem(password);
+  if (problem) return res.status(400).json({ error: problem });
 
   const tokenHash = crypto.createHash('sha256').update(token.trim()).digest('hex');
   try {
@@ -1151,6 +1150,10 @@ router.post('/reset-password', authLimiter, async (req, res) => {
     // revoked together or not at all: a failure part-way must not leave a new password, a spent
     // link and tokens that survived, with nothing left to retry with.
     const reset = await withTransaction(async (client) => {
+      // The user first, then the link, as everything that changes an account does (passwordReset.js).
+      await client.query(
+        'SELECT 1 FROM users WHERE id = (SELECT user_id FROM password_reset_tokens WHERE token_hash = $1) FOR UPDATE', [tokenHash]
+      );
       // Atomically consume the token — DELETE RETURNING prevents two concurrent resets
       // from both reading a valid token, both updating the password, and only then deleting.
       const tokenResult = await client.query(

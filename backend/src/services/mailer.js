@@ -21,7 +21,12 @@ async function systemEmailConfig() {
 
 // Whether this server can send system email, for screens that offer something that needs it.
 export async function systemEmailConfigured() {
-  try { return !!(await systemEmailConfig()); } catch { return false; }
+  try {
+    return !!(await systemEmailConfig());
+  } catch (err) {
+    console.error('System Email settings could not be read:', err.message);
+    return false;
+  }
 }
 
 export async function sendSystemEmail({ to, subject, text, html }) {

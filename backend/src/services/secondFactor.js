@@ -108,7 +108,7 @@ export async function sendEmailOtpCode(userId, toEmail) {
       </div>
     `,
   });
-  await storeSignInCode(userId, signInCode);
+  await storeSignInCode(userId, signInCode, toEmail);
 }
 
 // Decide the second step for `user`, who has just passed the first factor on a freshly
