@@ -110,12 +110,13 @@ function safeAccount(row) {
   const obj = Object.fromEntries(SAFE_FIELDS.map(k => [k, row[k]]));
   // Sanitize on read so legacy values stored before the write-time sanitizer are safe
   if (obj.signature) obj.signature = sanitizeSignature(obj.signature);
+  obj.has_smtp_password = !!row.smtp_auth_pass; // whether, never what
   return obj;
 }
 
 router.get('/', async (req, res) => {
   const result = await query(
-    `SELECT ${SAFE_FIELDS.join(', ')}
+    `SELECT ${SAFE_FIELDS.join(', ')}, smtp_auth_pass IS NOT NULL AS has_smtp_password
      FROM email_accounts WHERE user_id = $1 ORDER BY sort_order, created_at`,
     [req.session.userId]
   );

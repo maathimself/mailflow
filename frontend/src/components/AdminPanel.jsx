@@ -109,6 +109,8 @@ const GOOGLE_APP_PASSWORDS_URL = 'https://myaccount.google.com/apppasswords';
 // What a sign-in owns on the account; saving other settings never sends these for it.
 // The mailbox to open (auth_user) stays editable: it is how a shared or delegated mailbox is
 // reached with one's own sign-in.
+// Whether an edit takes an account's separate SMTP login away.
+const clearsSmtpLogin = (account, form) => !!account.smtp_auth_user && !form.smtp_auth_user;
 const OAUTH_OWNED_FIELDS = ['imap_host', 'imap_port', 'imap_tls', 'imap_skip_tls_verify', 'smtp_host', 'smtp_port', 'smtp_tls', 'auth_pass', 'smtp_auth_user', 'smtp_auth_pass'];
 function isMicrosoftImapHost(host) {
   const h = (host || '').toLowerCase();
@@ -224,8 +226,10 @@ function AccountForm({ initial, onSave, onCancel, prefill, onMicrosoftSignIn, on
     }
     // The server asks the same (passwordToReenter in routes/accounts.js).
     const moved = (field) => (form[field] || '').trim().toLowerCase() !== (initial?.[field] || '').trim().toLowerCase();
+    const ownSmtpPass = form.smtp_auth_pass || (initial?.has_smtp_password && !clearsSmtpLogin(initial, form));
+    const smtpMoves = form.smtp_host && (moved('smtp_host') || (initial?.has_smtp_password && !ownSmtpPass));
     if (isEdit && !signedInWith && ((moved('imap_host') && !form.auth_pass)
-        || (form.smtp_host && moved('smtp_host') && !(form.smtp_auth_user ? form.smtp_auth_pass || (!initial.smtp_auth_user && form.auth_pass) : form.auth_pass)))) {
+        || (smtpMoves && !(ownSmtpPass ? form.smtp_auth_pass : form.auth_pass)))) {
       setError(t('admin.accounts.errorPasswordForServer'));
       return;
     }
@@ -883,15 +887,11 @@ function AccountsTab() {
       const mailbox = (form.auth_user || '').trim() || editTarget.email_address;
       if (mailbox !== (editTarget.auth_user || editTarget.email_address)) updates.auth_user = mailbox;
     } else if (form.auth_user) updates.auth_user = form.auth_user;
-    // Separate SMTP credentials (optional). A username sends both (a blank password on
-    // edit keeps the stored one); a blank username clears both back to the IMAP login.
-    if (form.smtp_auth_user) {
-      updates.smtp_auth_user = form.smtp_auth_user;
-      if (form.smtp_auth_pass) updates.smtp_auth_pass = form.smtp_auth_pass;
-    } else {
-      updates.smtp_auth_user = null;
-      updates.smtp_auth_pass = null;
-    }
+    // Separate SMTP credentials (optional), each falling back to the IMAP login on its own. A blank
+    // password keeps the stored one; removing the username removes both.
+    updates.smtp_auth_user = form.smtp_auth_user || null;
+    if (form.smtp_auth_pass) updates.smtp_auth_pass = form.smtp_auth_pass;
+    else if (clearsSmtpLogin(editTarget, form)) updates.smtp_auth_pass = null;
     if (OAUTH_PROVIDERS.has(editTarget.oauth_provider)) for (const field of OAUTH_OWNED_FIELDS) delete updates[field];
     const updated = await api.updateAccount(editTarget.id, updates);
     updateAccount(editTarget.id, updated);
@@ -8212,6 +8212,10 @@ function SecurityTab() {
   const setupAsksSso = setupData?.reauth === 'oidc' && !(setupData.oidc?.confirmedUntil && new Date(setupData.oidc.confirmedUntil) > new Date());
   const canEnable = !loading && verifyCode.length === 6 && (!setupAsksPassword || !!setupPassword);
 
+  // What confirms a recovery email change follows the authenticator.
+  const reloadRecoveryReauth = () => api.getRecoveryEmail()
+    .then(d => { setRecoveryReauth(d.reauth ?? null); setRecoveryOidc(d.oidc ?? null); }).catch(() => {});
+
   const verifyEnable = async (e) => {
     e.preventDefault();
     if (!canEnable) return;
@@ -8220,6 +8224,7 @@ function SecurityTab() {
     try {
       await api.totp.enable(verifyCode, setupAsksPassword ? { password: setupPassword } : {});
       setUser({ ...user, totpEnabled: true });
+      reloadRecoveryReauth();
       setStep('idle');
       setSetupData(null);
       setVerifyCode('');
@@ -8242,6 +8247,7 @@ function SecurityTab() {
     try {
       await api.totp.disable(disablePassword);
       setUser({ ...user, totpEnabled: false });
+      reloadRecoveryReauth();
       setShowDisable(false);
       setDisablePassword('');
       setSuccess(t('admin.security.totpDisabledSuccess'));

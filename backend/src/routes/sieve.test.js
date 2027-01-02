@@ -254,10 +254,10 @@ describe('PUT /api/sieve/:accountId/settings', () => {
     state.policy.allowNonstandardPorts = true;
     let r = await call('PUT', `/api/sieve/${ACCOUNT_ID}/settings`, { host: ' sieve.example.com ', port: '2000', password: 'plain:enc' });
     expect(r.body.settings).toMatchObject({ host: 'sieve.example.com', port: 2000 });
-    expect(query.mock.calls[0][1]).toEqual(['sieve.example.com', 2000, ACCOUNT_ID, 'owner']);
+    expect(query.mock.calls[0][1]).toEqual(['sieve.example.com', 2000, ACCOUNT_ID, 'owner', state.account.auth_pass ?? null, state.account.imap_host ?? null, state.account.sieve_host ?? null]);
     r = await call('PUT', `/api/sieve/${ACCOUNT_ID}/settings`, { host: 'MAIL.example.com', port: 4190 });
     expect(r.body.settings).toMatchObject({ host: null, port: null });
-    expect(query.mock.calls[1][1]).toEqual([null, null, ACCOUNT_ID, 'owner']);
+    expect(query.mock.calls[1][1].slice(0, 4)).toEqual([null, null, ACCOUNT_ID, 'owner']);
     r = await call('PUT', `/api/sieve/${ACCOUNT_ID}/settings`, { host: '', port: '' });
     expect(r.body.settings).toMatchObject({ host: null, port: null });
   });
@@ -272,6 +272,11 @@ describe('PUT /api/sieve/:accountId/settings', () => {
     expect(query).not.toHaveBeenCalled();
     state.account.sieve_host = 'sieve.example.com'; // the server it already uses
     expect((await save({ port: '' })).status).toBe(200);
+  });
+
+  it('says so when the account changed while it was checking', async () => {
+    query.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    expect((await call('PUT', `/api/sieve/${ACCOUNT_ID}/settings`, { host: '', port: '' })).status).toBe(409);
   });
 
   it('applies the IMAP host and port rules', async () => {

@@ -228,8 +228,12 @@ router.put('/:accountId/settings', async (req, res) => {
       if (password !== decrypt(account.auth_pass)) return res.status(400).json({ ...needed, error: 'That is not the password saved for this account' });
       await reset(limitKey);
     }
-    await query('UPDATE email_accounts SET sieve_host = $1, sieve_port = $2 WHERE id = $3 AND user_id = $4',
-      [host, port, account.id, req.session.userId]);
+    const { rowCount } = await query(
+      `UPDATE email_accounts SET sieve_host = $1, sieve_port = $2 WHERE id = $3 AND user_id = $4
+         AND auth_pass IS NOT DISTINCT FROM $5 AND imap_host IS NOT DISTINCT FROM $6 AND sieve_host IS NOT DISTINCT FROM $7`,
+      [host, port, account.id, req.session.userId, account.auth_pass ?? null, account.imap_host ?? null, account.sieve_host ?? null]
+    );
+    if (!rowCount) return res.status(409).json({ error: 'The account was changed meanwhile. Try again.' });
     return res.json({ settings: settingsOf({ ...account, sieve_host: host, sieve_port: port }) });
   } catch (err) {
     console.error('PUT /sieve settings error:', err.message);
