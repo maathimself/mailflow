@@ -190,6 +190,45 @@ const SIGN_IN_CHANGED = Object.freeze({ signInChanged: true });
 const sameSignIn = (current, confirmed) => current.password_hash === confirmed.password_hash
   && current.totp_enabled === confirmed.totp_enabled && current.totp_secret === confirmed.totp_secret;
 
+// Whether the provider a confirmation came from, and the user's identity there, are still the same.
+async function providerUnchanged(client, userId, oidcProvider) {
+  // The provider, held shared: an admin turning it off or pointing it at another issuer or
+  // client (routes/admin.js, which deletes its tokens in the same transaction) either
+  // committed first and shows here, or waits for this commit and then takes this token too.
+  // Deleting the provider waits the same way, then cascades to it.
+  const { rows: [provider] } = await client.query(
+    'SELECT enabled, issuer_url, client_id FROM oidc_providers WHERE id = $1 FOR SHARE', [oidcProvider.id]
+  );
+  if (!provider?.enabled || provider.issuer_url !== oidcProvider.issuerUrl || provider.client_id !== oidcProvider.clientId) {
+    return false;
+  }
+  // The user's identities there, held against deletion: FOR KEY SHARE stops an unlink, which
+  // takes the users lock above anyway, and not a sign-in updating last_used_at. None left means
+  // an unlink committed first.
+  const { rows: identities } = await client.query(
+    'SELECT 1 FROM user_identities WHERE user_id = $1 AND provider_id = $2 FOR KEY SHARE', [userId, oidcProvider.id]
+  );
+  return identities.length > 0;
+}
+
+// Locks the user's row and says whether it is still the one `user` was read from.
+export async function lockUnchangedSignIn(client, user) {
+  const { rows: [current] } = await client.query(
+    'SELECT password_hash, totp_enabled, totp_secret FROM users WHERE id = $1 FOR UPDATE', [user.id]
+  );
+  return !!current && sameSignIn(current, user);
+}
+
+// For a change to how the account is signed in to (accountChangeReauth), in the transaction that
+// makes it: whether the confirmation still holds. Checking a password takes a moment, in which the
+// password, the provider or the policy may have changed.
+export async function confirmationHolds(client, user, { confirmedWith, oidcProvider = null }) {
+  if (!(await lockUnchangedSignIn(client, user))) return false;
+  if (oidcProvider) return providerUnchanged(client, user.id, oidcProvider);
+  const { rows } = await client.query("SELECT value FROM system_settings WHERE key = 'internal_auth_disabled' FOR SHARE");
+  return confirmedWith === 'oidc' || rows[0]?.value !== 'true';
+}
+
 // Returns { token, apiToken } with the secret, which is never available again; null when the user
 // already has MAX_TOKENS_PER_USER tokens; { policyChanged: true } when the server's sign-in policy
 // no longer allows a token confirmed this way; or { signInChanged: true } when what confirmed it no
@@ -214,23 +253,7 @@ export async function createToken(user, { name, scopes, expiresAt, confirmedWith
     );
     if (count >= MAX_TOKENS_PER_USER) return null;
     if (confirmedWith === 'oidc') {
-      // The provider, held shared: an admin turning it off or pointing it at another issuer or
-      // client (routes/admin.js, which deletes its tokens in the same transaction) either
-      // committed first and shows here, or waits for this commit and then takes this token too.
-      // Deleting the provider waits the same way, then cascades to it.
-      const { rows: [provider] } = await client.query(
-        'SELECT enabled, issuer_url, client_id FROM oidc_providers WHERE id = $1 FOR SHARE', [oidcProvider.id]
-      );
-      if (!provider?.enabled || provider.issuer_url !== oidcProvider.issuerUrl || provider.client_id !== oidcProvider.clientId) {
-        return SIGN_IN_CHANGED;
-      }
-      // The user's identities there, held against deletion: FOR KEY SHARE stops an unlink, which
-      // takes the users lock above anyway, and not a sign-in updating last_used_at. None left means
-      // an unlink committed first.
-      const { rows: identities } = await client.query(
-        'SELECT 1 FROM user_identities WHERE user_id = $1 AND provider_id = $2 FOR KEY SHARE', [user.id, oidcProvider.id]
-      );
-      if (!identities.length) return SIGN_IN_CHANGED;
+      if (!(await providerUnchanged(client, user.id, oidcProvider))) return SIGN_IN_CHANGED;
     }
     // The sign-in policy, checked again here and held shared until the commit. routes/apiTokens.js
     // checked it before the confirmation, but an admin may have required two-factor or turned

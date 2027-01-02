@@ -19,7 +19,7 @@ import totpRoutes from './totp.js';
 import { query } from '../services/db.js';
 
 describe('POST /api/totp/disable', () => {
-  let srv, base, passwordHash, userId;
+  let srv, base, passwordHash, userId, now;
   let users = 0;
   beforeAll(async () => {
     passwordHash = await bcrypt.hash('right password', 4);
@@ -34,9 +34,12 @@ describe('POST /api/totp/disable', () => {
   beforeEach(() => {
     // A new user each time, so the route's per-user attempt limit never decides a result.
     userId = `user-${++users}`;
+    now = {};
     query.mockReset().mockImplementation(async (sql) => {
       if (sql.includes('SELECT id FROM users')) return { rows: [{ id: userId }] };
-      if (sql.includes('SELECT password_hash FROM users')) return { rows: [{ password_hash: passwordHash }] };
+      const row = { password_hash: passwordHash, totp_enabled: true, totp_secret: 'enc:s' };
+      if (sql.startsWith('SELECT id, username, password_hash')) return { rows: [{ id: userId, username: 'alice', ...row }] };
+      if (sql.startsWith('SELECT password_hash, totp_enabled, totp_secret')) return { rows: [{ ...row, ...now }] };
       return { rows: [] };
     });
   });
@@ -69,6 +72,14 @@ describe('POST /api/totp/disable', () => {
     expect(turnedOff()).toBe(true);
   });
 
+  it('leaves an authenticator set up, or a password replaced, while the password was being checked', async () => {
+    for (now of [{ totp_secret: 'enc:newer' }, { password_hash: 'replaced' }]) {
+      expect((await disable('right password')).status).toBe(409);
+      expect(turnedOff()).toBe(false);
+      expect(tokensRevoked()).toBe(false);
+    }
+  });
+
   it('deletes the API tokens the authenticator confirmed, with the same transaction, and no others', async () => {
     await disable('right password');
     const sqls = query.mock.calls.map(([sql]) => sql);
@@ -81,7 +92,7 @@ describe('POST /api/totp/disable', () => {
 // Turning two-factor on (GHSA-wf23-6xpw-pjf5): a session alone must not put an authenticator in
 // place, since that authenticator then confirms the recovery email, API tokens and SSO links.
 describe('GET /api/totp/setup and POST /api/totp/enable', () => {
-  let srv, base, passwordHash, session, user;
+  let srv, base, passwordHash, session, user, now;
   let users = 0;
   beforeAll(async () => {
     passwordHash = await bcrypt.hash('right password', 4);
@@ -97,9 +108,12 @@ describe('GET /api/totp/setup and POST /api/totp/enable', () => {
     settings.values = {};
     user = { id: `enroll-${++users}`, username: 'alice', password_hash: passwordHash, totp_enabled: false, totp_secret: null };
     session = { userId: user.id };
+    now = {};
     query.mockReset().mockImplementation(async (sql, params) => {
       if (sql.includes('SELECT id FROM users')) return { rows: [{ id: user.id }] };
       if (sql.startsWith('SELECT id, username, password_hash')) return { rows: [{ ...user }] };
+      if (sql.startsWith('SELECT password_hash, totp_enabled, totp_secret')) return { rows: [{ ...user, ...now }] };
+      if (sql.startsWith('SELECT value FROM system_settings')) return { rows: [{ value: now.ssoOnly ? 'true' : 'false' }] };
       if (sql.startsWith('SELECT username FROM users')) return { rows: [{ username: user.username }] };
       if (sql.includes('FROM system_settings')) return { rows: Object.entries(settings.values).map(([key, value]) => ({ key, value })) };
       if (sql.startsWith('UPDATE users SET totp_secret')) {
@@ -143,6 +157,14 @@ describe('GET /api/totp/setup and POST /api/totp/enable', () => {
     expect((await setup()).status).toBe(409);
     expect((await enable(json.secret, { password: 'right password', totpCode: authenticator.generate(own) })).status).toBe(409);
     expect(user.totp_secret).toBe(`enc:${own}`);
+  });
+
+  it('a password replaced, or password sign-in turned off, while it was being checked turns nothing on', async () => {
+    const { json } = await setup();
+    for (now of [{ password_hash: 'replaced' }, { ssoOnly: true }]) {
+      expect((await enable(json.secret, { password: 'right password' })).status).toBe(409);
+      expect(user.totp_enabled).toBe(false);
+    }
   });
 
   it('an account without a password needs a fresh single sign-on confirmation', async () => {

@@ -1,3 +1,4 @@
+import { confirmationHolds } from '../services/apiTokens.js';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
@@ -1057,16 +1058,19 @@ router.patch('/profile/recovery-email', async (req, res) => {
 
   const user = await userForReauth(userId);
   if (!user) return res.status(401).json({ error: 'Not authenticated' });
-  const { refusal } = await confirmReauth(req, user, await accountChangeReauth(user));
+  const { refusal, confirmedWith, oidcProvider } = await confirmReauth(req, user, await accountChangeReauth(user));
   if (refusal) return res.status(refusal.status).set(refusal.headers ?? {}).json(refusal.body);
 
-  await withTransaction(async client => {
+  const saved = await withTransaction(async client => {
+    if (!(await confirmationHolds(client, user, { confirmedWith, oidcProvider }))) return false;
     await client.query('UPDATE users SET recovery_email = $1 WHERE id = $2', [trimmed || null, userId]);
     // A reset link or login code already sent to the old address must stop working, as when
     // an admin changes it (routes/admin.js): the old address may be why it is changing.
     await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [userId]);
     await client.query('DELETE FROM email_otp_tokens WHERE user_id = $1', [userId]);
+    return true;
   });
+  if (!saved) return res.status(409).json({ error: 'Your sign-in settings changed meanwhile. Try again.' });
   if (previous) noticeRecoveryEmailChange(previous, trimmed || null, user.username);
   res.json({ ok: true });
 });
@@ -1165,7 +1169,7 @@ router.post('/forgot-password', authLimiter, async (req, res) => {
           if ((acct.oauth_provider === 'microsoft' || acct.oauth_provider === 'google') && acct.oauth_access_token) {
             smtpAuth = { type: 'OAuth2', user: acct.auth_user || acct.email_address, accessToken: decrypt(acct.oauth_access_token) };
           } else {
-            smtpAuth = { user: acct.auth_user, pass: decrypt(acct.auth_pass) };
+            smtpAuth = { user: acct.smtp_auth_user || acct.auth_user, pass: decrypt(acct.smtp_auth_pass || acct.auth_pass) };
           }
           const policy = await getConnectionPolicy();
           const acctResolved = await resolveForConnection(acct.smtp_host, { allowPrivate: policy.allowPrivateHosts });

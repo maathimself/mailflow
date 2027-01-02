@@ -50,6 +50,7 @@ const PASSWORD_HASH = bcrypt.hashSync('right', 4);
 let server;
 let base;
 let stored;
+let nowHash;
 
 beforeAll(async () => {
   const app = express();
@@ -67,9 +68,13 @@ afterAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   stored = 'old@example.com';
+  nowHash = PASSWORD_HASH;
   query.mockImplementation(async (sql, params) => {
     if (sql.startsWith('SELECT id, username, password_hash, totp_enabled, totp_secret FROM users')) {
       return { rows: [{ id: USER, username: 'alice', password_hash: PASSWORD_HASH, totp_enabled: false, totp_secret: null }] };
+    }
+    if (sql.startsWith('SELECT password_hash, totp_enabled, totp_secret FROM users')) {
+      return { rows: [{ password_hash: nowHash, totp_enabled: false, totp_secret: null }] };
     }
     if (sql.startsWith('SELECT recovery_email FROM users')) return { rows: [{ recovery_email: stored }] };
     if (sql.startsWith('UPDATE users SET recovery_email')) stored = params[0];
@@ -114,6 +119,13 @@ describe('PATCH /api/auth/profile/recovery-email', () => {
     expect(stored).toBe('old@example.com');
     expect(updates()).toEqual([]);
     expect(deletes()).toEqual([]);
+    expect(sendSystemEmail).not.toHaveBeenCalled();
+  });
+
+  it('a password replaced while it was being checked changes nothing', async () => {
+    nowHash = 'replaced';
+    expect((await set('new@example.com')).status).toBe(409);
+    expect(updates()).toEqual([]);
     expect(sendSystemEmail).not.toHaveBeenCalled();
   });
 

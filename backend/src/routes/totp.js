@@ -2,8 +2,8 @@ import { Router } from 'express';
 import { authenticator } from 'otplib';
 import QRCode from 'qrcode';
 import bcrypt from 'bcryptjs';
-import { query, withTransaction } from '../services/db.js';
-import { revokedTokensNote } from '../services/apiTokens.js';
+import { withTransaction } from '../services/db.js';
+import { confirmationHolds, lockUnchangedSignIn, revokedTokensNote } from '../services/apiTokens.js';
 import { requireAuth } from '../middleware/auth.js';
 import { encrypt } from '../services/encryption.js';
 import { accountChangeReauth, confirmReauth, reauthState, userForReauth } from '../services/apiTokenReauth.js';
@@ -35,6 +35,8 @@ function totpLimiter(req, res, next) {
   bucket.count++;
   next();
 }
+
+const SIGN_IN_CHANGED = { error: 'Your sign-in settings changed meanwhile. Try again.' };
 
 // An authenticator that is on is turned off first, which takes the password.
 const ALREADY_ON = { error: 'Two-factor authentication is already on. Turn it off before setting up another authenticator.' };
@@ -82,15 +84,15 @@ router.post('/enable', totpLimiter, async (req, res) => {
   const user = await userForReauth(req.session.userId);
   if (!user) return res.status(401).json({ error: 'Not authenticated' });
   if (user.totp_enabled) return res.status(409).json(ALREADY_ON);
-  const { refusal } = await confirmReauth(req, user, await accountChangeReauth(user));
+  const { refusal, confirmedWith, oidcProvider } = await confirmReauth(req, user, await accountChangeReauth(user));
   if (refusal) return res.status(refusal.status).set(refusal.headers ?? {}).json(refusal.body);
 
-  // Never replaces an authenticator turned on since it was looked up above.
-  const enabled = await query(
-    'UPDATE users SET totp_secret = $1, totp_enabled = true WHERE id = $2 AND totp_enabled = false RETURNING id',
-    [encrypt(secret), req.session.userId]
-  );
-  if (!enabled.rows.length) return res.status(409).json(ALREADY_ON);
+  const enabled = await withTransaction(async client => {
+    if (!(await confirmationHolds(client, user, { confirmedWith, oidcProvider }))) return false;
+    await client.query('UPDATE users SET totp_secret = $1, totp_enabled = true WHERE id = $2 AND totp_enabled = false', [encrypt(secret), user.id]);
+    return true;
+  });
+  if (!enabled) return res.status(409).json(SIGN_IN_CHANGED);
   delete req.session.pendingTOTPSecret;
   delete req.session.pendingTOTPExpiry;
 
@@ -109,8 +111,7 @@ router.post('/disable', totpLimiter, async (req, res) => {
   const { password } = req.body;
   if (!password) return res.status(400).json({ error: 'Password required' });
 
-  const result = await query('SELECT password_hash FROM users WHERE id = $1', [req.session.userId]);
-  const user = result.rows[0];
+  const user = await userForReauth(req.session.userId);
   if (!user) return res.status(401).json({ error: 'User not found' });
 
   if (!user.password_hash) {
@@ -123,9 +124,12 @@ router.post('/disable', totpLimiter, async (req, res) => {
   // The API tokens this authenticator confirmed go with it (#617). Those confirmed with the
   // password, which was just given again, stay.
   const revoked = await withTransaction(async client => {
+    // Not an authenticator set up, nor with a password replaced, since the password was checked.
+    if (!(await lockUnchangedSignIn(client, user))) return null;
     await client.query('UPDATE users SET totp_secret = NULL, totp_enabled = false WHERE id = $1', [req.session.userId]);
     return (await client.query("DELETE FROM api_tokens WHERE user_id = $1 AND confirmed_with = 'totp'", [req.session.userId])).rowCount;
   });
+  if (revoked === null) return res.status(409).json(SIGN_IN_CHANGED);
   if (revoked) console.log(`[totp] user ${req.session.userId} turned two-factor off${revokedTokensNote(revoked)}`);
 
   res.json({ ok: true });
