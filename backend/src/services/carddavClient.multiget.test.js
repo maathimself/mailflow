@@ -100,3 +100,32 @@ describe('parseCardHrefs', () => {
     ]);
   });
 });
+
+describe('fetchAddressBookCards on a book too large for one response', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+  const tooLarge = () => ({ status: 207, ok: true, statusText: 'Multi-Status', body: (async function* () { const mb = new Uint8Array(1024 * 1024); for (let i = 0; i < 101; i++) yield mb; })() });
+  const serve = most => {
+    const batches = [];
+    safeFetch.mockImplementation(async (url, opts) => {
+      if (opts.method === 'PROPFIND') return reply(207, listing(ids));
+      if (opts.body.includes('addressbook-query')) return tooLarge();
+      const asked = [...opts.body.matchAll(/<href>[^<]*\/([^/<]+)<\/href>/g)].map(m => m[1]);
+      batches.push(asked.length);
+      return asked.length > most ? tooLarge() : reply(207, cardsFor(asked));
+    });
+    return batches;
+  };
+  const ids = Array.from({ length: 130 }, (_, i) => `c${i}`);
+
+  it('fetches it in parts, smaller ones when a part is too large, and misses no card', async () => {
+    const batches = serve(25);
+    const cards = await fetchAddressBookCards(creds);
+    expect(cards.map(c => c.vcard.match(/FN:Person (\S+)/)[1])).toEqual(ids);
+    expect(batches.slice(0, 2)).toEqual([100, 25]);
+  });
+
+  it('gives up when a single card is too large', async () => {
+    serve(0);
+    await expect(fetchAddressBookCards(creds)).rejects.toThrow(/more than 100 MB/);
+  });
+});

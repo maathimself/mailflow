@@ -494,9 +494,10 @@ router.delete('/:userId/:bookId/:filename', async (req, res) => {
   }
 });
 
-// A body readBody refused: too large (413), or one it cannot decode.
+// A body readBody refused: too large (413), or one it cannot decode. Its errors name a type; any
+// other error goes on to be logged.
 router.use((err, _req, res, next) => {
-  if (!(err.status >= 400 && err.status < 500)) return next(err);
+  if (!/^(entity|encoding|charset|request)\./.test(err.type || '') || !(err.status < 500)) return next(err);
   res.status(err.status).end();
 });
 

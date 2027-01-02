@@ -82,7 +82,7 @@ export async function readLimited(res, limit = MAX_RESPONSE_BYTES) {
   let size = 0;
   for await (const chunk of res.body) { // leaving the loop cancels the rest of the download
     size += chunk.length;
-    if (size > limit) throw new Error(`The CardDAV server sent more than ${Math.floor(limit / 1024 / 1024)} MB`);
+    if (size > limit) throw Object.assign(new Error(`The CardDAV server sent more than ${Math.floor(limit / 1024 / 1024)} MB`), { tooLarge: true });
     chunks.push(chunk);
   }
   return new TextDecoder().decode(Buffer.concat(chunks));
@@ -125,6 +125,16 @@ function decodeXmlCharRefs(str) {
     try { return String.fromCodePoint(cp); }
     catch { return match; }
   });
+}
+
+// The <response> entries of a multistatus. A 507 among them means the server left some out (RFC
+// 6352): an incomplete list must not be taken for the whole one, or syncing would delete the rest.
+function completeResponses(xmlText) {
+  const responses = toArray(parser.parse(xmlText)?.multistatus?.response);
+  if (responses.some(response => /\b507\b/.test(textOf(response.status)))) {
+    throw new Error('CardDAV server returned a truncated address book response');
+  }
+  return responses;
 }
 
 // Resolve an href (often an absolute path) against the request URL's origin.
@@ -196,9 +206,8 @@ export async function discoverAddressBooks({ serverUrl, username, password, allo
 // Pure: extract address-book collections from a PROPFIND multistatus. Exported
 // for testing. Returns [{ url, displayName }].
 export function parseAddressBooks(xmlText, baseUrl) {
-  const xml = parser.parse(xmlText);
   const books = [];
-  for (const response of toArray(xml?.multistatus?.response)) {
+  for (const response of completeResponses(xmlText)) {
     const props = propsOf(response);
     const rt = props.resourcetype || {};
     if (!('addressbook' in rt)) continue; // only address book collections
@@ -234,7 +243,8 @@ export async function fetchAddressBookCards({ url, username, password, allowPriv
   try {
     xmlText = await dav('REPORT', url, { ...creds, depth: 1, body });
   } catch (err) {
-    if (!QUERY_UNSUPPORTED.has(err.status)) throw err;
+    // A book too large for one response is fetched in parts as well.
+    if (!QUERY_UNSUPPORTED.has(err.status) && !err.tooLarge) throw err;
     return fetchCardsByMultiget(url, creds);
   }
   return parseCards(xmlText, url);
@@ -247,12 +257,22 @@ async function fetchCardsByMultiget(url, creds) {
 <propfind xmlns="DAV:"><prop><getetag/><resourcetype/></prop></propfind>` });
   const hrefs = parseCardHrefs(listing, url);
   const cards = [];
-  for (let i = 0; i < hrefs.length; i += MULTIGET_BATCH) {
+  let batch = MULTIGET_BATCH;
+  for (let i = 0; i < hrefs.length;) {
     // No Depth header: RFC 6352 has servers ignore it on addressbook-multiget.
     const body = `<?xml version="1.0" encoding="utf-8"?>
 <C:addressbook-multiget xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"><prop>
-  <getetag/><C:address-data/></prop>${hrefs.slice(i, i + MULTIGET_BATCH).map(h => `<href>${escapeXml(h)}</href>`).join('')}</C:addressbook-multiget>`;
-    cards.push(...parseCards(await dav('REPORT', url, { ...creds, body }), url));
+  <getetag/><C:address-data/></prop>${hrefs.slice(i, i + batch).map(h => `<href>${escapeXml(h)}</href>`).join('')}</C:addressbook-multiget>`;
+    let xmlText;
+    try {
+      xmlText = await dav('REPORT', url, { ...creds, body });
+    } catch (err) {
+      if (!err.tooLarge || batch === 1) throw err;
+      batch = Math.ceil(batch / 4);
+      continue;
+    }
+    for (const card of parseCards(xmlText, url)) cards.push(card);
+    i += batch;
   }
   return cards;
 }
@@ -261,10 +281,9 @@ async function fetchCardsByMultiget(url, creds) {
 // them (a multiget names cards by those hrefs). Skips the book's own entry and any
 // sub-collection. Exported for testing.
 export function parseCardHrefs(xmlText, bookUrl) {
-  const xml = parser.parse(xmlText);
   const self = absolute(bookUrl, bookUrl).replace(/\/$/, '');
   const hrefs = [];
-  for (const response of toArray(xml?.multistatus?.response)) {
+  for (const response of completeResponses(xmlText)) {
     const href = (textOf(response.href) || '').trim();
     if (!href || absolute(href, bookUrl).replace(/\/$/, '') === self) continue;
     const type = propsOf(response).resourcetype;
@@ -277,13 +296,8 @@ export function parseCardHrefs(xmlText, bookUrl) {
 // Pure: extract vCards from an addressbook-query/REPORT multistatus. Exported for
 // testing. Returns [{ href, etag, vcard }].
 export function parseCards(xmlText, baseUrl) {
-  const xml = parser.parse(xmlText);
-  const responses = toArray(xml?.multistatus?.response);
-  if (responses.some(response => /\b507\b/.test(textOf(response.status)))) {
-    throw new Error('CardDAV server returned a truncated address book response');
-  }
   const cards = [];
-  for (const response of responses) {
+  for (const response of completeResponses(xmlText)) {
     const props = propsOf(response);
     const vcard = decodeXmlCharRefs(textOf(props['address-data'])).trim();
     if (!vcard) continue; // collection self-entry or a non-vCard resource

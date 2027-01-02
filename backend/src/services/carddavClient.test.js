@@ -210,3 +210,13 @@ describe('readLimited', () => {
     expect(await readLimited(new Response('Žluť 日本'), 1024)).toBe('Žluť 日本');
   });
 });
+
+describe('a truncated listing', () => {
+  const xml = inner => `<multistatus xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">${inner}<response><href>/dav/</href><status>HTTP/1.1 507 Insufficient Storage</status></response></multistatus>`;
+  it('is refused, so a sync does not delete what it left out', async () => {
+    const { parseAddressBooks, parseCardHrefs } = await import('./carddavClient.js');
+    const book = '<response><href>/dav/a/</href><propstat><prop><resourcetype><collection/><C:addressbook/></resourcetype></prop><status>HTTP/1.1 200 OK</status></propstat></response>';
+    expect(() => parseAddressBooks(xml(book), 'https://x.example/dav/')).toThrow(/truncated/);
+    expect(() => parseCardHrefs(xml('<response><href>/dav/a/1.vcf</href></response>'), 'https://x.example/dav/a/')).toThrow(/truncated/);
+  });
+});
