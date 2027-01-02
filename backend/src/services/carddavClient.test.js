@@ -198,3 +198,15 @@ END:VCARD</card:address-data>
     expect(cards[0].vcard).toContain('Tom <0> Ltd'); // entities still decoded
   });
 });
+
+describe('readLimited', () => {
+  it('stops a response that goes past the limit, and reads one within it', async () => {
+    const { readLimited } = await import('./carddavClient.js');
+    let sent = 0, cancelled = false;
+    const endless = new Response(new ReadableStream({ pull(ctl) { sent++; ctl.enqueue(new Uint8Array(1024 * 1024)); }, cancel() { cancelled = true; } }));
+    await expect(readLimited(endless, 3 * 1024 * 1024)).rejects.toThrow('more than 3 MB');
+    expect(cancelled).toBe(true);
+    expect(sent).toBeLessThan(8);
+    expect(await readLimited(new Response('Žluť 日本'), 1024)).toBe('Žluť 日本');
+  });
+});

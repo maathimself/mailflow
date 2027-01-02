@@ -69,7 +69,23 @@ async function dav(method, url, { username, password, depth, body, allowPrivate 
     err.status = res.status;
     throw err;
   }
-  return res.text();
+  return readLimited(res);
+}
+
+// The server is one the user names, so what it sends is bounded: far above a large address book
+// with photos, but not endless.
+export const MAX_RESPONSE_BYTES = 100 * 1024 * 1024;
+
+export async function readLimited(res, limit = MAX_RESPONSE_BYTES) {
+  if (!res.body) return res.text();
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of res.body) { // leaving the loop cancels the rest of the download
+    size += chunk.length;
+    if (size > limit) throw new Error(`The CardDAV server sent more than ${Math.floor(limit / 1024 / 1024)} MB`);
+    chunks.push(chunk);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
 // Merge the <prop> blocks from every 2xx propstat of a <response> into one object.

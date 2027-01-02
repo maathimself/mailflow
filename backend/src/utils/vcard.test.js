@@ -30,3 +30,13 @@ describe('parseVCard PHOTO', () => {
     expect(photoOf(`PHOTO;ENCODING=b;TYPE=HTML:${payload}`)).toBe(`data:image/jpeg;base64,${payload}`);
   });
 });
+
+describe('parseVCard line reading', () => {
+  it('reads CRLF, LF, folded lines and a last line without a newline alike', () => {
+    for (const nl of ['\r\n', '\n']) {
+      const c = parseVCard(['BEGIN:VCARD', 'FN:Ann', ' Lee', '', 'EMAIL;TYPE=WORK:ann@example.com', 'TEL:123'].join(nl));
+      expect(c).toMatchObject({ displayName: 'AnnLee', emails: [{ value: 'ann@example.com', type: 'work' }], phones: [{ value: '123' }] });
+    }
+    expect(parseVCard('').displayName).toBeNull();
+  });
+});

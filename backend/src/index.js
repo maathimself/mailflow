@@ -196,7 +196,7 @@ for (const plugin of pluginRegistry.list()) {
 app.use('/api/sender-favicons', senderFaviconsRoutes);
 app.use('/api/diagnostics', diagnosticsRoutes);
 
-// CardDAV server — body is read lazily inside each handler via rawBody()
+// CardDAV server — reads its own request bodies, with its own limit
 app.use('/carddav', carddavRouter);
 // RFC 6764 well-known redirect — handle all methods so PROPFIND probes also redirect
 app.all('/.well-known/carddav', (req, res) => res.redirect(308, '/carddav/'));

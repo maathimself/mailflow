@@ -9,7 +9,7 @@
 //   /carddav/{userId}/{bookId}/    → PROPFIND, REPORT (list/sync VCards)
 //   /carddav/{userId}/{bookId}/{uid}.vcf → GET, PUT, DELETE
 
-import { Router } from 'express';
+import express, { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { query } from '../services/db.js';
@@ -205,20 +205,12 @@ function sendXml(res, status, xml) {
      .send(xml);
 }
 
-// Collect the request body as a string by reading the raw stream.
-// We do not go through express.json/text — CardDAV uses custom content types.
-function rawBody(req) {
-  return new Promise((resolve, reject) => {
-    // If a body parser already collected it (unlikely here), use it.
-    if (typeof req.body === 'string') return resolve(req.body);
-    if (Buffer.isBuffer(req.body)) return resolve(req.body.toString('utf8'));
-    let data = '';
-    req.setEncoding('utf8');
-    req.on('data', chunk => { data += chunk; });
-    req.on('end', () => resolve(data));
-    req.on('error', reject);
-  });
-}
+// The request body as a string, whatever its content type, up to a limit: a contact with a photo is
+// well under it, and so is a REPORT naming tens of thousands of cards. Without one, a signed-in
+// user could make the server hold, parse and store 50 MB per request.
+export const MAX_BODY_BYTES = 5 * 1024 * 1024;
+const readBody = express.text({ type: () => true, limit: MAX_BODY_BYTES });
+const bodyOf = req => (typeof req.body === 'string' ? req.body : '');
 
 // ── OPTIONS (broadcast CardDAV support) ──────────────────────────────────────
 
@@ -322,7 +314,7 @@ router.propfind('/:userId/:bookId/', async (req, res) => {
 
 // ── REPORT /{userId}/{bookId}/ (addressbook-query / sync-collection) ──────────
 
-router.report('/:userId/:bookId/', async (req, res) => {
+router.report('/:userId/:bookId/', readBody, async (req, res) => {
   const userId = req.cardavUserId;
   if (req.params.userId !== userId) return res.status(403).end();
 
@@ -330,7 +322,7 @@ router.report('/:userId/:bookId/', async (req, res) => {
   if (!book) return res.status(404).end();
   const bookPath = `/carddav/${userId}/${book.id}/`;
 
-  const body = await rawBody(req);
+  const body = bodyOf(req);
   const isSyncCollection = body.includes('sync-collection');
 
   // Fetch all contacts with their vCard data.
@@ -390,12 +382,12 @@ router.get('/:userId/:bookId/:filename', async (req, res) => {
 
 // ── PUT /{userId}/{bookId}/{uid}.vcf (create or update) ──────────────────────
 
-router.put('/:userId/:bookId/:filename', async (req, res) => {
+router.put('/:userId/:bookId/:filename', readBody, async (req, res) => {
   const userId = req.cardavUserId;
   if (req.params.userId !== userId) return res.status(403).end();
 
   const uid  = req.params.filename.replace(/\.vcf$/i, '');
-  const body = await rawBody(req);
+  const body = bodyOf(req);
   if (!body.trim()) return res.status(400).end();
 
   const parsed = parseVCard(body);
@@ -500,6 +492,12 @@ router.delete('/:userId/:bookId/:filename', async (req, res) => {
     console.error('CardDAV DELETE error:', err);
     res.status(500).end();
   }
+});
+
+// A body readBody refused: too large (413), or one it cannot decode.
+router.use((err, _req, res, next) => {
+  if (!(err.status >= 400 && err.status < 500)) return next(err);
+  res.status(err.status).end();
 });
 
 export default router;

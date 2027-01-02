@@ -90,8 +90,12 @@ export function parseVCard(raw) {
     photoData: null,
   };
 
-  for (const line of text.split(/\r?\n/)) {
-    const trimmed = line.trim();
+  // Line by line rather than split at once: a body of bare newlines would make an array many times
+  // its own size. trim() drops the CR of a CRLF.
+  for (let start = 0, end; start < text.length; start = end + 1) {
+    end = text.indexOf('\n', start);
+    if (end === -1) end = text.length;
+    const trimmed = text.slice(start, end).trim();
     if (!trimmed || trimmed === 'BEGIN:VCARD' || trimmed === 'END:VCARD') continue;
 
     const colonIdx = trimmed.indexOf(':');
