@@ -206,3 +206,32 @@ describe('account form: icon (#376, #624)', () => {
     assert.equal(sent[0].updates.icon, '💼');
   });
 });
+
+test('Appearance applies and persists the selected layout through the shared setting', async (t) => {
+  const saveOnExit = t.mock.method(api, 'savePreferencesOnExit', () => true);
+  useStore.setState({ user: { id: 'u1' }, adminTab: 'appearance', layout: 'comfortable' });
+  localStorage.setItem('mailflow_list_width', '512');
+  const root = createRoot(document.getElementById('root'));
+  const findButton = (label) => [...document.querySelectorAll('button')].find(b => b.textContent.includes(label));
+  const click = (button) => React.act(async () => button.click());
+
+  try {
+    await React.act(async () => root.render(React.createElement(AdminPanel)));
+    await click(findButton('admin.appearance.layout'));
+    const rootElement = document.documentElement;
+    const list = findButton('messageList.layouts.list.label');
+    assert.equal(list.getAttribute('aria-pressed'), 'false');
+    await click(list);
+    assert.equal(list.getAttribute('aria-pressed'), 'true');
+    assert.equal(useStore.getState().layout, 'list');
+    assert.equal(localStorage.getItem('mailflow_layout'), 'list');
+    assert.equal(localStorage.getItem('mailflow_list_width'), null);
+    assert.equal(rootElement.getAttribute('data-mailflow-layout'), 'list');
+    assert.equal(rootElement.style.getPropertyValue('--layout-row-py'), '13px');
+    window.dispatchEvent(new window.Event('pagehide'));
+    assert.deepEqual(saveOnExit.mock.calls.map(({ arguments: args }) => args), [[{ layout: 'list' }]]);
+  } finally {
+    window.dispatchEvent(new window.Event('pagehide'));
+    await React.act(async () => root.unmount());
+  }
+});

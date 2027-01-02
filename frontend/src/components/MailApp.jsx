@@ -8,7 +8,7 @@ import { api, setPageClosing } from '../utils/api.js';
 import { flushUndoables } from '../utils/undoableAction.js';
 import { useWebSocket, PUSH_RECEIVED_EVENT } from '../hooks/useWebSocket.js';
 import { useMobile } from '../hooks/useMobile.js';
-import { LAYOUTS } from '../layouts.js';
+import { getLayout } from '../layouts.js';
 import { closeOpenMessage } from '../utils/closeMessage.js';
 import { updateFaviconBadge } from '../themes.js';
 import { installResumeRefresh, RESUME_RETRY_EVENT } from '../utils/resumeRefresh.js';
@@ -190,7 +190,7 @@ export default function MailApp() {
     };
   }, []);
 
-  const currentLayout = LAYOUTS[layout] || LAYOUTS.comfortable;
+  const currentLayout = getLayout(layout);
   // List first (#596): on a desktop the list or the open message fills the content area and Back
   // returns to the list, as on a phone.
   const listFirst = !isMobile && Boolean(currentLayout.listFirst);

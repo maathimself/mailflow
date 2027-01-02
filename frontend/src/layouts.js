@@ -84,14 +84,20 @@ export const DEFAULT_LAYOUT = 'comfortable';
 // server — an unknown key (e.g. an old "classic" preset) must never reach a
 // consumer, since it used to crash the message list (#207).
 export function normalizeLayout(layoutKey) {
-  return layoutKey && LAYOUTS[layoutKey] ? layoutKey : DEFAULT_LAYOUT;
+  return typeof layoutKey === 'string' && Object.hasOwn(LAYOUTS, layoutKey) ? layoutKey : DEFAULT_LAYOUT;
+}
+
+export function getLayout(layoutKey) {
+  return LAYOUTS[normalizeLayout(layoutKey)];
 }
 
 // customListWidth: optional px override from drag-to-resize (persisted in localStorage).
 // When provided it is applied instead of the preset listWidth.
 export function applyLayout(layoutKey, customListWidth) {
-  const layout = LAYOUTS[normalizeLayout(layoutKey)];
+  const normalized = normalizeLayout(layoutKey);
+  const layout = LAYOUTS[normalized];
   const root = document.documentElement;
+  root.setAttribute('data-mailflow-layout', normalized);
   root.style.setProperty('--layout-row-py', layout.rowPy + 'px');
   root.style.setProperty('--layout-row-px', layout.rowPx + 'px');
   if (layout.listWidth != null) {

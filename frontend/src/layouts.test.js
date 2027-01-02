@@ -36,3 +36,9 @@ describe('List first', () => {
     assert.equal(LAYOUTS.list.listWidth, null, 'no fixed list width: the list takes the content area');
   });
 });
+
+it('uses the default for non-string and inherited property names', () => {
+  for (const value of [42, ['list'], {}, 'constructor', 'toString', '__proto__']) {
+    assert.equal(normalizeLayout(value), DEFAULT_LAYOUT);
+  }
+});
