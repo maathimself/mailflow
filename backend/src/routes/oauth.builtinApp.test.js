@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pollAfterApproval } from './oauth.testHelpers.js';
 
 const { FAKE_BUILTIN_ID, mocks } = vi.hoisted(() => ({ FAKE_BUILTIN_ID: '11111111-2222-4333-8444-555555555555', mocks: {
   imapManager: { clearConnectCooldown: vi.fn(), connectAccount: vi.fn() },
@@ -83,7 +84,7 @@ describe('Microsoft device-code flow client', () => {
   async function connect() {
     const start = await realFetch(`${base}/oauth/microsoft/device`, { method: 'POST' });
     if (!start.ok) return { start };
-    const poll = await (await realFetch(`${base}/oauth/microsoft/device/poll`)).json();
+    const poll = await pollAfterApproval(async () => (await realFetch(`${base}/oauth/microsoft/device/poll`)).json());
     return { start, poll };
   }
 
@@ -134,7 +135,7 @@ describe('Microsoft device-code flow client', () => {
     const client = {
       query: vi.fn(async (sql, params) => {
         statements.push([sql, params]);
-        if (/SELECT id, imap_host, oauth_provider FROM email_accounts/.test(sql)) {
+        if (/SELECT id, imap_host, oauth_provider(, email_address)? FROM email_accounts/.test(sql)) {
           return { rows: [{ id: 'acc-1', imap_host: 'outlook.office365.com', oauth_provider: 'microsoft' }] };
         }
         return { rows: [{ id: 'acc-1' }] };

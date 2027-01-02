@@ -6,9 +6,8 @@ import { REPAIR_FLAG } from '../utils/accountErrors.js';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
 
-// "Sign in again" for one account whose sign-in stopped working. The sign-in names the
-// account, so signing in as a different address is refused and explained instead of adding a
-// second account. Microsoft accounts connected with the device code sign in again with it;
+// "Sign in again" for one account whose sign-in stopped working. The server verifies the
+// sign-in for the stored mailbox. Microsoft accounts connected with the device code use it;
 // those connected through the instance's own app on Microsoft's page (a confidential client),
 // and Google accounts, go back through the provider's page in a new tab.
 export default function SignInAgainDialog({ account, onClose, onSignedIn }) {
